@@ -588,6 +588,16 @@
     <x:String x:Key="Import.OutputUnavailable">The output location is unavailable or unsafe.</x:String>
     <x:String x:Key="Import.OutputChanged">The output file changed. Choose the path again.</x:String>
     <x:String x:Key="Import.ExportSaved">Sharing ZIP exported: {0}</x:String>
+    <x:String x:Key="Import.ExportUserSettings">Export user settings</x:String>
+    <x:String x:Key="Import.ImportUserSettings">Import user settings</x:String>
+    <x:String x:Key="Import.ExportGalleries">Export slideshow albums</x:String>
+    <x:String x:Key="Import.ImportUserSettingsWarning">Importing will overwrite TileWall user settings on this computer.</x:String>
+    <x:String x:Key="Import.ExportGalleriesWarning">Albums with many images can make the export take up significant disk space.</x:String>
+    <x:String x:Key="Import.ExportOverwrite">Replace share files</x:String>
+    <x:String x:Key="Import.ExportOverwriteWarning">Replace these share files?&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.ExportPairSaved">Wall package and screenshot exported.&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.ExportPairUnknown">The export result could not be confirmed. Check these files.&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.SettingsApplied">User settings applied. Added {0} items.</x:String>
     <x:String x:Key="Import.ExportUnknown">The export result could not be confirmed. Check the destination wall file.</x:String>
     <x:String x:Key="Import.ExportConflict">The destination changed during export or publication could not be confirmed. Its previous contents are preserved at: {0}. Check this file before restoring or keeping it.</x:String>
     <x:String x:Key="Import.Path.ExportEmpty">Choose an output ZIP</x:String>

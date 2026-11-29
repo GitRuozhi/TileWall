@@ -160,6 +160,26 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
 
     public PuzzleFrame? FrameFor(string id) => _states.TryGetValue(id, out var state)
         ? VisibleFrame(state) : null;
+
+    /// <summary>Borrow an already prepared external gallery frame for the exact committed selection.</summary>
+    internal PuzzleFrame? PreparedExternalFrameFor(WallMember member)
+    {
+        if (member.Images is not { Kind: MemberImageSourceKind.Folder, ManagedGallery: null, Path: not null } ||
+            member.Carousel?.CurrentImageId is not { Length: > 0 } image || !Path.IsPathFullyQualified(image) ||
+            !_states.TryGetValue(member.Id, out var state) || state.FrameLoadUnavailable ||
+            !SameSource(state.Member.Images, member.Images) || state.Member.ResourceOrigin != member.ResourceOrigin ||
+            state.Member.ImageDisplay != member.ImageDisplay || state.Member.LocalBounds != member.LocalBounds ||
+            state.Member.Visual.BackgroundMode != member.Visual.BackgroundMode ||
+            !StringComparer.OrdinalIgnoreCase.Equals(state.Member.Carousel?.CurrentImageId, image)) return null;
+
+        var expected = FrameKeyFor(state, image, null);
+        return Matches(state.NextFrame) ? state.NextFrame : Matches(state.Frame) ? state.Frame : null;
+
+        bool Matches(PuzzleFrame? frame) => frame is not null &&
+            StringComparer.OrdinalIgnoreCase.Equals(frame.CanonicalPath, image) &&
+            _frameKeys.TryGetValue(frame, out var key) && key == expected;
+    }
+
     public PreparedAutomaticIconSeries? PreparedSeriesFor(string id) => _states.TryGetValue(id, out var state)
         ? state.PreparedAutomaticSeries : null;
     public double ProgressFor(string id) => _states.TryGetValue(id, out var state) ? state.Progress : 1;

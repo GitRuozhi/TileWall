@@ -16,157 +16,180 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="버전 V1.53">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Windows 10 및 11용">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64 아키텍처">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8개 UI 언어">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="무료">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="버전 V1.60">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="무료">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Windows 10 및 11용">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8개 언어">
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>공식 설치</strong></a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">오프라인 설치 패키지</a> ·
   <a href="https://github.com/GitRuozhi/TileWall/discussions">피드백</a> ·
-  <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">채팅</a>
+  <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">대화하기</a>
 </p>
 
 https://github.com/user-attachments/assets/038fa1cd-2f04-4475-9ab2-fd45a4b84c9f
 
 ## **부활하라! 나의 타일이여!**
 
-**TileWall**은 Windows 11에서 Windows 10의 클래식 타일 시작 메뉴와 시작 화면의 익숙한 경험을 완벽하게 재현합니다. 타일을 클릭해 실행하고, 우클릭해 관리하고, 자유롭게 끌어 배치하는 방식까지 예전 그대로라 다시 익힐 필요가 없습니다.
+**TileWall**은 Windows 11에서 Windows 10의 클래식 타일 시작 메뉴와 시작 화면 경험을 그대로 재현합니다. 타일을 클릭해 실행하고, 마우스 오른쪽 버튼으로 관리하고, 끌어서 자유롭게 배치하세요. 예전과 똑같이 쓸 수 있어 새로 익힐 것이 없습니다.
 
-독립 실행형 타일 월로 시스템 메뉴와 함께 사용할 수도 있고, <kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)을 눌러 불러올 수 있습니다. 또는 시스템 시작 메뉴를 그대로 대체해 Win 키를 누르거나 시작 버튼을 클릭하면 바로 불러올 수도 있어, 사용 습관을 온전히 존중합니다.
+시스템 메뉴와 함께 쓰는 독립 런처로 **Win + ~**(1 왼쪽 키)를 눌러 호출하거나, 시스템 시작 메뉴를 대체해 **Win** 키나 시작 버튼으로 TileWall을 열 수 있습니다. 사용 방식은 그대로 존중합니다.
 
-Microsoft의 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows 10과 Windows 11에 맞게 조정되었고, x64 및 ARM64를 지원합니다. 오픈 소스, 무료, 가볍고 광고가 없습니다.
+마이크로소프트의 네이티브 WinUI 3 프레임워크로 만들어 Windows 10/11과 x64, ARM64를 지원합니다. 오픈 소스, 무료, 가볍고 광고가 없습니다.
 
-- **공식 설치** — [**Microsoft Store 열기**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **설치 패키지** — [EXE 설치 패키지 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **포터블 압축 파일** — [포터블 압축 파일 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **데이터 위치** — `%LOCALAPPDATA%\TileWall`
+공식 설치: [**Microsoft Store 열기**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 
-## 미리 보기
+오프라인 설치 패키지: [EXE 오프라인 설치 패키지 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
 
-호출 및 드래그 조정
+포터블 압축 파일: [포터블 압축 파일 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
+
+데이터 위치: `%LOCALAPPDATA%\TileWall`
+
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.gif" width="1280" alt="호출 및 드래그 조정">
+    <source type="image/webp" srcset="images/hero-ko-KR.webp">
+    <img src="images/hero-ko-KR.gif" width="1280" alt="호출, 크기 조절 및 전체 화면">
   </picture>
 </p>
-<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
+<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="images/hero-ko-KR.webp">WebP</a>와 <a href="images/hero-ko-KR.gif">GIF</a>를 따로 확인해 보세요.</sub></p>
 
-모자이크 편집
+
+## 퍼즐, 이미지와 앨범
+
+이미지를 직접 나누고 정렬할 필요 없이 한 페이지에서 모두 해결하세요!
+
+이미지를 대상으로 설정하면 **TileWall**이 이미지 타일을 자동으로 사용합니다.
+
+사용 가능한 이미지가 들어 있는 폴더를 대상으로 설정하면 **TileWall**이 앨범 전환을 자동으로 켭니다. 폴더에 이미지를 추가하거나 삭제하면 편집 페이지를 수정하지 않아도 앨범이 자동으로 업데이트됩니다.
+
+일반 바로 가기 타일도 이미지나 앨범으로 모양을 바꿀 수 있습니다.
+
+퍼즐 모드에서는 미리 보기의 내부 격자선을 왼쪽 또는 오른쪽 클릭해 나누거나 합칠 수 있습니다. 마우스 휠을 굴리면 이미지 확대율을 빠르게 조절할 수 있습니다.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.gif" width="476" alt="모자이크 편집">
+    <source type="image/webp" srcset="images/puzzle-edit-ko-KR.webp">
+    <img src="images/puzzle-edit-ko-KR.gif" width="476" alt="퍼즐 이미지 나누기, 합치기 및 확대">
   </picture>
 </p>
-<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
+<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="images/puzzle-edit-ko-KR.webp">WebP</a>와 <a href="images/puzzle-edit-ko-KR.gif">GIF</a>를 따로 확인해 보세요.</sub></p>
 
-자유롭게 드래그
+## Windows 10 시작 메뉴 경험 재현
+
+<kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽의 키, Shift 없이)을 누르면 타일 벽이 나타납니다. 기본 설정에서는 실행 대상이 성공적으로 시작되거나 포커스가 다른 곳으로 이동하면 타일 벽이 자동으로 접힙니다.
+
+일반 앱처럼 바탕 화면에 계속 띄워 두고 싶다면 항상 위 표시를 끄고 상시 표시를 켜세요.
+
+타일을 끌어 위치를 조정하고, 그룹 제목을 끌어 그룹 전체를 옮기세요. 원하는 대로 타일 벽을 꾸밀 수 있습니다.
+
+타일 벽 가장자리를 끌어 창 크기를 조절할 수 있으며, 설정에서 전체 화면과 창 모드를 전환할 수도 있습니다. 전체 화면에서는 조절 가능한 가장자리나 모서리를 안쪽으로 끌면 창 모드로 돌아옵니다.
+
+바탕 화면의 네 모서리를 모두 기준점으로 사용할 수 있어 기본 시작 메뉴보다 자유롭습니다.
+
+원하는 배치가 완성되면 설정에서 **레이아웃 잠금**을 켜 타일 벽의 표시 크기, 기준점, 그룹 위치를 고정할 수 있습니다. 개별 타일은 기존 그룹 안에 공간이 있는 자리로 계속 옮길 수 있으며 다른 내용을 밀어내지 않습니다. 다시 시작한 뒤에도 잠금 상태가 유지됩니다.
+
+설정에서 **시스템 시작 메뉴 대체(실험)**를 켜면 Windows 키를 누르거나 시작 버튼을 클릭해 TileWall을 열 수 있습니다. 이 옵션은 언제든지 끄고 기본 시작 메뉴를 다시 사용할 수 있습니다.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.gif" width="1012" alt="자유롭게 드래그">
+    <source type="image/webp" srcset="images/wall-drag-ko-KR.webp">
+    <img src="images/wall-drag-ko-KR.gif" width="1012" alt="타일과 그룹 이동">
   </picture>
 </p>
-<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
+<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="images/wall-drag-ko-KR.webp">WebP</a>와 <a href="images/wall-drag-ko-KR.gif">GIF</a>를 따로 확인해 보세요.</sub></p>
 
-가져오기
+## 더 강력한 기능
+
+타일은 파일, 폴더, 바로 가기, 웹 페이지 등 다양한 항목을 실행할 수 있으며, Steam처럼 시스템에 등록된 앱 프로토콜 링크도 지원합니다.
+
+프로그램, 폴더, 파일, 웹 사이트를 한 타일 벽에 모아 나만의 완벽한 시작 공간을 만들 수 있습니다.
+
+타일 벽에서 마우스 오른쪽 버튼을 눌러 새로 만들거나 파일 탐색기의 클래식 오른쪽 클릭 메뉴를 사용할 수 있습니다.
+
+자동 아이콘은 프로그램, 바로 가기, 앱 패키지의 네이티브 고해상도 리소스를 읽고 화면에 맞는 크기를 선택합니다. 자주 쓰는 웹 사이트에는 오프라인 아이콘도 함께 제공됩니다. 원하는 모양으로 꾸미고 싶다면 언제든 아이콘을 직접 바꿀 수 있습니다.
+
+빠르게 배치하고 싶으신가요? 가져오기 페이지에서 시작 메뉴, 바탕 화면, 설치된 앱, 시스템 기능, 타일 벽 파일의 항목을 한꺼번에 추가할 수 있습니다. 필터링, 자동 필터링, 그룹화도 지원하므로 하나씩 오른쪽 클릭해 추가할 필요가 없습니다.
+
+선택한 타일, 퍼즐, 앨범을 공유용 ZIP 파일로 내보내거나 다른 사람이 공유한 타일 벽을 가져올 수 있습니다.
+
+고정을 해제한 타일은 TileWall 휴지통으로 이동합니다. 필요할 때 “가져오기 및 내보내기 → 휴지통”에서 복원을 선택할 수 있습니다.
+
+시작 메뉴가 그립다면 설정에서 **메뉴형 시작**을 켜세요. 목록과 타일이 나란히 표시되고 양쪽에서 같은 항목에 접근할 수 있습니다.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.gif" width="1012" alt="가져오기">
+    <source type="image/webp" srcset="images/start-import-ko-KR.webp">
+    <img src="images/start-import-ko-KR.gif" width="1012" alt="여러 항목 선택 및 가져오기 결과">
   </picture>
 </p>
-<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
+<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="images/start-import-ko-KR.webp">WebP</a>와 <a href="images/start-import-ko-KR.gif">GIF</a>를 따로 확인해 보세요.</sub></p>
 
-우클릭으로 추가
+파일 탐색기에서 임의의 파일을 마우스 오른쪽 버튼으로 클릭하고 “TileWall에 추가”를 선택하면 타일을 만들 수 있습니다.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ko-KR.gif" width="1280" alt="우클릭으로 추가">
+    <source type="image/webp" srcset="images/desktop-add-ko-KR.webp">
+    <img src="images/desktop-add-ko-KR.gif" width="1280" alt="파일 탐색기의 오른쪽 클릭 메뉴에서 타일 추가">
   </picture>
 </p>
-<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
+<p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="images/desktop-add-ko-KR.webp">WebP</a>와 <a href="images/desktop-add-ko-KR.gif">GIF</a>를 따로 확인해 보세요.</sub></p>
 
-## 호출 및 대체
 
-- **단축키로 호출** — <kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)을 누르면 타일 월이 열리며, 시스템 기본 메뉴와 서로 간섭하지 않습니다.
-- **자동으로 접기** — <kbd>ESC</kbd>를 누르거나 실행 대상을 시작하거나 바깥을 클릭해 포커스를 잃으면 자동으로 접힙니다.
-- **시작 버튼 가로채기** — **설정**에서 **작업 표시줄 Win 버튼 가로채기**를 켜면 작업 표시줄의 시작 버튼을 클릭해 타일 월을 불러올 수 있습니다.
-- **키보드 Win 키 대체** — **설정**에서 **키보드 Win 키 대체**를 켜면 <kbd>Win</kbd> 키로 타일 월을 바로 불러오고, 시스템 기본 시작 메뉴는 <kbd>Win</kbd> + <kbd>&#96;</kbd>에 재지정됩니다.
-- **바탕 화면 상시 표시 모드** — **설정**에서 **항상 위에 표시**를 끄고 **계속 표시**를 켜면 TileWall을 일반 창처럼 바탕 화면에 계속 둘 수 있습니다.
+## 출시 예정
 
-## 타일과 실행
-
-- **무엇이든 빠르게 실행** — 앱 바로 가기, 파일, 폴더, 웹 링크 및 등록된 앱 프로토콜 링크(예: `steam://`)를 실행할 수 있습니다.
-- **다양한 추가 방법** — **타일 월에서 우클릭**, **파일 탐색기의 기존 우클릭 메뉴**, **Win11 새 우클릭 메뉴**에서 추가할 수 있으며, 항목을 타일 월로 바로 끌어다 놓을 수도 있습니다.
-- **여러 원본에서 일괄 가져오기** — **가져오기 페이지**에서 시작 화면, 시작 메뉴, 바탕 화면, 설치된 앱 및 시스템 기능을 일괄 가져올 수 있습니다. 자동 필터링, 그룹 식별 및 수동 필터링도 지원합니다.
-- **내보내기 및 공유** — **가져오기 페이지**에서 현재 타일 월을 공유용 ZIP 파일로 내보낼 수 있으며, 저장된 ZIP 설정도 언제든 가져올 수 있습니다.
-- **타일 휴지통** — 고정 해제한 타일은 휴지통으로 이동하며, 언제든 **가져오기 페이지 - 휴지통**에서 복원할 수 있습니다.
-
-## 타일 편집과 모자이크
-
-- **시각적 모자이크 편집** — **모자이크 편집 페이지**의 미리 보기 격자선을 왼쪽 클릭해 나누고, 오른쪽 클릭해 합칩니다. 휠로 확대/축소할 수 있어 외부 이미지 분할 프로그램 없이 큰 이미지를 타일 모자이크로 만들 수 있습니다.
-- **고해상도 아이콘 추출** — 타일을 새로 만들거나 편집할 때 전경에서 **자동 아이콘**을 선택하면 프로그램, 바로 가기 및 앱 패키지의 기본 고해상도 아이콘을 자동으로 추출합니다. 일반적인 웹사이트에는 오프라인 아이콘을 대체용으로 제공합니다.
-- **이미지 타일** — 타일을 추가하거나 편집할 때 대상으로 이미지 파일 하나를 선택하면 이미지 타일을 자동으로 감지해 활성화합니다.
-- **사진 앨범 슬라이드쇼** — 타일을 추가하거나 편집할 때 대상으로 폴더를 선택하면 슬라이드쇼 타일이 자동 생성됩니다. 폴더 안의 사진이 추가, 삭제 또는 변경되면 자동으로 동기화됩니다.
-- **모양 사용자 지정** — 일반 타일은 로컬 파일이든 네트워크 링크든, 편집 페이지에서 이미지 또는 슬라이드쇼 앨범 모양으로 사용자 지정할 수 있습니다.
-- **일괄 편집** — **그룹 제목을 우클릭**하고 **일괄 편집**을 선택하면 여러 타일의 속성과 모양을 한 번에 변경할 수 있습니다.
-
-## 레이아웃 및 배치
-
-- **끌어서 밀어내며 배치** — 타일 하나나 그룹 전체를 끌어 자유롭게 위치를 조정하면 주변 요소가 자동으로 밀려납니다.
-- **가장자리 크기 조정 및 전체 화면** — 타일 월 가장자리를 끌어 크기를 조정합니다. 화면 가장자리까지 끌면 전체 화면 모드가 되고, 안쪽으로 다시 끌면 창 모드로 돌아옵니다.
-- **네 모서리 앵커 위치 지정** — **설정**에서 바탕 화면 네 모서리 중 하나를 앵커로 선택할 수 있습니다(기본값은 왼쪽 아래).
-- **레이아웃 잠금** — **설정**에서 **배치 잠금**을 켜면 타일 월의 크기와 그룹 위치가 고정되어, 타일을 끌 때 다른 타일이 밀리지 않습니다.
-
-## 모양 및 설정
-
-- **8개 언어** — **설정**에서 중국어 간체, 중국어 번체, 영어, 일본어, 한국어, 독일어, 프랑스어, 스페인어를 선택할 수 있으며 기본값은 시스템 설정을 따릅니다.
-- **밝은 테마와 어두운 테마** — **설정**에서 밝은 모드와 어두운 모드를 전환할 수 있습니다.
-- **두 가지 시각 스타일** — **설정**에서 **Windows 10 스타일**(클래식한 각진 질감)과 **Windows 11 스타일**(현대적인 둥근 모서리와 시스템 시각 요소의 조화)을 전환할 수 있습니다.
-- **배경 사용자 지정** — **설정**에서 반투명 유리, 운모 및 사용자 지정 이미지 배경을 지원하며 투명도를 자유롭게 조절할 수 있습니다.
-- **체커보드 격자** — **설정**에서 체커보드 격자 표시를 켜 타일 정렬과 배치를 도울 수 있습니다.
-- **메뉴형 시작** — **설정**에서 **시작 메뉴 목록**을 켜면 앱 목록과 타일 월이 나란히 표시되고 양쪽에서 동일한 실행 항목을 공유합니다.
-- **타일 초기 모양** — **설정**에서 새 타일의 기본 스타일을 일괄 지정해 하나씩 수동으로 조정할 필요가 없습니다.
-- **우클릭 메뉴 간소화** — **설정**에서 우클릭 메뉴에 표시할 항목을 사용자 지정하고 필요하지 않은 기능을 숨길 수 있습니다.
-
-## 예정
-
-- 라이브 타일
-- 다중 모니터 지원
-- 네이티브 구성 요소 - 시계
-- 네이티브 구성 요소 - 월간 달력
-- 네이티브 구성 요소 - 최근 자주 사용
-- 네이티브 구성 요소 - 필터 및 검색
-- 그 밖의 네이티브 구성 요소
-- 완전한 키보드 조작 및 접근성 지원
-
-## 구현 완료
+다음 항목은 현재 계획 중이거나 검토 중입니다. 기대해 주세요!
 
 - 일괄 편집
+
+- 다중 모니터 지원
+
+- 네이티브 위젯 - 시계
+
+- 네이티브 위젯 - 월간 달력
+
+- 네이티브 위젯 - 최근 및 자주 사용한 항목
+
+- 그 밖의 네이티브 위젯
+
+- 완전한 키보드 조작 및 접근성 지원
+
+
+## 제공 완료
+
+다음 요청은 구현을 마쳤습니다:
+
 - 레이아웃 잠금
+
 - 시스템 시작 메뉴 대체
-- 타일 월 공유
-- 더 많은 시스템 가져오기 원본
+
+- 타일 벽 공유
+
+- 더 많은 시스템 가져오기 소스
+
 - 타일 휴지통
-- exe 프로그램 및 Windows 앱 네이티브 고해상도 아이콘
-- 자주 쓰는 웹사이트 고해상도 아이콘
+
+- exe 프로그램 및 Windows 앱의 네이티브 고해상도 아이콘
+
+- 자주 쓰는 웹 사이트의 고해상도 아이콘
+
 - Microsoft Store 등록
+
 - ARM64 네이티브 지원
-- 8개 언어
 
-## 소통 및 피드백
+- 8개 UI 언어 (시스템 언어 따르기 또는 수동 선택)
 
-[Discussions](https://github.com/GitRuozhi/TileWall/discussions)을 클릭해 피드백, 질문, 새로운 아이디어를 남기거나 타일 월을 자랑해 보세요.
+## 소통과 피드백
 
-[편하게 소통하기](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT)를 클릭해 QQ 그룹에 참여하세요. 편하게 대화를 나눌 수 있습니다.
+[Discussions](https://github.com/GitRuozhi/TileWall/discussions)에 피드백, 문제, 새로운 아이디어를 남기거나 타일 벽을 자랑해 보세요.
 
-Star 하나 눌러 주세요, 부탁해요, 오네가이! (｡•́︿•̀｡)
+[편하게 대화하기](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT)를 눌러 QQ 그룹에 참여해 보세요. 편하게 이야기 나눠요!
+
+Star 하나만 남겨 주실래요? 부탁해요, 제바알~ (｡•́︿•̀｡)

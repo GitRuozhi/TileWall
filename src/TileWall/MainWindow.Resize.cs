@@ -76,11 +76,15 @@ public sealed partial class MainWindow
         ResizeHorizontalEdge.Height = fullScreen ? FullscreenResizeGesture.EdgeThicknessDip : 8;
         ResizeVerticalEdge.Width = fullScreen ? FullscreenResizeGesture.EdgeThicknessDip : 8;
         var cornerSize = fullScreen ? FullscreenResizeGesture.CornerSizeDip : 14;
-        ResizeHorizontalEdge.Margin = new Thickness(cornerSize, 0, cornerSize, 0);
-        ResizeVerticalEdge.Margin = new Thickness(0, cornerSize, 0, cornerSize);
+        var inset = Settings.VisualStyle == WallVisualStyle.Win11 ? FloatingPanelFrame.WallInset : 0;
+        ResizeHorizontalEdge.Margin = new Thickness(cornerSize + inset, inset, cornerSize + inset, inset);
+        ResizeVerticalEdge.Margin = new Thickness(inset, cornerSize + inset, inset, cornerSize + inset);
+        ResizeGrip.Margin = new Thickness(inset);
+        ResizeHorizontalHighlight.Margin = ResizeVerticalHighlight.Margin = new Thickness(inset);
         foreach (var corner in new[] { ResizeTopLeft, ResizeTopRight, ResizeBottomLeft, ResizeBottomRight })
         {
             corner.Width = corner.Height = cornerSize;
+            corner.Margin = new Thickness(inset);
             corner.Visibility = fullScreen && FullscreenResizeGesture.IsEnabled(Enum.Parse<ResizeZone>((string)corner.Tag), Settings.AnchorCorner)
                 ? visibility : Visibility.Collapsed;
             corner.SetCursor(ReferenceEquals(corner, ResizeTopLeft) || ReferenceEquals(corner, ResizeBottomRight)

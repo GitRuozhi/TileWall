@@ -276,8 +276,8 @@ public sealed class NativeShellIdentityIntegrationTests : IDisposable
         Assert.Equal(WallPackageReadStatus.Valid, firstRead.Status);
         var preview = firstRead.Preview!;
         Assert.Equal(WallPackageManifest.CurrentFormatId, preview.Manifest.FormatId);
-        Assert.Equal(WallPackageManifest.CurrentFormatVersion, preview.Manifest.FormatVersion);
-        Assert.Equal(WallDocument.CurrentSchemaVersion, preview.Manifest.WallSchemaVersion);
+        Assert.Null(preview.Manifest.FormatVersion);
+        Assert.Null(preview.Manifest.WallSchemaVersion);
         Assert.Equal(expected.Key, preview.Identities["computer"].Key);
         Assert.Equal("pidl:" + hash, preview.Identities["computer"].Target);
         using var import = await sourceReader.OpenImportAsync(preview);

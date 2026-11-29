@@ -704,7 +704,7 @@ public sealed class WallSurface : Canvas
         var settings = ReadCommittedMenuSettings?.Invoke() ?? _document?.Settings;
         var menu = CreateContextMenu();
         WallContextMenu.AddItems(menu.Items, WallContextMenu.WallActions,
-            settings?.HiddenWallMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls != false,
+            settings?.HiddenWallMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
             item => item.Id switch
             {
                 MenuAction.NewTile => new(() => NewTileRequested?.Invoke(hit.GroupId, lane), LogClick: true),
@@ -784,7 +784,7 @@ public sealed class WallSurface : Canvas
             var settings = ReadCommittedMenuSettings?.Invoke() ?? _document?.Settings;
             var menu = CreateContextMenu();
             WallContextMenu.AddItems(menu.Items, WallContextMenu.GroupActions,
-                settings?.HiddenGroupMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls != false,
+                settings?.HiddenGroupMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
                 item => item.Id switch
                 {
                     MenuAction.RenameGroup => new(() => RunAfterMenu(() => BeginGroupTitleEdit(group.Id))),
@@ -900,13 +900,14 @@ public sealed class WallSurface : Canvas
         // Tile/puzzle content uses CreatePuzzle; clocks share the same body with previews.
         var content = new ClockMemberView((ClockMember)member, _metrics,
             _renderScale, _document!.Settings.VisualStyle);
+        var corners = content.CornerRadius;
         _clocks[member.Id] = content;
-        var cue = new Border { CornerRadius = WallCorners, BorderThickness = new Thickness(2),
+        var cue = new Border { CornerRadius = corners, BorderThickness = new Thickness(2),
             BorderBrush = new SolidColorBrush(Colors.Transparent), IsHitTestVisible = false };
         content.Children.Add(cue); _cues[member.Id] = cue;
         var button = new Button
         {
-            Content = content, Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = WallCorners,
+            Content = content, Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = corners,
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
             Background = new SolidColorBrush(Colors.Transparent), Tag = $"member:{member.Id}",
         };
@@ -914,7 +915,7 @@ public sealed class WallSurface : Canvas
         var title = WallMemberVisualFactory.ResolveTitle(member);
         AutomationProperties.SetName(button, $"{ProductStrings.Get("Wall.Clock")}: {(string.IsNullOrWhiteSpace(title) ? member.Id : title)}");
         button.Click += (_, _) => MemberInvoked?.Invoke(member.Id);
-        var interaction = WallMemberVisualFactory.ConfigureInteraction(button, content, WallCorners, content.SetExternalHover);
+        var interaction = WallMemberVisualFactory.ConfigureInteraction(button, content, corners, content.SetExternalHover);
         _memberInteractions[member.Id] = interaction with { Reset = () => { interaction.Reset(); content.StopTransientFeedback(); } };
         WallMemberVisualFactory.SetTargetTooltip(button, member);
         AttachMemberContextMenu(button, member);
@@ -928,7 +929,7 @@ public sealed class WallSurface : Canvas
 
     private MenuFlyout CreateContextMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = WallContextMenu.Create();
         menu.Opened += (_, _) =>
         {
             _openContextMenus.Add(menu);
@@ -969,7 +970,7 @@ public sealed class WallSurface : Canvas
         var menu = CreateContextMenu();
         bool? entryExists = null;
         WallContextMenu.AddItems(menu.Items, WallContextMenu.MemberActions,
-            settings?.HiddenMemberMenuActions ?? MenuAction.None, !IsSecondaryView && settings?.ShowUnavailableControls != false,
+            settings?.HiddenMemberMenuActions ?? MenuAction.None, !IsSecondaryView && settings?.ShowUnavailableControls == true,
             ResolveCommand);
         return menu;
 

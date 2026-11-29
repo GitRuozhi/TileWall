@@ -6,8 +6,7 @@ using TileWall.Core.Wall;
 
 namespace TileWall.Core.Exchange;
 
-// Deliberately independent of the persisted document: importing a package only restores
-// active wall content, not settings, inactive objects, generation, or derived state.
+// The wall payload projects active content only. Shared settings have a separate package entry.
 public sealed record WallPackageContent
 {
     public required int Columns { get; init; }

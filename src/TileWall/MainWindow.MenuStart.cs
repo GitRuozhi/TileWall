@@ -74,6 +74,8 @@ public sealed partial class MainWindow
 
     private void PositionMenuStart()
     {
-        if (_hasDocument && PresentedViewportSettings.MenuStart) _menuStart.Position(_sidebarAnchor);
+        if (_hasDocument && PresentedViewportSettings.MenuStart)
+            _menuStart.Position(_sidebarAnchor,
+                floating: PresentedViewportSettings.VisualStyle == WallVisualStyle.Win11);
     }
 }

@@ -1,6 +1,7 @@
 using TileWall.Core.Entries;
 using TileWall.Core.Application;
 using TileWall.Core.Exchange;
+using TileWall.Core.Grid;
 using TileWall.Core.Import;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
@@ -79,6 +80,10 @@ internal sealed record ImportPagePreparation(ImportPageContext Context, ImportPa
 internal sealed record ImportPageRequest(ImportPageContext Context, ImportPageSource Source,
     ImportSourceProjection Projection, ImportSourcePlan Plan, Func<bool> IsCurrent, ImportOperation Operation)
 {
+    public bool ImportSettings { get; init; }
+    public IReadOnlyList<string> SelectedSourceKeys { get; init; } = [];
+    public GridSize DefaultSize { get; init; }
+    public ImportInsertionPosition InsertionPosition { get; init; }
     public IReadOnlyDictionary<string, ImportTargetRecognition> RecognizedTargets { get; init; } =
         new Dictionary<string, ImportTargetRecognition>(StringComparer.Ordinal);
 }
@@ -102,4 +107,5 @@ internal sealed record ImportPageResult(string? Error = null, bool RefreshRequir
 internal enum ImportPageMode { Import, Export }
 
 internal sealed record ImportPageExportRequest(ImportPageContext Context, ImportPageSource Source,
-    IReadOnlyList<string> SelectedMemberIds, string OutputPath, Func<bool> IsCurrent);
+    IReadOnlyList<string> SelectedMemberIds, WallPackageExportDestination Destination,
+    bool ExportSettings, bool ExportGalleries, Func<bool> IsCurrent);

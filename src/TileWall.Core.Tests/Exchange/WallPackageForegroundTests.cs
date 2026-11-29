@@ -55,7 +55,7 @@ public sealed class WallPackageForegroundTests : IDisposable
         var preview = (await Reader().ReadPreviewAsync(path)).Preview!;
         var imported = preview.Content.ToDocument();
         var image = imported.EnumerateAllMembers().Single(member => member.Id == "image");
-        Assert.Equal(WallPackageManifest.CurrentFormatVersion, preview.Manifest.FormatVersion);
+        Assert.Null(preview.Manifest.FormatVersion);
         Assert.Equal(MemberImageSourceKind.Automatic, image.Images.Kind);
         Assert.True(AutomaticIconSeriesRules.SameSeries(series, image.Images.IconSeries));
         Assert.Null(image.Images.Media); Assert.Null(image.Images.Path);
@@ -178,7 +178,7 @@ public sealed class WallPackageForegroundTests : IDisposable
         if (formatVersion >= 4) files.Add(new(WallPackageJson.MediaPath(legacySingle.Reference), Png.Length, legacySingle.Reference.Sha256, "media"));
         var manifest = new WallPackageManifest { FormatVersion = formatVersion, WallSchemaVersion = formatVersion < 4 ? 4 : 5, AppVersion = "1.4.1", CreatedUtc = DateTimeOffset.UtcNow,
             ContentFingerprint = corruptFingerprint ? new string('A', 64) : WallPackageJson.Fingerprint(content, files, formatVersion), Files = files };
-        var path = Path.Combine(_directory, "legacy.zip");
+        var path = Path.Combine(_directory, "legacy.twpack");
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
         {
             using (var wall = zip.CreateEntry("wall.json").Open()) wall.Write(bytes);

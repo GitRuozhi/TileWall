@@ -72,7 +72,7 @@ internal static class UserDataSnapshotJson
             {
                 property.ShouldSerialize = property.Name switch
                 {
-                    "showUnavailableControls" => (_, value) => value is false,
+                    "showUnavailableControls" => (_, value) => value is true,
                     "defaultTileSize" => (_, value) => value is TileSizePreset preset && preset != TileSizePreset.Medium,
                     "defaultIconFitPercent" => (_, value) => value is int percent && percent != 100,
                     _ => property.ShouldSerialize,

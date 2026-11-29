@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     private readonly UISettings _appearanceSettings = new();
     private readonly AccessibilitySettings _accessibilitySettings = new();
     private DecodedImageFrame? _backgroundFrame, _snapshotFrame;
+    private FloatingPanelOutline? _wallOutline;
     private ImageSource? _dialogSnapshotSource;
     private bool? _dialogSnapshotDark;
     private readonly SemaphoreSlim _snapshotSlot = new(1, 1);
@@ -49,6 +50,10 @@ public sealed partial class MainWindow
         _wallBackdrop.WaitForFallbackCommit = EnsureBackgroundCommittedAsync;
         _wallBackdrop.HasOpaqueSnapshotCover = () => AppWindow.IsVisible && HasValidSnapshot &&
             _nativeBackground.HasOpaqueSnapshotCover;
+        WallRoot.Loaded += (_, _) =>
+        {
+            if (Settings.VisualStyle == WallVisualStyle.Win11) UpdateNativeBackgroundViewport();
+        };
         _appearanceSettings.ColorValuesChanged += OnSystemColorsChanged;
         _appearanceSettings.AdvancedEffectsEnabledChanged += OnAdvancedEffectsChanged;
         // Some unpackaged desktop hosts expose HighContrast but reject this optional
@@ -86,6 +91,8 @@ public sealed partial class MainWindow
             (foreground.R * 299 + foreground.G * 587 + foreground.B * 114) > 128_000;
         var theme = _themeDark ? ElementTheme.Dark : ElementTheme.Light;
         if (WallRoot.RequestedTheme != theme) WallRoot.RequestedTheme = theme;
+        VisualStyles.ApplyCommittedStyle(settings.VisualStyle);
+        if (_wallOutline is not null || settings.VisualStyle == WallVisualStyle.Win11) UpdateNativeBackgroundViewport();
         if (!CanUseWallSnapshot)
         {
             _backdropTransitionCover = false;
@@ -138,7 +145,7 @@ public sealed partial class MainWindow
             snapshot = _dialogSnapshotSource;
             bounds = new(captured.X, captured.Y, captured.W, captured.H);
         }
-        host.ApplyAppearance(WallRoot.RequestedTheme, contrast, snapshot, bounds);
+        host.ApplyAppearance(WallRoot.RequestedTheme, Settings.VisualStyle, contrast, snapshot, bounds);
     }
 
     private async Task PrepareDialogSnapshotAsync(DesktopBackdropSnapshot.CapturedFrame capture, bool dark,
@@ -289,7 +296,20 @@ public sealed partial class MainWindow
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var origin = new CursorPoint();
         if (!ClientToScreen(hwnd, ref origin) || !Win32Api.GetClientRect(hwnd, out var client)) return;
-        try { _nativeBackground.SetClientBounds(new(origin.X, origin.Y, client.Right - client.Left, client.Bottom - client.Top)); }
+        var width = client.Right - client.Left;
+        var height = client.Bottom - client.Top;
+        var scale = Scale;
+        if (width <= 0 || height <= 0) return;
+        FloatingPanelFrame? frame = Settings.VisualStyle == WallVisualStyle.Win11
+            ? FloatingPanelFrame.Wall(width, height, scale) : null;
+        try
+        {
+            _nativeBackground.SetClientBounds(new(origin.X, origin.Y, width, height));
+            _nativeBackground.SetFloatingFrame(frame, drawShadow: !_accessibilitySettings.HighContrast);
+            if (frame is not null) _wallOutline ??= new(WallRoot);
+            _wallOutline?.Apply(frame, scale);
+            _nativeBackdropSurface.SetHitFrame(frame);
+        }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException)
         { AppLog.Warn("WallBackdrop", $"HWND background position unavailable: 0x{ex.HResult:X8}"); }
     }
@@ -313,7 +333,8 @@ public sealed partial class MainWindow
 
     private void InvalidateSnapshotIfGeometryChanged()
     {
-        if (_snapshotFrame is not null || _backgroundFrame is not null) UpdateNativeBackgroundViewport();
+        if (_snapshotFrame is not null || _backgroundFrame is not null || Settings.VisualStyle == WallVisualStyle.Win11)
+            UpdateNativeBackgroundViewport();
         var current = CurrentSnapshotKey;
         var geometryChanged = _snapshotCaptureGeometry is { } geometry &&
             geometry != (current.X, current.Y, current.W, current.H, current.Scale);
@@ -541,5 +562,6 @@ public sealed partial class MainWindow
         SystemBackdrop = null;
         _wallBackdrop.ReleaseDetachedMaterials();
         _nativeBackground.Dispose();
+        _wallOutline?.Dispose();
     }
 }

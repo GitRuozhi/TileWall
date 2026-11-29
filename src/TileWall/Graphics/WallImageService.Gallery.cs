@@ -11,6 +11,7 @@ namespace TileWall.Graphics;
 public sealed partial class WallImageService
 {
     private const long GalleryLimit = 1024L * 1024 * 1024;
+    private const int GalleryPlaybackLimit = 99;
     private static readonly TimeSpan GalleryCheckInterval = TimeSpan.FromSeconds(60);
     private readonly Dictionary<string, GallerySourceState> _gallerySources = new(StringComparer.OrdinalIgnoreCase);
     private sealed class GallerySourceState(string source, ManagedGalleryReference? managedGallery)
@@ -28,6 +29,59 @@ public sealed partial class WallImageService
 
     private static string? NormalizeGalleryPath(string? path) =>
         NormalizeImageFilePath(path) is { } full ? Path.TrimEndingDirectorySeparator(full) : null;
+
+    private static string[] ListGalleryFiles(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly)
+        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ThenBy(path => path, StringComparer.Ordinal).ToArray();
+
+    internal Task<(PreparedManagedGallery? Gallery, IReadOnlyList<string> SourcePaths)> PrepareExportGalleryAsync(string path,
+        CancellationToken token) => Task.Run(async () =>
+    {
+        var folder = NormalizeGalleryPath(path) ?? throw new IOException($"Invalid gallery directory: {path}");
+        await _slots.WaitAsync(token).ConfigureAwait(false);
+        var held = new List<(string Path, FileStream Stream)>();
+        var readPaths = new List<string>();
+        try
+        {
+            var listing = ListGalleryFiles(folder);
+            var originals = new List<PreparedManagedGalleryFile>();
+            long size = 0;
+            foreach (var file in listing)
+            {
+                token.ThrowIfCancellationRequested();
+                var source = BoundedOriginalFileRead.OpenRead(file);
+                var retain = false;
+                try
+                {
+                    if (source.Length is < 1 or > PreparedMediaAsset.MaximumBytes) continue;
+                    readPaths.Add(file);
+                    var bytes = await BoundedOriginalFileRead.ReadAsync(source, PreparedMediaAsset.MaximumBytes, token).ConfigureAwait(false);
+                    string extension;
+                    try { extension = await ProbeOriginalBytesAsync(bytes, token).ConfigureAwait(false); }
+                    catch (Exception error) when (error is COMException or InvalidDataException or ArgumentException or OverflowException)
+                    { continue; } // As in playback, only decodable originals count toward the gallery.
+                    size = checked(size + bytes.Length);
+                    if (size > PreparedManagedGallery.MaximumTotalBytes)
+                        throw new IOException($"Gallery exceeds the export size limit: {folder}");
+                    originals.Add(new(Path.GetFileName(file), PreparedMediaAsset.FromVerifiedImage(bytes, extension)));
+                    held.Add((file, source)); retain = true;
+                    if (originals.Count == GalleryPlaybackLimit) break;
+                }
+                finally { if (!retain) source.Dispose(); }
+            }
+            if (!listing.SequenceEqual(ListGalleryFiles(folder), StringComparer.Ordinal))
+                throw new IOException($"Gallery directory changed while preparing export: {folder}");
+            foreach (var (file, source) in held)
+                if (!File.Exists(file) || new FileInfo(file).Length != source.Length)
+                    throw new IOException($"Gallery original changed while preparing export: {file}");
+            return (originals.Count == 0 ? null : PreparedManagedGallery.FromVerifiedFiles(originals),
+                (IReadOnlyList<string>)readPaths);
+        }
+        finally
+        {
+            foreach (var (_, stream) in held) stream.Dispose();
+            _slots.Release();
+        }
+    }, token);
 
     public DateTimeOffset GalleryCheckDue(MemberImageSource source)
     {
@@ -80,8 +134,7 @@ public sealed partial class WallImageService
             ct.ThrowIfCancellationRequested();
             // Materialize the top-level listing before accepting any deletion. A
             // failed listing is unavailable, never an authoritative empty gallery.
-            var files = Directory.EnumerateFiles(state.Source, "*", SearchOption.TopDirectoryOnly)
-                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ThenBy(path => path, StringComparer.Ordinal).ToArray();
+            var files = ListGalleryFiles(state.Source);
             var previous = state.Index;
             var oldEntries = previous?.Entries.ToDictionary(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
                 ?? new Dictionary<string, GalleryEntry>(StringComparer.OrdinalIgnoreCase);
@@ -112,7 +165,7 @@ public sealed partial class WallImageService
                     { entry = new(name, info.Length, info.LastWriteTimeUtc.Ticks, null, null); }
                 }
                 entries.Add(entry);
-                if (entry.Hash is not null && ++count >= 99) break;
+                if (entry.Hash is not null && ++count >= GalleryPlaybackLimit) break;
             }
             var version = ManagedImageCache.Key(string.Join('\n', entries.Where(entry => entry.Hash is not null)
                 .Select(entry => entry.Name.ToUpperInvariant() + "|" + entry.Hash)));

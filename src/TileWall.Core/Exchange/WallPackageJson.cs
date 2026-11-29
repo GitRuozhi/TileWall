@@ -49,14 +49,31 @@ internal static class WallPackageJson
         return new(Options) { TypeInfoResolver = resolver };
     }
     internal static byte[] Serialize<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Options);
-    internal static byte[] Serialize<T>(T value, int formatVersion) =>
+    internal static byte[] Serialize<T>(T value, int? formatVersion) =>
         JsonSerializer.SerializeToUtf8Bytes(value, FormatOptions(formatVersion));
-    private static JsonSerializerOptions FormatOptions(int version) => version == 2 ? V2Options : version < 5 ? LegacyOptions : version == 5 ? V5Options : Options;
-    internal static T Deserialize<T>(byte[] bytes, int formatVersion = WallPackageManifest.CurrentFormatVersion)
+    private static JsonSerializerOptions FormatOptions(int? version) => version switch
+    { 2 => V2Options, 3 or 4 => LegacyOptions, 5 => V5Options, _ => Options };
+    internal static T Deserialize<T>(byte[] bytes, int? formatVersion = null)
     {
-        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
-        RejectDuplicateProperties(json.RootElement);
+        using var json = ReadJson(bytes);
         return JsonSerializer.Deserialize<T>(bytes, FormatOptions(formatVersion)) ?? throw new InvalidDataException("Empty package JSON.");
+    }
+    private static readonly JsonSerializerOptions ManifestOptions = new(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+    internal static WallPackageManifest DeserializeManifest(byte[] bytes, out bool hasLegacyVersion)
+    {
+        using var json = ReadJson(bytes);
+        if (json.RootElement.ValueKind != JsonValueKind.Object ||
+            !json.RootElement.TryGetProperty("formatId", out _))
+            throw new InvalidDataException("Malformed manifest.");
+        hasLegacyVersion = json.RootElement.TryGetProperty("formatVersion", out _);
+        return json.RootElement.Deserialize<WallPackageManifest>(ManifestOptions) ??
+            throw new InvalidDataException("Empty manifest.");
+    }
+    internal static JsonDocument ReadJson(byte[] bytes)
+    {
+        var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
+        try { RejectDuplicateProperties(json.RootElement); return json; }
+        catch { json.Dispose(); throw; }
     }
     private static void RejectDuplicateProperties(JsonElement element)
     {
@@ -89,7 +106,7 @@ internal static class WallPackageJson
     };
 
     internal static string Fingerprint(WallPackageContent content, IEnumerable<WallPackageFile> files,
-        int formatVersion = WallPackageManifest.CurrentFormatVersion) =>
+        int? formatVersion = null) =>
         Hash(Serialize(new { Content = content, Assets = files.Where(f => f.Path != "wall.json")
             .OrderBy(f => f.Path, StringComparer.Ordinal).ToArray() }, formatVersion));
 

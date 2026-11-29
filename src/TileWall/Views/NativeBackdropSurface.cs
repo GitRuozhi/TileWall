@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using TileWall.Core.Shell;
 using TileWall.Graphics;
 using TileWall.Shell.Interop;
@@ -12,6 +13,7 @@ internal sealed class NativeBackdropSurface : IDisposable
     private readonly Win32Api.SubclassProc _callback;
     private IntPtr _backgroundBrush;
     private bool _attached;
+    private FloatingPanelFrame? _hitFrame;
     private readonly bool _measureErase = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1";
     private readonly Action<long>? _eraseTiming;
     private readonly Action<uint, long>? _messageTiming;
@@ -29,6 +31,16 @@ internal sealed class NativeBackdropSurface : IDisposable
         if (dc == IntPtr.Zero) return;
         try { ClearBackground(dc); }
         finally { Win32Api.ReleaseDC(hwnd, dc); }
+    }
+
+    internal void SetHitFrame(FloatingPanelFrame? frame) => _hitFrame = frame;
+
+    internal bool IsOutsideFrame(IntPtr packedScreenPoint)
+    {
+        if (_hitFrame is not { } frame) return false;
+        var packed = packedScreenPoint.ToInt64();
+        var point = new NativePoint { X = (short)(packed & 0xFFFF), Y = (short)(packed >> 16) };
+        return ScreenToClient(_hwnd, ref point) && !frame.Contains(point.X, point.Y);
     }
 
     private void ConfigureDwm()
@@ -56,6 +68,8 @@ internal sealed class NativeBackdropSurface : IDisposable
 
     private IntPtr WindowMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, nuint id, nuint data)
     {
+        if (message == 0x0084 && IsOutsideFrame(lParam)) // WM_NCHITTEST
+            return new IntPtr(-1); // HTTRANSPARENT: the decorative gutter owns no input.
         // Black GDI clearing preserves zero alpha rather than letting an opaque class brush
         // erase the surface when the window is resized, activated, or exposed.
         if (message == 0x0014) // WM_ERASEBKGND
@@ -106,4 +120,11 @@ internal sealed class NativeBackdropSurface : IDisposable
         Win32Api.DeleteObject(_backgroundBrush);
         _backgroundBrush = IntPtr.Zero;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X; public int Y; }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ScreenToClient(IntPtr hwnd, ref NativePoint point);
 }

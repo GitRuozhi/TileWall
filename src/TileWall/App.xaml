@@ -10,8 +10,8 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="ms-appx:///Resources/ProductStrings.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- App-drawn chrome has one fixed Win10 geometry. Embedded wall previews
-                 override their tile geometry locally through the shared wall renderer. -->
+            <!-- The base control styles use Win10 corners. VisualStyles adds Win11
+                 corner values after the user's style setting is committed. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
                     <SolidColorBrush x:Key="TileWallNoticeBackgroundBrush" Color="#80000000" />
@@ -19,6 +19,7 @@
                     <SolidColorBrush x:Key="TileWallPageBrush" Color="#202020" />
                     <SolidColorBrush x:Key="TileWallSurfaceBrush" Color="#292929" />
                     <SolidColorBrush x:Key="TileWallStrokeBrush" Color="#707070" />
+                    <SolidColorBrush x:Key="TileWallFloatingStrokeBrush" Color="#36FFFFFF" />
                     <SolidColorBrush x:Key="TileWallSecondaryTextBrush" Color="#C6C6C6" />
                     <SolidColorBrush x:Key="ButtonBackground" Color="#383838" />
                     <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#484848" />
@@ -33,6 +34,7 @@
                     <SolidColorBrush x:Key="TileWallPageBrush" Color="#F2F2F2" />
                     <SolidColorBrush x:Key="TileWallSurfaceBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="TileWallStrokeBrush" Color="#8A8A8A" />
+                    <SolidColorBrush x:Key="TileWallFloatingStrokeBrush" Color="#2E000000" />
                     <SolidColorBrush x:Key="TileWallSecondaryTextBrush" Color="#595959" />
                     <SolidColorBrush x:Key="ButtonBackground" Color="#E1E1E1" />
                     <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#D3D3D3" />
@@ -47,6 +49,7 @@
                     <SolidColorBrush x:Key="TileWallPageBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="TileWallSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="TileWallStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="TileWallFloatingStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="TileWallSecondaryTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -122,6 +125,10 @@
                 <Setter Property="Padding" Value="12,4" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
+            </Style>
+            <Style x:Key="TileWallWin11DialogPrimaryButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource TileWallDialogPrimaryButtonStyle}">
+                <Setter Property="CornerRadius" Value="4" />
             </Style>
             <Style TargetType="ContentDialog">
                 <Setter Property="CornerRadius" Value="0" />

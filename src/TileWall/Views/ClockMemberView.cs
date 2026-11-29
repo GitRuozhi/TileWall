@@ -27,7 +27,7 @@ internal sealed class ClockMemberView : Grid
     {
         _member = member; _metrics = metrics; _scale = scale; _style = style;
         Width = metrics.WidthOf(member.LocalBounds.Width); Height = metrics.HeightOf(member.LocalBounds.Height);
-        CornerRadius = WallCornerStyle.Corners(style);
+        CornerRadius = WallCornerStyle.TileCorners(style);
         Clip = new RectangleGeometry { Rect = new Rect(0, 0, Width, Height) };
         // The shared member plane owns the same title viewport, hover and scrolling
         // behavior as tiles and puzzles. The clock text keeps its original wall fit.

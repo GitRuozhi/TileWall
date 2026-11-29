@@ -14,44 +14,38 @@ internal interface IWallDialogSession : IExitParticipant
     void RefreshStrings();
 }
 
-/// <summary>Temporarily replaces an existing dialog page, preserving even an unconfirmed layout page.</summary>
+/// <summary>Asks how to handle the draft in the active editor before exiting.</summary>
 internal sealed class DialogExitPrompt(ContentDialog dialog)
 {
-    private TaskCompletionSource<ExitDecision>? _completion;
-    private object? _content, _title;
-    private string _primary = string.Empty, _secondary = string.Empty, _close = string.Empty;
-    private ContentDialogButton _default;
-    private (string Primary, string Secondary, string Close) _icons;
-    public bool IsActive => _completion is not null;
+    private Task<ExitDecision>? _pending;
+    public bool IsActive => _pending is { IsCompleted: false };
 
-    public Task<ExitDecision> ConfirmAsync()
-    {
-        if (_completion is not null) return _completion.Task;
-        OwnedDialogWindow.ReleaseTextFocus(dialog);
-        _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        _content = dialog.Content; _title = dialog.Title;
-        _primary = dialog.PrimaryButtonText; _secondary = dialog.SecondaryButtonText; _close = dialog.CloseButtonText;
-        _default = dialog.DefaultButton;
-        _icons = ActionIcon.GetDialogIcons(dialog);
-        dialog.Title = ProductStrings.Get("Common.ExitTitle");
-        dialog.Content = new TextBlock { Text = ProductStrings.Get("Common.ExitDraft"),
-            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap, MaxWidth = 400 };
-        dialog.PrimaryButtonText = ProductStrings.Get("Common.SaveAndExit");
-        dialog.SecondaryButtonText = ProductStrings.Get("Common.DiscardAndExit");
-        dialog.CloseButtonText = ProductStrings.Get("Common.CancelExit");
-        dialog.DefaultButton = ContentDialogButton.None;
-        ActionIcon.DecorateDialog(dialog, ActionIcon.Save, ActionIcon.Delete, ActionIcon.Previous);
-        return _completion.Task;
-    }
+    public Task<ExitDecision> ConfirmAsync() => IsActive ? _pending! : _pending = ShowAsync();
 
-    public void Resolve(ExitDecision decision)
+    public void Cancel() => OwnedDialogWindow.CancelConfirmation(dialog);
+
+    private async Task<ExitDecision> ShowAsync()
     {
-        if (_completion is not { } completion) return;
-        _completion = null;
-        dialog.Content = _content; dialog.Title = _title;
-        dialog.PrimaryButtonText = _primary; dialog.SecondaryButtonText = _secondary; dialog.CloseButtonText = _close;
-        dialog.DefaultButton = _default;
-        ActionIcon.DecorateDialog(dialog, _icons.Primary, _icons.Secondary, _icons.Close);
-        completion.TrySetResult(decision);
+        var confirmation = new ContentDialog
+        {
+            Title = ProductStrings.Get("Common.ExitTitle"),
+            Content = new TextBlock
+            {
+                Text = ProductStrings.Get("Common.ExitDraft"),
+                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
+                MaxWidth = 400,
+            },
+            PrimaryButtonText = ProductStrings.Get("Common.SaveAndExit"),
+            SecondaryButtonText = ProductStrings.Get("Common.DiscardAndExit"),
+            CloseButtonText = ProductStrings.Get("Common.CancelExit"),
+            DefaultButton = ContentDialogButton.None,
+        };
+        ActionIcon.DecorateDialog(confirmation, ActionIcon.Save, ActionIcon.Delete, ActionIcon.Previous);
+        return await OwnedDialogWindow.ShowConfirmationAsync(dialog, confirmation) switch
+        {
+            ContentDialogResult.Primary => ExitDecision.SaveAndExit,
+            ContentDialogResult.Secondary => ExitDecision.DiscardAndExit,
+            _ => ExitDecision.CancelExit,
+        };
     }
 }

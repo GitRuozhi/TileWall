@@ -9,13 +9,16 @@ namespace TileWall.Core.Exchange;
 public sealed class WallPackageSnapshot : IDisposable
 {
     private readonly Dictionary<string, Stream> _media;
+    private readonly Dictionary<string, WallPackageSnapshotGallery> _galleries;
+    private readonly List<string> _observedOriginalPaths = [];
     private bool _disposed;
     private IDisposable? _resourceLease;
 
     internal WallPackageSnapshot(string dataRoot, long generation, WallPackageContent content,
         IDictionary<string, WallPackageSnapshotEntry> entries, IDictionary<string, Stream> media,
         IEnumerable<string> protectedSourcePaths, IDictionary<string, WallPackageSnapshotGallery>? galleries = null,
-        IReadOnlyList<WallMember>? automaticImageMembers = null, IEnumerable<string>? lexicalProtectedSourcePaths = null)
+        IReadOnlyList<WallMember>? automaticImageMembers = null, IEnumerable<string>? lexicalProtectedSourcePaths = null,
+        WallSettings? previewSettings = null, WallSettings? sharedSettings = null, IReadOnlyList<WallMember>? externalGalleryMembers = null)
     {
         DataRoot = dataRoot; Generation = generation; Content = WallPackageJson.Freeze(content);
         Entries = new ReadOnlyDictionary<string, WallPackageSnapshotEntry>(entries);
@@ -26,15 +29,27 @@ public sealed class WallPackageSnapshot : IDisposable
             .Where(member => member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null)
             .Select(member => member.ToMember()).ToArray()).ToArray());
         AutomaticImagesCompleted = AutomaticImageMembers.Count == 0;
-        Galleries = new ReadOnlyDictionary<string, WallPackageSnapshotGallery>(galleries ?? new Dictionary<string, WallPackageSnapshotGallery>(StringComparer.Ordinal));
+        _galleries = galleries is null ? new(StringComparer.Ordinal) : new(galleries, StringComparer.Ordinal);
+        Galleries = new ReadOnlyDictionary<string, WallPackageSnapshotGallery>(_galleries);
+        PreviewSettings = previewSettings ?? new();
+        SharedSettings = sharedSettings;
+        ExternalGalleryMembers = Array.AsReadOnly((externalGalleryMembers ?? []).ToArray());
+        ExternalGalleriesCompleted = ExternalGalleryMembers.Count == 0;
     }
 
     public WallPackageContent Content { get; private set; }
     public long Generation { get; }
     public IReadOnlyList<WallMember> AutomaticImageMembers { get; }
+    public IReadOnlyList<WallMember> ExternalGalleryMembers { get; }
+    public WallSettings PreviewSettings { get; }
+    internal WallSettings? SharedSettings { get; }
+    internal ManagedMediaReference? SharedBackground =>
+        SharedSettings?.BackgroundMode == WallBackgroundMode.Custom ? SharedSettings.BackgroundMedia : null;
     internal bool AutomaticImagesCompleted { get; private set; }
+    internal bool ExternalGalleriesCompleted { get; private set; }
     internal string DataRoot { get; }
     internal IReadOnlyList<string> ProtectedSourcePaths { get; }
+    internal IReadOnlyList<string> ObservedOriginalPaths => _observedOriginalPaths;
     internal IReadOnlyList<string> LexicalProtectedSourcePaths { get; }
     internal IReadOnlyDictionary<string, WallPackageSnapshotEntry> Entries { get; }
     internal IReadOnlyDictionary<string, WallPackageSnapshotGallery> Galleries { get; }
@@ -42,6 +57,82 @@ public sealed class WallPackageSnapshot : IDisposable
     {
         EnsureAvailable();
         return Entries.GetValueOrDefault(memberId)?.Sha256;
+    }
+
+    public void ProtectSourcePaths(IEnumerable<string> paths)
+    {
+        EnsureAvailable();
+        _observedOriginalPaths.AddRange(paths);
+    }
+
+    public ManagedMediaReference? FirstPreviewGalleryFrame(string galleryId)
+    {
+        EnsureAvailable();
+        return _galleries.TryGetValue(galleryId, out var gallery) ? gallery.Manifest.Files[0].Media : null;
+    }
+
+    /// <summary>Read one frozen original at a time. The callback leaves its stream open.</summary>
+    public async Task<T?> ReadPreviewMediaAsync<T>(ManagedMediaReference reference, Func<Stream, Task<T?>> read)
+        where T : class
+    {
+        EnsureAvailable();
+        if (!_media.TryGetValue(reference.Sha256, out var stream) || stream.Length != reference.Length) return null;
+        stream.Position = 0;
+        return await read(stream).ConfigureAwait(false);
+    }
+
+    /// <summary>Bind verified external album bytes only to the detached export projection.</summary>
+    public void CompleteExternalGalleries(IReadOnlyDictionary<string, PreparedManagedGallery?> galleries,
+        IEnumerable<string> protectedSourcePaths, CancellationToken token = default)
+    {
+        EnsureAvailable(); token.ThrowIfCancellationRequested();
+        if (ExternalGalleriesCompleted && ExternalGalleryMembers.Count != 0)
+            throw new InvalidOperationException("External export galleries have already been completed.");
+        if (!ExternalGalleryMembers.Select(member => member.Id).ToHashSet(StringComparer.Ordinal).SetEquals(galleries.Keys))
+            throw new InvalidDataException("External gallery selection changed.");
+
+        var additionalMedia = new Dictionary<string, Stream>(StringComparer.Ordinal);
+        var additionalGalleries = new Dictionary<string, WallPackageSnapshotGallery>(StringComparer.Ordinal);
+        var sources = protectedSourcePaths.ToArray();
+        try
+        {
+            foreach (var prepared in galleries.Values.OfType<PreparedManagedGallery>().DistinctBy(gallery => gallery.Reference))
+            {
+                token.ThrowIfCancellationRequested();
+                if (_galleries.ContainsKey(prepared.Reference.ContentId)) continue;
+                additionalGalleries.Add(prepared.Reference.ContentId, new(prepared.Reference, prepared.ManifestBytes));
+                foreach (var file in prepared.Files)
+                {
+                    var reference = file.Asset.Reference;
+                    var existing = _media.GetValueOrDefault(reference.Sha256) ?? additionalMedia.GetValueOrDefault(reference.Sha256);
+                    if (existing is not null)
+                    {
+                        if (existing.Length != reference.Length) throw new InvalidDataException("Conflicting gallery original digest.");
+                    }
+                    else additionalMedia.Add(reference.Sha256, file.Asset.OpenRead());
+                }
+            }
+            var content = Content with
+            {
+                Members = Content.Members.Select(member => galleries.GetValueOrDefault(member.Id) is { } gallery
+                    ? member with { Images = member.Images with { Path = null, GalleryId = gallery.Reference.ContentId } }
+                    : member).ToArray(),
+                Galleries = Content.Galleries.Concat(additionalGalleries.Values.Select(gallery =>
+                    new WallPackageGalleryReference(gallery.Reference.ContentId, gallery.Reference.ManifestSha256)))
+                    .OrderBy(gallery => gallery.Id, StringComparer.Ordinal).ToArray(),
+            };
+            WallPackageJson.ValidateContent(content, token: token);
+            WallPackageJson.ValidateGalleryExpansion(content,
+                _galleries.Values.Concat(additionalGalleries.Values).Select(gallery => gallery.Manifest), new());
+            var frozen = WallPackageJson.Freeze(content);
+            token.ThrowIfCancellationRequested();
+            foreach (var (key, stream) in additionalMedia) _media.Add(key, stream);
+            foreach (var (key, gallery) in additionalGalleries) _galleries.Add(key, gallery);
+            ProtectSourcePaths(sources);
+            Content = frozen; ExternalGalleriesCompleted = true;
+            additionalMedia.Clear();
+        }
+        finally { foreach (var stream in additionalMedia.Values) stream.Dispose(); }
     }
 
     /// <summary>Complete only the detached export projection. A null payload records a genuine absent foreground.</summary>

@@ -150,15 +150,18 @@ public sealed partial class MainWindow
 
     internal void FocusTopSession()
     {
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var popup = GetLastActivePopup(hwnd);
-        if (popup != IntPtr.Zero && popup != hwnd && IsWindowVisible(popup))
-            SetForegroundWindow(popup);
-        else
+        if (_dialogHost?.FocusConfirmation() != true)
         {
-            Activate();
-            var activated = SetForegroundWindow(hwnd);
-            if (_traceInput) TileWall.Core.Shell.AppLog.Info("WindowFocus", $"Explicit foreground requested hwnd={hwnd} accepted={activated}");
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var popup = GetLastActivePopup(hwnd);
+            if (popup != IntPtr.Zero && popup != hwnd && IsWindowVisible(popup))
+                SetForegroundWindow(popup);
+            else
+            {
+                Activate();
+                var activated = SetForegroundWindow(hwnd);
+                if (_traceInput) TileWall.Core.Shell.AppLog.Info("WindowFocus", $"Explicit foreground requested hwnd={hwnd} accepted={activated}");
+            }
         }
         UpdateWindowZOrder(IsForegroundWallSession(), raise: true);
     }

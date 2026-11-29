@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using TileWall.Core.Imaging;
 using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace TileWall.Graphics;
 
@@ -95,38 +96,15 @@ public sealed partial class ImageFrameDecoder
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             cancellationToken.ThrowIfCancellationRequested();
             using var stream = file.AsRandomAccessStream();
-            var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(cancellationToken).ConfigureAwait(false);
-            var source = await SelectSourceFrameAsync(decoder, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            var rawWidth = checked((int)source.PixelWidth);
-            var rawHeight = checked((int)source.PixelHeight);
-            var orientedWidth = checked((int)source.OrientedPixelWidth);
-            var orientedHeight = checked((int)source.OrientedPixelHeight);
-            if (rawWidth <= 0 || rawHeight <= 0 ||
-                (long)orientedWidth * orientedHeight != (long)rawWidth * rawHeight)
-                return new(ImageDecodeStatus.SourceTooLarge, null);
-
-            var sharpSize = display is null ? (requiredWidthPx, requiredHeightPx) :
-                ImageDecodeSizing.ForDisplay(orientedWidth, orientedHeight, requiredWidthPx, requiredHeightPx, display);
-            var sharp = await DecodePlaneAsync(source, path, fileBytes, lastWriteUtc,
-                rawWidth, rawHeight, orientedWidth, orientedHeight,
-                preserveSourceResolution ? orientedWidth : sharpSize.Item1,
-                preserveSourceResolution ? orientedHeight : sharpSize.Item2, cancellationToken, maxEdge: sharpMaxEdge);
-            DecodedImageFrame? blur = null;
-            if (needsBlur)
-            {
-                // A second WIC read uses the same open stream and decoder, never a second file version.
-                blur = await DecodePlaneAsync(source, path, fileBytes, lastWriteUtc,
-                    rawWidth, rawHeight, orientedWidth, orientedHeight,
-                    blurMaxEdge, blurMaxEdge, cancellationToken, maxEdge: blurMaxEdge);
-            }
-            if (sharp is null || needsBlur && blur is null)
-                return new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount");
+            var result = await DecodeDisplayPlanesAsync(stream, path, fileBytes, lastWriteUtc, requiredWidthPx,
+                requiredHeightPx, preserveSourceResolution, sharpMaxEdge, blurMaxEdge, needsBlur, display,
+                cancellationToken).ConfigureAwait(false);
+            if (result.Pair is null) return result;
 
             info.Refresh();
             if (!info.Exists || info.Length != fileBytes || info.LastWriteTimeUtc != lastWriteUtc)
                 return new(ImageDecodeStatus.SourceChanged, null);
-            return new(ImageDecodeStatus.Success, new PuzzleDecodedPair(sharp, blur));
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -137,6 +115,61 @@ public sealed partial class ImageFrameDecoder
         {
             return new(ImageDecodeStatus.InvalidImage, null, ex.GetType().Name);
         }
+    }
+
+    internal static async Task<PuzzleDecodeResult> DecodeFrozenDisplayPairAsync(Stream original, string identity,
+        int width, int height, int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display,
+        CancellationToken token)
+    {
+        // The export snapshot owns the protected handle throughout rendering and writing.
+        using var stream = new BorrowedReadStream(original).AsRandomAccessStream();
+        return await DecodeDisplayPlanesAsync(stream, identity, original.Length, DateTime.MinValue, width, height,
+            preserveSourceResolution: false, sharpMaxEdge, blurMaxEdge, needsBlur, display, token).ConfigureAwait(false);
+    }
+
+    private static async Task<PuzzleDecodeResult> DecodeDisplayPlanesAsync(IRandomAccessStream stream, string identity,
+        long fileBytes, DateTime lastWriteUtc, int width, int height, bool preserveSourceResolution,
+        int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display, CancellationToken token)
+    {
+        var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(token).ConfigureAwait(false);
+        var source = await SelectSourceFrameAsync(decoder, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var rawWidth = checked((int)source.PixelWidth);
+        var rawHeight = checked((int)source.PixelHeight);
+        var orientedWidth = checked((int)source.OrientedPixelWidth);
+        var orientedHeight = checked((int)source.OrientedPixelHeight);
+        if (rawWidth <= 0 || rawHeight <= 0 || (long)orientedWidth * orientedHeight != (long)rawWidth * rawHeight)
+            return new(ImageDecodeStatus.SourceTooLarge, null);
+
+        var sharpSize = display is null ? (width, height) :
+            ImageDecodeSizing.ForDisplay(orientedWidth, orientedHeight, width, height, display);
+        var sharp = await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,
+            rawWidth, rawHeight, orientedWidth, orientedHeight,
+            preserveSourceResolution ? orientedWidth : sharpSize.Item1,
+            preserveSourceResolution ? orientedHeight : sharpSize.Item2, token, sharpMaxEdge).ConfigureAwait(false);
+        if (sharp is null) return new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount");
+        // Both planes use the same open stream and decoder.
+        var blur = needsBlur ? await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,
+            rawWidth, rawHeight, orientedWidth, orientedHeight, blurMaxEdge, blurMaxEdge, token, blurMaxEdge)
+            .ConfigureAwait(false) : null;
+        return needsBlur && blur is null ? new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount")
+            : new(ImageDecodeStatus.Success, new PuzzleDecodedPair(sharp, blur));
+    }
+
+    private sealed class BorrowedReadStream(Stream original) : Stream
+    {
+        public override bool CanRead => original.CanRead;
+        public override bool CanSeek => original.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => original.Length;
+        public override long Position { get => original.Position; set => original.Position = value; }
+        public override long Seek(long offset, SeekOrigin origin) => original.Seek(offset, origin);
+        public override int Read(byte[] buffer, int offset, int count) => original.Read(buffer, offset, count);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token) =>
+            original.ReadAsync(buffer, offset, count, token);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private static async Task<BitmapFrame> SelectSourceFrameAsync(BitmapDecoder decoder, CancellationToken ct)

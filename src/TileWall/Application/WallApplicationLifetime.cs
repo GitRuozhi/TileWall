@@ -61,6 +61,9 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _tray = new ShellNotifyIconHost(_host, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), scope.IsTest);
         _login = new LoginStartupController(scope);
         _window = new MainWindow(scope);
+        _window.ApplyPackageSettingsAsync = async (settings, includesLogin, commit) =>
+            (await ApplySettingsAsync(settings, restoreDefaults: false, preparedBackground: null, commitPackage: commit,
+                includesPackageLogin: includesLogin)).Error;
         _isTest = scope.IsTest;
         _taskbarActivation = new TaskbarActivationService(scope.DataRoot, scope.IsTest);
         _taskbarActivation.StateChanged += QueueTaskbarActivationState;
@@ -238,7 +241,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         if (_window.ModalActive) { _window.FocusTopSession(); return; }
         CancelHiddenMemoryCollection();
         _requestedDisplay = DisplayAt(null);
-        await _window.OpenSettingsAsync(CurrentSettingsState, ApplySettingsAsync,
+        await _window.OpenSettingsAsync(CurrentSettingsState, (settings, defaults, background) => ApplySettingsAsync(settings, defaults, background),
             SetHotKeyRecordingAsync, RetryStartReplacementAsync, RequestDataReset);
     }
 

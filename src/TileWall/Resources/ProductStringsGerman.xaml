@@ -592,6 +592,16 @@ Fortfahren?</x:String>
   <x:String x:Key="Import.OutputUnavailable">Der Ausgabeort ist nicht verfügbar oder unsicher.</x:String>
   <x:String x:Key="Import.OutputChanged">Die Ausgabedatei wurde geändert. Wählen Sie den Pfad erneut aus.</x:String>
   <x:String x:Key="Import.ExportSaved">Freigabe-ZIP exportiert: {0}</x:String>
+  <x:String x:Key="Import.ExportUserSettings">Benutzereinstellungen exportieren</x:String>
+  <x:String x:Key="Import.ImportUserSettings">Benutzereinstellungen importieren</x:String>
+  <x:String x:Key="Import.ExportGalleries">Diashow-Alben exportieren</x:String>
+  <x:String x:Key="Import.ImportUserSettingsWarning">Der Import überschreibt die TileWall-Benutzereinstellungen auf diesem Computer.</x:String>
+  <x:String x:Key="Import.ExportGalleriesWarning">Alben mit vielen Bildern können beim Export viel Speicherplatz beanspruchen.</x:String>
+  <x:String x:Key="Import.ExportOverwrite">Freigabedateien ersetzen</x:String>
+  <x:String x:Key="Import.ExportOverwriteWarning">Diese Freigabedateien ersetzen?&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairSaved">Wandpaket und Bildschirmfoto wurden exportiert.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairUnknown">Das Exportergebnis konnte nicht bestätigt werden. Prüfen Sie diese Dateien.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.SettingsApplied">Benutzereinstellungen angewendet. {0} Elemente hinzugefügt.</x:String>
   <x:String x:Key="Import.ExportUnknown">Das Exportergebnis konnte nicht bestätigt werden. Prüfen Sie die Kachelwanddatei am Zielort.</x:String>
   <x:String x:Key="Import.ExportConflict">Das Ziel wurde während des Exports geändert oder die Veröffentlichung konnte nicht bestätigt werden. Der vorherige Inhalt wird hier aufbewahrt: {0}. Prüfen Sie diese Datei, bevor Sie sie wiederherstellen oder behalten.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Ausgabe-ZIP auswählen</x:String>

@@ -592,6 +592,16 @@
   <x:String x:Key="Import.OutputUnavailable">出力先が利用できないか、安全ではありません。</x:String>
   <x:String x:Key="Import.OutputChanged">出力ファイルが変更されました。パスを選び直してください。</x:String>
   <x:String x:Key="Import.ExportSaved">共有用 ZIP をエクスポートしました: {0}</x:String>
+  <x:String x:Key="Import.ExportUserSettings">ユーザー設定をエクスポート</x:String>
+  <x:String x:Key="Import.ImportUserSettings">ユーザー設定をインポート</x:String>
+  <x:String x:Key="Import.ExportGalleries">スライドショーのアルバムをエクスポート</x:String>
+  <x:String x:Key="Import.ImportUserSettingsWarning">インポートすると、この PC の TileWall ユーザー設定が上書きされます。</x:String>
+  <x:String x:Key="Import.ExportGalleriesWarning">アルバムの画像が多いと、エクスポートに大きな空き容量が必要になることがあります。</x:String>
+  <x:String x:Key="Import.ExportOverwrite">共有ファイルの置き換え</x:String>
+  <x:String x:Key="Import.ExportOverwriteWarning">この共有ファイルを置き換えますか？&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairSaved">ウォールパッケージとスクリーンショットをエクスポートしました。&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairUnknown">エクスポート結果を確認できませんでした。以下のファイルを確認してください。&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.SettingsApplied">ユーザー設定を適用し、{0} 個の項目を追加しました。</x:String>
   <x:String x:Key="Import.ExportUnknown">エクスポートの結果を確認できませんでした。出力先のウォールファイルを確認してください。</x:String>
   <x:String x:Key="Import.ExportConflict">エクスポート中に出力先が変更されたか、出力の確定を確認できませんでした。以前の内容は {0} に保持されています。復元または保持する前に、このファイルを確認してください。</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">出力する ZIP を選択</x:String>

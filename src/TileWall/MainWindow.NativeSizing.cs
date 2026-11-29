@@ -114,6 +114,7 @@ public sealed partial class MainWindow
             }
             if (message == 0x0084) // WM_NCHITTEST; do not expose any additional system resize borders.
             {
+                if (_nativeBackdropSurface.IsOutsideFrame(lParam)) return new IntPtr(-1);
                 var zone = NativeSizingZoneAt(PackedNativeScreenPoint(lParam));
                 if (!_nativeSizingActive && !ReferenceEquals(zone, _nativeSizingHover))
                 {
@@ -216,10 +217,13 @@ public sealed partial class MainWindow
             if (!LayoutMutationBlocked && !Settings.LayoutLocked && !_windowClosing && !_modal && !_viewBlocked && _hasDocument && !Settings.FullScreen &&
                 Settings.AnchorCorner == AnchorCorner.BottomRight && Win32Api.GetClientRect(_nativeSizingHwnd, out var client))
             {
-                var corner = (int)Math.Ceiling(14 * Scale);
-                var width = Math.Min(client.Right - client.Left, (int)Math.Ceiling(8 * Scale));
+                var scale = Scale;
+                var inset = Settings.VisualStyle == WallVisualStyle.Win11
+                    ? FloatingPanelFrame.Pixels(FloatingPanelFrame.WallInset, scale) : 0;
+                var corner = (int)Math.Ceiling(14 * scale) + inset;
+                var width = Math.Min(client.Right - client.Left - 2 * inset, (int)Math.Ceiling(8 * scale));
                 var height = client.Bottom - client.Top - 2 * corner;
-                if (width > 0 && height > 0) desired = new RectInt32(0, corner, width, height);
+                if (width > 0 && height > 0) desired = new RectInt32(inset, corner, width, height);
             }
             if (desired is { } region)
             {
@@ -414,8 +418,9 @@ public sealed partial class MainWindow
         var y = (screenPoint.Y - rectangle.Top) / scale;
         var width = (rectangle.Right - rectangle.Left) / scale;
         var height = (rectangle.Bottom - rectangle.Top) / scale;
-        if (x < 0 || y < 0 || x >= width || y >= height) return null;
-        return x < 8 && y >= 14 && y < height - 14 ? ResizeVerticalEdge : null;
+        var inset = Settings.VisualStyle == WallVisualStyle.Win11 ? FloatingPanelFrame.WallInset : 0;
+        if (x < inset || x >= width - inset) return null;
+        return x < inset + 8 && y >= inset + 14 && y < height - inset - 14 ? ResizeVerticalEdge : null;
     }
 
     private int NativeSizingHitFor(ResizeThumb zone)

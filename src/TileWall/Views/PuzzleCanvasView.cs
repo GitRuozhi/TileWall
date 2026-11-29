@@ -71,6 +71,7 @@ public sealed class PuzzleCanvasView : Canvas
     public void SetScene(PuzzleMember member, PuzzleFrame? frame, WallMetrics metrics, double rasterScale,
         WallVisualStyle? visualStyle = null, bool? targetIsFolder = null)
     {
+        var corners = WallCornerStyle.TileCorners(visualStyle ?? WallVisualStyle.Win10);
         StopTransientFeedback();
         Children.Clear();
         _interactions.Clear();
@@ -101,7 +102,7 @@ public sealed class PuzzleCanvasView : Canvas
             {
                 Width = width, Height = height, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) },
-                CornerRadius = WallCornerStyle.Corners(visualStyle ?? WallVisualStyle.Win10),
+                CornerRadius = corners,
             };
             var plane = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
             content.Children.Add(plane);

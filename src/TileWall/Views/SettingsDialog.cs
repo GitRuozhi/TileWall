@@ -119,7 +119,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     private CancellationTokenSource? _backgroundProbe;
     private CancellationTokenSource? _initialization;
     private CancellationTokenSource? _startImport;
-    private TaskCompletionSource<bool>? _initializationConfirmation;
+    private bool _confirmingInitialization;
     private bool _refreshing, _busy, _closeRequested, _forceClose, _showFailureBeforeClose;
     private bool _contextPageOpen;
     private bool _syncingGroupSelection;
@@ -409,7 +409,11 @@ internal sealed class SettingsDialog : IWallDialogSession
         };
         _theme.SelectionChanged += (_, _) => BeginChoiceApply(_theme, s => s with { ThemeMode = (WallThemeMode)_theme.SelectedIndex });
         _language.SelectionChanged += (_, _) => BeginChoiceApply(_language, s => s with { LanguageMode = LanguageModes[_language.SelectedIndex] });
-        _visualStyle.SelectionChanged += (_, _) => BeginChoiceApply(_visualStyle, s => s with { VisualStyle = (WallVisualStyle)_visualStyle.SelectedIndex });
+        _visualStyle.SelectionChanged += (_, _) =>
+        {
+            if (_visualStyle.SelectedIndex >= 0)
+                BeginChoiceApply(_visualStyle, settings => SelectVisualStyle(settings, (WallVisualStyle)_visualStyle.SelectedIndex));
+        };
         _background.SelectionChanged += (_, _) =>
         {
             if (_refreshing || _busy) return;
@@ -488,23 +492,14 @@ internal sealed class SettingsDialog : IWallDialogSession
             if (_refreshing || _busy || !_contextPageOpen) return;
             BeginContextMenuChange(_contextMenu.IsOn);
         };
-        _dialog.PrimaryButtonClick += (_, e) =>
-        {
-            if (_initializationConfirmation is not { } confirmation) return;
-            e.Cancel = true; confirmation.TrySetResult(true);
-        };
-        _dialog.CloseButtonClick += (_, e) =>
-        {
-            if (_initializationConfirmation is not { } confirmation) return;
-            e.Cancel = true; confirmation.TrySetResult(false);
-        };
         _dialog.Closing += (_, e) =>
         {
             _backgroundProbe?.Cancel();
-            // Esc cancels the warning in place; the owned host stays alive.
-            if (_initializationConfirmation is { } confirmation)
+            if (_confirmingInitialization)
             {
-                e.Cancel = true; confirmation.TrySetResult(false); return;
+                e.Cancel = true;
+                CancelInitialization();
+                return;
             }
             CancelPagePreparation();
             // Explicitly settle NumberBox's inner text before moving focus, so
@@ -543,7 +538,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     {
         _backgroundProbe?.Cancel();
         CancelPagePreparation();
-        OwnedDialogWindow.ReleaseTextFocus(_dialog);
+        if (!_confirmingInitialization) OwnedDialogWindow.ReleaseTextFocus(_dialog);
         await CancelAndWaitForHotKeysAsync();
         await AwaitPendingAsync();
         await WaitForHotKeysAsync();
@@ -551,7 +546,11 @@ internal sealed class SettingsDialog : IWallDialogSession
     public Task<ExitDecision> ConfirmExitAsync() => Task.FromResult(ExitDecision.DiscardAndExit);
     public string? TrySaveNow() => _busy ? ProductStrings.Get("Settings.Saving") : null;
     public void DiscardDraft() { }
-    public void RequestDismiss() => _dialog.Hide();
+    public void RequestDismiss()
+    {
+        if (_confirmingInitialization) CancelInitialization();
+        else _dialog.Hide();
+    }
     public void Close()
     {
         _backgroundProbe?.Cancel();
@@ -562,7 +561,7 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     public void RefreshStrings()
     {
-        if (_initializationConfirmation is not null) return;
+        if (_confirmingInitialization) return;
         if (!_busy)
         {
             var current = _readState();
@@ -1076,6 +1075,18 @@ internal sealed class SettingsDialog : IWallDialogSession
         finally { _refreshing = wasRefreshing; }
     }
 
+    private static WallSettings SelectVisualStyle(WallSettings settings, WallVisualStyle style)
+    {
+        if (style == settings.VisualStyle) return settings;
+        var background = (style, settings.BackgroundMode) switch
+        {
+            (WallVisualStyle.Win11, WallBackgroundMode.Acrylic) => WallBackgroundMode.Mica,
+            (WallVisualStyle.Win10, WallBackgroundMode.Mica) => WallBackgroundMode.Acrylic,
+            _ => settings.BackgroundMode,
+        };
+        return settings with { VisualStyle = style, BackgroundMode = background };
+    }
+
     private void BeginChoiceApply(ComboBox box, Func<WallSettings, WallSettings> change, bool pickImage = false)
     {
         if (_refreshing || _busy || _initialization is not null) return;
@@ -1180,9 +1191,14 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void CancelPagePreparation()
     {
-        _initialization?.Cancel();
-        _initializationConfirmation?.TrySetResult(false);
+        CancelInitialization();
         _startImport?.Cancel();
+    }
+
+    private void CancelInitialization()
+    {
+        _initialization?.Cancel();
+        if (_confirmingInitialization) OwnedDialogWindow.CancelConfirmation(_dialog);
     }
 
     private void BeginWindowsStartImport()
@@ -1237,61 +1253,54 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private async Task InitializeWallCoreAsync(CancellationTokenSource cancellation, bool resetData)
     {
+        var token = cancellation.Token;
         var completed = false;
+        var returnFocus = false;
         try
         {
             await CancelAndWaitForHotKeysAsync();
             await _contextPending;
-            cancellation.Token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             if (!_contextPageOpen || _closeRequested) return;
-            var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _initializationConfirmation = confirmation;
-            try
+            var title = ProductStrings.Get(resetData ? "Settings.ResetData" : "Settings.InitializeWall");
+            var confirmation = new ContentDialog
             {
-                var title = ProductStrings.Get(resetData ? "Settings.ResetData" : "Settings.InitializeWall");
-                _dialog.Title = title;
-                _dialog.Content = new TextBlock
+                Title = title,
+                Content = new TextBlock
                 {
                     Text = ProductStrings.Get(resetData ? "Settings.ResetDataWarning" : "Settings.InitializeWallWarning"),
                     TextWrapping = TextWrapping.Wrap,
                     Width = Math.Min(460, _settingsBody.Width),
-                };
-                _dialog.PrimaryButtonText = title;
-                _dialog.CloseButtonText = ProductStrings.Get("Common.Cancel");
-                _dialog.DefaultButton = ContentDialogButton.Close;
-                ActionIcon.DecorateDialog(_dialog, ActionIcon.Reset, ActionIcon.Delete, ActionIcon.Cancel);
-                // Refreshing DefaultButton updates Enter behavior; move actual
-                // focus off the destructive command as well.
-                _dialog.DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (!ReferenceEquals(_initializationConfirmation, confirmation)) return;
-                    FocusInitializationCancel(_dialog);
-                });
-                if (!await confirmation.Task) return;
-            }
-            finally
+                },
+                PrimaryButtonText = title,
+                CloseButtonText = ProductStrings.Get("Common.Cancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            ActionIcon.DecorateDialog(confirmation, ActionIcon.Reset, ActionIcon.Delete, ActionIcon.Cancel);
+            confirmation.Opened += (_, _) => FocusInitializationCancel(confirmation);
+            _confirmingInitialization = true;
+            try
             {
-                _initializationConfirmation = null;
-                _dialog.Content = _settingsBody;
-                _dialog.PrimaryButtonText = string.Empty;
-                _dialog.DefaultButton = ContentDialogButton.None;
-                OwnedDialogWindow.SetPageName(_dialog, ProductStrings.Get("Settings.Title"));
-                _dialog.CloseButtonText = string.Empty;
+                var result = await OwnedDialogWindow.ShowConfirmationAsync(_dialog, confirmation);
+                returnFocus = true;
+                if (result != ContentDialogResult.Primary) return;
             }
-            cancellation.Token.ThrowIfCancellationRequested();
+            finally { _confirmingInitialization = false; }
+            token.ThrowIfCancellationRequested();
             if (!_contextPageOpen || _closeRequested) return;
             if (resetData)
             {
                 _resetData();
+                returnFocus = false;
                 return;
             }
             _progressKey = "Settings.InitializingWall";
             RefreshStatus();
-            var error = await _initializeWall(cancellation.Token);
+            var error = await _initializeWall(token);
             _state = _readState() with { Error = error };
             completed = error is null;
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
             _state = _readState() with { Error = string.Format(ProductStrings.Get(
@@ -1299,8 +1308,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         }
         finally
         {
-            // Reattaching/enabling the form can raise control events. Restore
-            // committed values before releasing initialization's input gate.
+            // Restore committed values before releasing initialization's input gate.
             try
             {
                 _progressKey = null;
@@ -1314,6 +1322,8 @@ internal sealed class SettingsDialog : IWallDialogSession
                 cancellation.Dispose();
             }
             if (completed) ShowFeedback(ProductStrings.Get("Settings.InitializedWall"));
+            if (returnFocus && !token.IsCancellationRequested && _contextPageOpen && !_closeRequested)
+                OwnedDialogWindow.RestorePageFocus(_dialog, resetData ? _resetDataButton : _initialize);
             FinishPending();
         }
     }

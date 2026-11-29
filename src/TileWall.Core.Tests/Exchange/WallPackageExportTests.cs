@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using TileWall.Core.Application;
 using TileWall.Core.Configuration;
 using TileWall.Core.Exchange;
@@ -96,6 +97,182 @@ public sealed class WallPackageExportTests : IDisposable
         Assert.DoesNotContain("importSource", json);
         Assert.DoesNotContain("inactive", json);
         Assert.False(content.ToDocument().Settings.ShowGrid);
+    }
+
+    [Fact]
+    public async Task PreviewIsAnIdenticalSidecarAndFailedSecondPublicationRestoresPreviousPair()
+    {
+        // The injected decoder accepts two recognizable test bitstreams.
+        byte[] first = [0xFF, 0xD8, 0xFF, 0x01, 0xD9];
+        byte[] next = [0xFF, 0xD8, 0xFF, 0x02, 0xD9];
+        var (store, document, _, reader) = Seed((bytes, extension, _) =>
+            Task.FromResult(extension == ".jpg" ? bytes.Span.SequenceEqual(first) || bytes.Span.SequenceEqual(next) :
+                extension == ".png" && bytes.Span.SequenceEqual(Png)));
+        using var snapshot = store.CapturePackageSnapshot(document, 5, ["tile"]);
+        snapshot.CompleteAutomaticImages();
+        var path = Path.Combine(_directory, "share.zip");
+        var destination = await WallPackageWriter.InspectDestinationAsync(path, reader: reader);
+        Assert.False(destination.RequiresOverwriteConfirmation);
+        var writer = new WallPackageWriter(reader);
+        var saved = await writer.WriteAsync(snapshot, destination.ZipPath, "1.6.2", previewJpeg: first, confirmedDestination: destination);
+        Assert.Equal(WallPackageWriteStatus.Saved, saved.Status);
+        var originalZip = File.ReadAllBytes(path);
+        Assert.Equal(first, File.ReadAllBytes(destination.JpegPath));
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            using var embedded = zip.GetEntry("preview.jpg")!.Open();
+            using var buffer = new MemoryStream();
+            embedded.CopyTo(buffer);
+            Assert.Equal(first, buffer.ToArray());
+            using var manifestStream = zip.GetEntry("manifest.json")!.Open();
+            using var manifest = JsonDocument.Parse(manifestStream);
+            Assert.Equal("1.6.2", manifest.RootElement.GetProperty("appVersion").GetString());
+            Assert.False(manifest.RootElement.TryGetProperty("formatVersion", out _));
+            Assert.False(manifest.RootElement.TryGetProperty("wallSchemaVersion", out _));
+        }
+        Assert.Equal(WallPackageReadStatus.Valid, (await reader.ReadPreviewAsync(path)).Status);
+        var overwrite = await WallPackageWriter.InspectDestinationAsync(path, reader: reader);
+        Assert.True(overwrite.RequiresOverwriteConfirmation);
+        using (var cancelled = new CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            Assert.Equal(WallPackageWriteStatus.Cancelled, (await writer.WriteAsync(snapshot, path, "1.6.2", token: cancelled.Token,
+                previewJpeg: next, confirmedDestination: overwrite)).Status);
+            Assert.Equal(first, File.ReadAllBytes(destination.JpegPath));
+        }
+        var actions = new List<string>();
+        writer = new WallPackageWriter(reader, (temporary, target, backup) =>
+        {
+            actions.Add(target);
+            if (target == path) throw new IOException("The second target cannot be published.");
+            WallPackageWriter.Publish(temporary, target, backup);
+        });
+        var failed = await writer.WriteAsync(snapshot, path, "1.6.2", previewJpeg: next, confirmedDestination: overwrite);
+        Assert.Equal(WallPackageWriteStatus.IoFailure, failed.Status);
+        Assert.Equal(new[] { destination.JpegPath, path }, actions);
+        Assert.Equal(originalZip, File.ReadAllBytes(path));
+        Assert.Equal(first, File.ReadAllBytes(destination.JpegPath));
+        Assert.Empty(Directory.GetFiles(_directory, ".tilewall-*"));
+    }
+
+    [Fact]
+    public async Task ExistingSeparateJpgWithUnknownOwnershipIsPreserved()
+    {
+        var (store, document, _, reader) = Seed();
+        using var snapshot = store.CapturePackageSnapshot(document, 5, ["tile"]);
+        snapshot.CompleteAutomaticImages();
+        var path = Path.Combine(_directory, "unknown.zip");
+        var jpeg = Path.ChangeExtension(path, ".jpg");
+        byte[] unrelated = [1, 2, 3];
+        File.WriteAllBytes(jpeg, unrelated);
+        await Assert.ThrowsAsync<IOException>(() => WallPackageWriter.InspectDestinationAsync(path, reader: reader));
+        var result = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.2", previewJpeg: [0xFF, 0xD8, 0xFF, 0xD9]);
+        Assert.Equal(WallPackageWriteStatus.IoFailure, result.Status);
+        Assert.False(File.Exists(path));
+        Assert.Equal(unrelated, File.ReadAllBytes(jpeg));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnObservedOriginalAlsoProtectsItsPhysicalPathThroughDirectoryLinks(bool additionalPath)
+    {
+        var (store, document, _, reader) = Seed();
+        using var snapshot = store.CapturePackageSnapshot(document, 5, ["tile"]);
+        snapshot.CompleteAutomaticImages();
+        var actualDirectory = Directory.CreateDirectory(Path.Combine(_directory, "originals")).FullName;
+        var linkedDirectory = Path.Combine(_directory, "linked-originals");
+        try { Directory.CreateSymbolicLink(linkedDirectory, actualDirectory); }
+        catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xFFFF) == 1314)
+        { return; } // Windows without permission to create the fixture's symbolic link.
+        var actual = Path.Combine(actualDirectory, "included.zip");
+        var linked = Path.Combine(linkedDirectory, "included.zip");
+        if (!additionalPath) snapshot.ProtectSourcePaths([linked]);
+        File.WriteAllText(actual, "external original");
+        var writer = new WallPackageWriter(reader);
+        Assert.Equal(WallPackageWriteStatus.IoFailure, (await writer.WriteAsync(snapshot, actual, "1.6.2",
+            additionalProtectedPaths: additionalPath ? [linked] : null)).Status);
+        Assert.Equal("external original", File.ReadAllText(actual));
+
+        File.Delete(actual);
+        Directory.Delete(actualDirectory);
+        var unrelated = Path.Combine(_directory, "unrelated.zip");
+        Assert.Equal(WallPackageWriteStatus.Saved, (await writer.WriteAsync(snapshot, unrelated, "1.6.2",
+            additionalProtectedPaths: additionalPath ? [linked] : null)).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OptionalSettingsAndCustomBackgroundAreVerifiedOnlyWhenSelected(bool corruptBackground)
+    {
+        var files = new LocalFileStore();
+        var sender = new WallStore(files, new FakeLinkFileService(files), Path.Combine(_directory, "settings-sender"));
+        var initial = WallDocument.Empty(1, 8);
+        Assert.Equal(WallOpenStatus.Loaded, sender.InitializeFresh(initial).Status);
+        var asset = PreparedMediaAsset.FromVerifiedImage(Png, ".png");
+        var senderImagePath = Path.Combine(_directory, "sender-custom.png");
+        var proposed = initial with
+        {
+            Generation = 1,
+            Settings = new()
+            {
+                ShowGrid = true, WindowedColumns = 3, WindowedRows = 12, WindowedViewportWidthDip = 800,
+                BackgroundMode = WallBackgroundMode.Custom, BackgroundMedia = asset.Reference, BackgroundImagePath = senderImagePath,
+            },
+            Lanes = [new() { Groups = [new() { Id = "g", Members = [new ClockMember
+                { Id = "clock", LocalBounds = new(0, 0, 2, 2), Images = new() { Kind = MemberImageSourceKind.None } }] }] }],
+        };
+        var committed = sender.Commit(initial, new(0, proposed, [], [asset])).CommittedDocument!;
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException("No shortcut."),
+            (bytes, extension, _) => Task.FromResult(extension == ".png" && bytes.Span.SequenceEqual(Png)));
+        var writer = new WallPackageWriter(reader);
+        var excluded = Path.Combine(_directory, "plain.zip");
+        var included = Path.Combine(_directory, "settings.zip");
+        using (var plain = sender.CapturePackageSnapshot(committed, 1, ["clock"]))
+            Assert.Equal(WallPackageWriteStatus.Saved, (await writer.WriteAsync(plain, excluded, "1.6.2")).Status);
+        using (var shared = sender.CapturePackageSnapshot(committed, 1, ["clock"], options: new(IncludeSettings: true)))
+            Assert.Equal(WallPackageWriteStatus.Saved, (await writer.WriteAsync(shared, included, "1.6.2")).Status);
+        var plainPreview = (await reader.ReadPreviewAsync(excluded)).Preview!;
+        Assert.False(plainPreview.HasSettings);
+        Assert.Single(plainPreview.Manifest.Files);
+        Assert.Equal(1, sender.Open().Document!.Generation);
+
+        var preview = (await reader.ReadPreviewAsync(included)).Preview!;
+        Assert.True(preview.HasSettings);
+        Assert.Equal(plainPreview.Manifest.ContentFingerprint, preview.Manifest.ContentFingerprint);
+        Assert.Contains(preview.Manifest.Files, file => file.Path == "settings/settings.json");
+        Assert.Contains(preview.Manifest.Files, file => file.Path == WallPackageJson.MediaPath(asset.Reference));
+        var recipient = initial with { Settings = new() { WindowedColumns = 2, WindowedRows = 8, ManualWindowedViewportWidthDip = 590 } };
+        using (var import = await reader.OpenImportAsync(preview))
+        {
+            Assert.Empty((await import.PrepareResourcesAsync([], [])).MediaAssets);
+            var settings = await import.ReadSettingsAsync(recipient.Settings);
+            Assert.True(settings.ShowGrid);
+            Assert.Equal(recipient.Settings.WindowedColumns, settings.WindowedColumns);
+            Assert.Equal(recipient.Settings.WindowedRows, settings.WindowedRows);
+            Assert.Equal(recipient.Settings.ManualWindowedViewportWidthDip, settings.ManualWindowedViewportWidthDip);
+            Assert.Null(settings.BackgroundImagePath);
+            Assert.Equal(asset.Reference, settings.BackgroundMedia);
+            var prepared = await import.PrepareResourcesAsync([], [], includeSettings: true);
+            Assert.Equal(asset.Reference, Assert.Single(prepared.MediaAssets).Reference);
+            var receiver = new WallStore(files, new FakeLinkFileService(files), Path.Combine(_directory, "settings-receiver"));
+            Assert.Equal(WallOpenStatus.Loaded, receiver.InitializeFresh(recipient).Status);
+            var imported = receiver.Commit(recipient,
+                new(0, preview.Content.ToDocument() with { Generation = 1, Settings = settings }, [], prepared.MediaAssets));
+            Assert.Equal(WallCommitStatus.Committed, imported.Status);
+            var reopened = receiver.Open().Document!;
+            Assert.True(reopened.Settings.ShowGrid);
+            Assert.Equal(Png, File.ReadAllBytes(receiver.ManagedMediaPath(reopened.Settings.BackgroundMedia!)));
+            Assert.Equal("clock", Assert.Single(reopened.EnumerateAllMembers()).Id);
+        }
+        using (var zip = ZipFile.Open(included, ZipArchiveMode.Update))
+            zip.GetEntry(corruptBackground ? WallPackageJson.MediaPath(asset.Reference) : "settings/settings.json")!.Delete();
+        var damaged = await reader.ReadPreviewAsync(included);
+        Assert.Equal(WallPackageReadStatus.Valid, damaged.Status);
+        using var damagedImport = await reader.OpenImportAsync(damaged.Preview!);
+        Assert.Empty((await damagedImport.PrepareResourcesAsync([], [])).MediaAssets);
+        await Assert.ThrowsAsync<InvalidDataException>(() => damagedImport.ReadSettingsAsync(recipient.Settings));
     }
 
     [Fact]

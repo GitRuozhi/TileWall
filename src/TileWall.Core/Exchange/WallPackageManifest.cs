@@ -1,12 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace TileWall.Core.Exchange;
 
 public sealed record WallPackageManifest
 {
     public const string CurrentFormatId = "TileWall.WallPackage";
-    public const int CurrentFormatVersion = 6;
+    internal const int LastLegacyFormatVersion = 6;
     public string FormatId { get; init; } = CurrentFormatId;
-    public int FormatVersion { get; init; } = CurrentFormatVersion;
-    public int WallSchemaVersion { get; init; } = TileWall.Core.Wall.WallDocument.CurrentSchemaVersion;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FormatVersion { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? WallSchemaVersion { get; init; }
     public required string AppVersion { get; init; }
     public DateTimeOffset CreatedUtc { get; init; }
     public required string ContentFingerprint { get; init; }
@@ -14,6 +18,20 @@ public sealed record WallPackageManifest
 }
 
 public sealed record WallPackageFile(string Path, long Length, string Sha256, string Purpose);
+
+public sealed record WallPackageExportOptions(bool IncludeSettings = false, bool IncludeGalleries = false);
+
+/// <summary>The two output names and their state when the user approved their replacement.</summary>
+public sealed class WallPackageExportDestination
+{
+    internal WallPackageExportDestination(string zipPath, string jpegPath, string? zipHash, string? jpegHash)
+    { ZipPath = zipPath; JpegPath = jpegPath; ZipHash = zipHash; JpegHash = jpegHash; }
+    public string ZipPath { get; }
+    public string JpegPath { get; }
+    public bool RequiresOverwriteConfirmation => ZipHash is not null || JpegHash is not null;
+    internal string? ZipHash { get; }
+    internal string? JpegHash { get; }
+}
 
 public sealed record WallPackageLimits
 {

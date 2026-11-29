@@ -39,23 +39,40 @@ public sealed partial class WallStore
 
     /// <summary>Capture on the existing storage queue; compression runs after its reservation ends.</summary>
     public WallPackageSnapshot CapturePackageSnapshot(WallDocument current, long expectedGeneration,
-        IEnumerable<string> selectedMemberIds, CancellationToken token = default, string? expectedManifestSha256 = null)
+        IEnumerable<string> selectedMemberIds, CancellationToken token = default, string? expectedManifestSha256 = null,
+        WallPackageExportOptions? options = null)
     {
+        options ??= new();
         token.ThrowIfCancellationRequested();
         var activeView = current.InactiveMembers.Count == 0;
         if (!CurrentMatchesDisk(current, expectedGeneration, out _, out var stored, activeView, expectedManifestSha256) || Validate(current).Count != 0)
             throw new IOException("Committed wall changed or is unavailable for export.");
         var content = WallPackageContent.FromSelection(current, selectedMemberIds);
-        WallPackageJson.ValidateContent(content);
         var limits = new WallPackageLimits();
         var selected = content.Members.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
         var members = current.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
             .Where(member => selected.Contains(member.Id)).ToArray();
-        var references = members.SelectMany(member => ImageMediaReferences(member.Images)).Distinct().ToArray();
-        var galleryReferences = members.Select(member => member.Images.ManagedGallery).OfType<ManagedGalleryReference>().Distinct().ToArray();
-        var resourceLease = AcquireResourceLeases(members.SelectMany(member => ImageMediaReferences(member.Images))
-            .Select(reference => "media:" + reference.Sha256)
-            .Concat(galleryReferences.Select(reference => "source:" + reference.ContentId)));
+        var galleryMembers = members.Where(member => member.Images.Kind == MemberImageSourceKind.Folder).ToArray();
+        if (!options.IncludeGalleries)
+        {
+            var paths = galleryMembers.Where(member => member.Images.ManagedGallery is not null)
+                .ToDictionary(member => member.Id, member => ExternalGalleryPath(member.Images.Path), StringComparer.Ordinal);
+            content = content with
+            {
+                Galleries = [],
+                Members = content.Members.Select(member => paths.TryGetValue(member.Id, out var path)
+                    ? member with { Images = member.Images with { GalleryId = null, Path = path } } : member).ToArray(),
+            };
+        }
+        WallPackageJson.ValidateContent(content);
+        var sharedSettings = options.IncludeSettings ? stored!.Settings : null;
+        var background = sharedSettings?.BackgroundMode == WallBackgroundMode.Custom ? sharedSettings.BackgroundMedia : null;
+        var references = members.SelectMany(member => ImageMediaReferences(member.Images))
+            .Append(background).OfType<ManagedMediaReference>().Distinct().ToArray();
+        var galleryReferences = options.IncludeGalleries
+            ? galleryMembers.Select(member => member.Images.ManagedGallery).OfType<ManagedGalleryReference>().Distinct().ToArray() : [];
+        var externalGalleryMembers = options.IncludeGalleries
+            ? galleryMembers.Where(member => member.Images.ManagedGallery is null && !string.IsNullOrWhiteSpace(member.Images.Path)).ToArray() : [];
         long payloadBytes = WallPackageJson.Serialize(content).LongLength;
         var entries = new Dictionary<string, WallPackageSnapshotEntry>(StringComparer.Ordinal);
         var media = new Dictionary<string, Stream>(StringComparer.Ordinal);
@@ -67,6 +84,8 @@ public sealed partial class WallStore
             .Append(current.Settings.BackgroundImagePath).OfType<string>().ToList();
         var lexicalProtectedPaths = stored.EnumerateAllMembers().Where(member => member.ResourceOrigin == MemberResourceOrigin.Package)
             .SelectMany(member => new[] { member.TargetInput, member.SourceShortcutPath, member.Images.Path }).OfType<string>().ToList();
+        var resourceLease = AcquireResourceLeases(references.Select(reference => "media:" + reference.Sha256)
+            .Concat(galleryReferences.Select(reference => "source:" + reference.ContentId)));
         try
         {
             if (payloadBytes > limits.MaximumContentBytes) throw new InvalidDataException("Export content exceeds its budget.");
@@ -134,7 +153,8 @@ public sealed partial class WallStore
             token.ThrowIfCancellationRequested();
             if (!CurrentMatchesDisk(current, expectedGeneration, out _, out _, activeView, expectedManifestSha256)) throw new IOException("Committed wall changed during export capture.");
             var snapshot = new WallPackageSnapshot(_paths.Root, expectedGeneration, content, entries, media, protectedPaths, galleries,
-                members.Where(member => member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null).ToArray(), lexicalProtectedPaths);
+                members.Where(member => member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null).ToArray(),
+                lexicalProtectedPaths, stored.Settings, sharedSettings, externalGalleryMembers);
             snapshot.AttachResourceLease(new ResourceLease(() =>
             {
                 try { foreach (var handle in additionalHandles) handle.Dispose(); }
@@ -149,6 +169,15 @@ public sealed partial class WallStore
             resourceLease.Dispose();
             throw;
         }
+    }
+
+    private string? ExternalGalleryPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+        var relative = Path.GetRelativePath(_paths.Root, path);
+        return Path.IsPathFullyQualified(relative) || relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? path : null;
     }
 
     /// <summary>Run on the existing STA storage executor; only bounded temporary bytes reach COM.</summary>

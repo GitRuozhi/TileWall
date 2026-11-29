@@ -38,6 +38,37 @@ public sealed partial class WallStoreTests
         Assert.Equal("retained", Assert.Single(opened.Document.InactiveMembers).Id);
     }
 
+    [Fact]
+    public void ShowUnavailableControlsDefaultsOffAndPersistsExplicitEnable()
+    {
+        var (store, files, _, root) = Harness();
+        var initial = Wall();
+        Assert.False(initial.Settings.ShowUnavailableControls);
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+        string ReadSettings()
+        {
+            var manifest = UserDataSnapshotJson.ReadManifest(files.ReadAllBytes(Path.Combine(root, "state.json")));
+            return Encoding.UTF8.GetString(files.ReadAllBytes(Path.Combine(root, "Snapshots", manifest.SnapshotId, "settings.json")));
+        }
+
+        // Older defaults also omitted this field.
+        Assert.DoesNotContain("showUnavailableControls", ReadSettings());
+        var opened = store.Open().Document!;
+        Assert.False(opened.Settings.ShowUnavailableControls);
+
+        var enable = opened with { Generation = 1, Settings = opened.Settings with { ShowUnavailableControls = true } };
+        var enabled = store.Commit(opened, new(0, enable, []));
+        Assert.Equal(WallCommitStatus.Committed, enabled.Status);
+        Assert.Contains("\"showUnavailableControls\": true", ReadSettings());
+        var reopened = store.Open().Document!;
+        Assert.True(reopened.Settings.ShowUnavailableControls);
+
+        var disable = reopened with { Generation = 2, Settings = reopened.Settings with { ShowUnavailableControls = false } };
+        Assert.Equal(WallCommitStatus.Committed, store.Commit(reopened, new(1, disable, [])).Status);
+        Assert.DoesNotContain("showUnavailableControls", ReadSettings());
+        Assert.False(store.Open().Document!.Settings.ShowUnavailableControls);
+    }
+
     [Theory]
     [InlineData("settings.json")]
     [InlineData("wall.json")]

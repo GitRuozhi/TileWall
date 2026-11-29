@@ -9,4 +9,6 @@ internal static class WallCornerStyle
     public static double Radius(WallVisualStyle style) => style == WallVisualStyle.Win11 ? 4 : 0;
 
     public static CornerRadius Corners(WallVisualStyle style) => new(Radius(style));
+
+    internal static CornerRadius TileCorners(WallVisualStyle style) => new(style == WallVisualStyle.Win11 ? 8 : 0);
 }

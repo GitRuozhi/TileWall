@@ -112,6 +112,7 @@ internal sealed class WindowsSidebar : Panel
         };
         ActualThemeChanged += (_, _) => RefreshBrush();
         Loaded += (_, _) => RefreshBrush();
+        VisualStyles.TrackChrome(this, _ => RebuildMenus());
         Unloaded += (_, _) =>
         {
             foreach (var row in _rows) row.Button.Flyout?.Hide();
@@ -139,7 +140,7 @@ internal sealed class WindowsSidebar : Panel
         var button = new Button
         {
             Content = content, Height = RowHeight, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(button, "windows-sidebar-" + key.ToLowerInvariant());
@@ -206,21 +207,26 @@ internal sealed class WindowsSidebar : Panel
 
     internal void RefreshStrings()
     {
-        if (_language != ProductStrings.Language)
+        if (_language == ProductStrings.Language) return;
+        _language = ProductStrings.Language;
+        foreach (var row in _rows)
         {
-            _language = ProductStrings.Language;
-            foreach (var row in _rows)
-            {
-                var text = row.Key == "TileWall" ? "TileWall" : ProductStrings.Get("Sidebar." + row.Key);
-                row.Label.Text = text;
-                AutomationProperties.SetName(row.Button, text);
-                ActionIcon.SetTip(row.Button, text);
-                if (row.Shortcut is null && row.Key != "TileWall")
-                {
-                    row.Button.Flyout?.Hide();
-                    row.Button.Flyout = CreateMenu(row.Key == "Power");
-                }
-            }
+            var text = row.Key == "TileWall" ? "TileWall" : ProductStrings.Get("Sidebar." + row.Key);
+            row.Label.Text = text;
+            AutomationProperties.SetName(row.Button, text);
+            ActionIcon.SetTip(row.Button, text);
+        }
+        RebuildMenus();
+    }
+
+    private void RebuildMenus()
+    {
+        if (_language is null) return;
+        foreach (var row in _rows)
+        {
+            if (row.Shortcut is not null || row.Key == "TileWall") continue;
+            row.Button.Flyout?.Hide();
+            row.Button.Flyout = CreateMenu(row.Key == "Power");
         }
     }
 

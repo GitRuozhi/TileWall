@@ -588,6 +588,16 @@
   <x:String x:Key="Import.OutputUnavailable">L’emplacement de sortie est indisponible ou dangereux.</x:String>
   <x:String x:Key="Import.OutputChanged">Le fichier de sortie a changé. Choisissez à nouveau son chemin.</x:String>
   <x:String x:Key="Import.ExportSaved">ZIP de partage exporté : {0}</x:String>
+  <x:String x:Key="Import.ExportUserSettings">Exporter les paramètres utilisateur</x:String>
+  <x:String x:Key="Import.ImportUserSettings">Importer les paramètres utilisateur</x:String>
+  <x:String x:Key="Import.ExportGalleries">Exporter les albums du diaporama</x:String>
+  <x:String x:Key="Import.ImportUserSettingsWarning">L’importation écrasera les paramètres utilisateur de TileWall sur cet ordinateur.</x:String>
+  <x:String x:Key="Import.ExportGalleriesWarning">Les albums contenant beaucoup d’images peuvent occuper un espace disque important à l’exportation.</x:String>
+  <x:String x:Key="Import.ExportOverwrite">Remplacer les fichiers de partage</x:String>
+  <x:String x:Key="Import.ExportOverwriteWarning">Remplacer ces fichiers de partage ?&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairSaved">Le paquet de mur et la capture d’écran ont été exportés.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairUnknown">Le résultat de l’exportation ne peut pas être confirmé. Vérifiez ces fichiers.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.SettingsApplied">Paramètres utilisateur appliqués et {0} éléments ajoutés.</x:String>
   <x:String x:Key="Import.ExportUnknown">Le résultat de l’exportation ne peut pas être confirmé. Vérifiez le fichier de mur de destination.</x:String>
   <x:String x:Key="Import.ExportConflict">La destination a changé pendant l’exportation ou la publication n’a pas pu être confirmée. Son contenu précédent est conservé ici : {0}. Vérifiez ce fichier avant de le restaurer ou de le conserver.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Choisissez un ZIP de sortie</x:String>

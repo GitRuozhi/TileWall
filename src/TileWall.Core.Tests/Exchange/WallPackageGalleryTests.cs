@@ -49,23 +49,33 @@ public sealed class WallPackageGalleryTests : IDisposable
     {
         var (store, document, gallery, root) = Seed();
         var reader = Reader(); var path = Path.Combine(_directory, "selected.zip");
-        using var snapshot = store.CapturePackageSnapshot(document, document.Generation, ids);
+        using var snapshot = store.CapturePackageSnapshot(document, document.Generation, ids, options: new(IncludeGalleries: true));
         snapshot.CompleteAutomaticImages();
+        snapshot.CompleteExternalGalleries(snapshot.ExternalGalleryMembers.ToDictionary(member => member.Id,
+            _ => (PreparedManagedGallery?)null, StringComparer.Ordinal), []);
         var result = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "test");
         Assert.Equal(WallPackageWriteStatus.Saved, result.Status);
         return (path, reader, gallery, root);
     }
 
-    [Fact]
-    public async Task SelectedGalleryIsPortableAndKeepsCompleteOriginalsPartitionsAndPresentation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedGalleryIsPortableAndKeepsCompleteOriginalsPartitionsAndPresentation(bool legacy)
     {
         var (path, reader, gallery, sender) = await Export("puzzle", "shared", "single");
+        if (legacy)
+            Rewrite(path, payloads =>
+            {
+                var manifest = WallPackageJson.Deserialize<WallPackageManifest>(payloads["manifest.json"]);
+                payloads["manifest.json"] = WallPackageJson.Serialize(manifest with { FormatVersion = 6, WallSchemaVersion = 6 });
+            });
         Directory.Delete(sender, recursive: true);
         var read = await reader.ReadPreviewAsync(path); Assert.Equal(WallPackageReadStatus.Valid, read.Status);
         var preview = read.Preview!;
         Assert.Equal(ImageRotationInterval.Seconds15, preview.Content.Members.Single(member => member.Id == "puzzle").RotationInterval);
         Assert.Equal(ImageRotationInterval.Seconds30, preview.Content.Members.Single(member => member.Id == "shared").RotationInterval);
-        Assert.Equal(WallPackageManifest.CurrentFormatVersion, preview.Manifest.FormatVersion); Assert.Single(preview.Galleries);
+        Assert.Equal(legacy ? 6 : (int?)null, preview.Manifest.FormatVersion); Assert.Single(preview.Galleries);
         Assert.Equal(2, preview.Manifest.Files.Count(file => file.Purpose == "media"));
         Assert.Single(preview.Manifest.Files, file => file.Purpose == "gallery");
         Assert.DoesNotContain(sender, Encoding.UTF8.GetString(WallPackageJson.Serialize(preview.Content)));
@@ -161,11 +171,44 @@ public sealed class WallPackageGalleryTests : IDisposable
         Assert.Single(preview.Manifest.Files); Assert.Equal("wall", preview.Manifest.Files[0].Purpose);
     }
 
+    [Fact]
+    public async Task AlbumExportPreservesUnbundledPathsAndFreezesOnlySelectedExternalGalleries()
+    {
+        var (store, current, gallery, _) = Seed();
+        using (var withoutAlbums = store.CapturePackageSnapshot(current, current.Generation, ["puzzle", "external"]))
+        {
+            var members = withoutAlbums.Content.Members.ToDictionary(member => member.Id);
+            Assert.Empty(withoutAlbums.Content.Galleries);
+            Assert.Empty(withoutAlbums.ExternalGalleryMembers);
+            Assert.Null(members["puzzle"].Images.GalleryId);
+            Assert.Null(members["puzzle"].Images.Path);
+            Assert.Equal(ImageRotationInterval.Seconds15, members["puzzle"].RotationInterval);
+            Assert.Equal(Path.Combine(_directory, "unscanned-external"), members["external"].Images.Path);
+        }
+
+        const string memberId = "external";
+        using var snapshot = store.CapturePackageSnapshot(current, current.Generation, [memberId], options: new(IncludeGalleries: true));
+        Assert.Equal(memberId, Assert.Single(snapshot.ExternalGalleryMembers).Id);
+        snapshot.CompleteExternalGalleries(new Dictionary<string, PreparedManagedGallery?> { [memberId] = gallery }, []);
+        var path = Path.Combine(_directory, "portable.zip");
+        var reader = Reader();
+        Assert.Equal(WallPackageWriteStatus.Saved, (await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.2")).Status);
+        var preview = (await reader.ReadPreviewAsync(path)).Preview!;
+        var external = Assert.Single(preview.Content.Members);
+        Assert.Equal(gallery.Reference.ContentId, external.Images.GalleryId);
+        Assert.Null(external.Images.Path);
+        using var import = await reader.OpenImportAsync(preview);
+        var resources = await import.PrepareResourcesAsync([], [gallery.Reference]);
+        Assert.Equal(gallery.Reference, Assert.Single(resources.ManagedGalleries).Reference);
+        var reopened = store.Open().Document!;
+        Assert.Equal(current.Generation, reopened.Generation);
+        Assert.Equal(Path.Combine(_directory, "unscanned-external"), reopened.EnumerateAllMembers().Single(member => member.Id == memberId).Images.Path);
+    }
+
     [Theory]
     [InlineData("missing-original")]
     [InlineData("bad-manifest")]
     [InlineData("changed-original")]
-    [InlineData("extra-payload")]
     public async Task ReaderRejectsBadWholeGalleryClosureBeforeAnySelection(string damage)
     {
         var (path, reader, _, _) = await Export("puzzle");
@@ -176,7 +219,6 @@ public sealed class WallPackageGalleryTests : IDisposable
             if (damage == "missing-original") payloads.Remove(original);
             if (damage == "bad-manifest") payloads[manifest][0] ^= 1;
             if (damage == "changed-original") payloads[original][0] ^= 1;
-            if (damage == "extra-payload") payloads.Add("media/extra/original", Png);
         });
         Assert.Equal(WallPackageReadStatus.InvalidPackage, (await reader.ReadPreviewAsync(path)).Status);
     }

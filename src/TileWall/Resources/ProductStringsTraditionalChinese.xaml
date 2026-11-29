@@ -591,6 +591,16 @@
     <x:String x:Key="Import.OutputUnavailable">輸出位置不可用或不安全。</x:String>
     <x:String x:Key="Import.OutputChanged">輸出檔案已改變，請重新選擇路徑。</x:String>
     <x:String x:Key="Import.ExportSaved">分享 ZIP 已匯出：{0}</x:String>
+    <x:String x:Key="Import.ExportUserSettings">匯出使用者設定</x:String>
+    <x:String x:Key="Import.ImportUserSettings">匯入使用者設定</x:String>
+    <x:String x:Key="Import.ExportGalleries">匯出輪播相簿</x:String>
+    <x:String x:Key="Import.ImportUserSettingsWarning">匯入後會覆蓋這部電腦上的 TileWall 使用者設定。</x:String>
+    <x:String x:Key="Import.ExportGalleriesWarning">相簿圖片較多時，匯出檔案可能占用大量空間。</x:String>
+    <x:String x:Key="Import.ExportOverwrite">覆蓋分享檔案</x:String>
+    <x:String x:Key="Import.ExportOverwriteWarning">確定覆蓋這組分享檔案？&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.ExportPairSaved">已匯出牆包和螢幕擷取畫面。&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.ExportPairUnknown">無法確認匯出結果。請檢查以下檔案。&#10;{0}&#10;{1}</x:String>
+    <x:String x:Key="Import.SettingsApplied">已套用使用者設定，加入了 {0} 個成員。</x:String>
     <x:String x:Key="Import.ExportUnknown">無法確認匯出結果，請檢查目標牆檔案。</x:String>
     <x:String x:Key="Import.ExportConflict">匯出時目標發生變化或結果未確認。替換前的檔案保留在：{0}。請核對後恢復或保留該檔案。</x:String>
     <x:String x:Key="Import.Path.ExportEmpty">請選擇輸出 ZIP</x:String>

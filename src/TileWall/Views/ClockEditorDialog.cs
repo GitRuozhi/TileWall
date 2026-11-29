@@ -78,12 +78,9 @@ internal sealed class ClockEditorDialog : IWallDialogSession
         _saveButton.Click += (_, _) => { if (TrySaveNow() is null) _dialog.Hide(); };
         _cancelButton.Click += (_, _) => RequestDismiss();
         _dialog.Opened += (_, _) => { _title.Focus(FocusState.Programmatic); RefreshPreview(); };
-        _dialog.PrimaryButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.SaveAndExit); } };
-        _dialog.SecondaryButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.DiscardAndExit); } };
-        _dialog.CloseButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); } };
         _dialog.Closing += (_, e) =>
         {
-            if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); }
+            if (_exit.IsActive) { e.Cancel = true; _exit.Cancel(); }
             else if (!_saved && !_discarded && _dirty && !_allowDiscard) { e.Cancel = true; OfferDiscard(); }
             else { _status.Clear(); _operationStatus.Clear(); }
         };

@@ -167,7 +167,7 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
         WallVisualStyle visualStyle = WallVisualStyle.Win10, PuzzleFrame? initialFrame = null,
         PreparedAutomaticIconSeries? initialAutomaticSeries = null, bool isNew = false,
         (LinkFields? Link, string? Url, string Sha256)? managedEntry = null, int defaultIconFitPercent = 100,
-        bool showUnavailableControls = true, Func<double>? wallRasterizationScale = null, WallSettings? creationSettings = null,
+        bool showUnavailableControls = false, Func<double>? wallRasterizationScale = null, WallSettings? creationSettings = null,
         string? detailField = null, PreparedMediaAsset? initialSourceAsset = null, string? originalArguments = null)
     {
         if (original is not (TileMember or PuzzleMember)) throw new ArgumentException("A tile or puzzle is required.", nameof(original));
@@ -425,9 +425,6 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
         _interval.SelectionChanged += (_, _) => { if (!_refreshing && _interval.SelectedIndex >= 0) { _draft = _draft with { RotationInterval = _intervals[_interval.SelectedIndex] }; Changed(); ShowOperationReminder(string.Format(T("Editor.IntervalApplied"), _interval.SelectedItem)); } };
         _preview.DisplayChanged += display => { _displayExplicit = true; _ratioDirty = false; _draft = _draft with { ImageDisplay = display }; Changed(); RefreshPreview(); EnsurePreviewQuality(); };
         _preview.GestureCompleted += EnsurePreviewQuality;
-        _dialog.PrimaryButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.SaveAndExit); } };
-        _dialog.SecondaryButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.DiscardAndExit); } };
-        _dialog.CloseButtonClick += (_, e) => { if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); } };
         _dialog.Closing += (_, e) =>
         {
             // Settle NumberBox explicitly and stepper/ratio on blur before testing
@@ -439,7 +436,7 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
                 _preview.FinishGesture(notifyCompleted: false);
                 if (_saved || _discardConfirmed) return;
                 if (_pickerBusy) { e.Cancel = true; return; }
-                if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); return; }
+                if (_exit.IsActive) { e.Cancel = true; _exit.Cancel(); return; }
                 if (IsEmptyCreation || !HasUnsavedDraft) return;
                 if (_allowDiscard) return;
                 e.Cancel = true; _allowDiscard = true; ShowOperationReminder(T("Common.UnsavedDraft")); RefreshStrings();
@@ -1934,7 +1931,8 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
     private void AddThumbnail(Thumbnail item)
     {
         if (item.Button is { } retained) { _thumbnailStrip.Children.Add(retained); return; }
-        var host = item.Host = new Grid { Width = 48, Height = 48 }; var selection = WallMemberVisualFactory.AddSelection(host, _visualStyle);
+        var host = item.Host = new Grid { Width = 48, Height = 48 };
+        var selection = WallMemberVisualFactory.AddSelection(host, WallCornerStyle.Corners(_visualStyle));
         item.Outline = selection.Outline; item.Check = selection.Check;
         var button = item.Button = new Button { Width = 48, Height = 48, MinWidth = 0, Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = WallCornerStyle.Corners(_visualStyle), Content = host };
         WallMemberVisualFactory.ConfigureInteraction(button, host, WallCornerStyle.Corners(_visualStyle));

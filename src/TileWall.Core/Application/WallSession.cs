@@ -117,7 +117,7 @@ internal sealed class WallSession
         _store.TryReclaimUnreferencedResources(token: token);
 
     public Task<WallPackageSnapshot> CapturePackageSnapshotAsync(long expectedGeneration,
-        IEnumerable<string> selectedMemberIds, CancellationToken token = default)
+        IEnumerable<string> selectedMemberIds, CancellationToken token = default, WallPackageExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(selectedMemberIds);
         var selected = selectedMemberIds.ToArray();
@@ -130,7 +130,7 @@ internal sealed class WallSession
             var current = Current;
             if (current.Generation != expectedGeneration) throw new IOException("Committed wall changed before export.");
             _writePending = true;
-            return CapturePackageSnapshotReservedAsync(current, expectedGeneration, selected, _manifestSha256!, _executor, token);
+            return CapturePackageSnapshotReservedAsync(current, expectedGeneration, selected, _manifestSha256!, _executor, token, options);
         }
     }
 
@@ -197,9 +197,10 @@ internal sealed class WallSession
     }
 
     private async Task<WallPackageSnapshot> CapturePackageSnapshotReservedAsync(WallDocument current, long generation,
-        string[] selected, string manifestSha256, IWallStorageExecutor executor, CancellationToken token)
+        string[] selected, string manifestSha256, IWallStorageExecutor executor, CancellationToken token,
+        WallPackageExportOptions? options)
     {
-        try { return await executor.ExecuteAsync(() => _store.CapturePackageSnapshot(current, generation, selected, token, manifestSha256)).ConfigureAwait(false); }
+        try { return await executor.ExecuteAsync(() => _store.CapturePackageSnapshot(current, generation, selected, token, manifestSha256, options)).ConfigureAwait(false); }
         finally { lock (_gate) _writePending = false; }
     }
 

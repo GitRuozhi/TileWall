@@ -154,7 +154,7 @@ public sealed class WallPackageTests : IDisposable
         CreatePackage(path);
         var result = await Harness().ReadPreviewAsync(path);
         Assert.Equal(WallPackageReadStatus.Valid, result.Status);
-        Assert.Equal(WallPackageManifest.CurrentFormatVersion, result.Preview!.Manifest.FormatVersion);
+        Assert.Null(result.Preview!.Manifest.FormatVersion);
     }
 
     [Fact]
@@ -190,7 +190,6 @@ public sealed class WallPackageTests : IDisposable
     [InlineData("missing-group")]
     [InlineData("multi-group")]
     [InlineData("empty-group")]
-    [InlineData("extra-file")]
     [InlineData("traversal")]
     [InlineData("normalized-duplicate")]
     [InlineData("hash")]
@@ -210,7 +209,6 @@ public sealed class WallPackageTests : IDisposable
                 case "multi-group": content["groups"]![0]!["memberIds"]!.AsArray().Add("tile"); break;
                 case "empty-group": content["groups"]![0]!["memberIds"] = new JsonArray(); break;
                 case "invalid-geometry": content["members"]![0]!["localBounds"]!["width"] = 0; break;
-                case "extra-file": payloads.Add("extra.bin", [1]); return;
                 case "traversal": payloads.Add("../escape", [1]); return;
                 case "normalized-duplicate": payloads.Add("objects\\tile\\entry.url", payloads["objects/tile/entry.url"]); return;
                 case "hash": payloads["objects/tile/entry.url"][0] ^= 1; return;
@@ -223,11 +221,35 @@ public sealed class WallPackageTests : IDisposable
         Assert.Equal(WallPackageReadStatus.InvalidPackage, (await reader.ReadPreviewAsync(path)).Status);
     }
 
+    [Theory]
+    [InlineData("unlisted")]
+    [InlineData("declared")]
+    [InlineData("preview-missing")]
+    [InlineData("preview-changed")]
+    public async Task NewerApplicationVersionAndUnusedAttachmentsDoNotBlockValidWallContent(string attachment)
+    {
+        var (path, reader) = await TestPackageAsync();
+        Mutate(path, payloads =>
+        {
+            var manifest = WallPackageJson.Deserialize<WallPackageManifest>(payloads["manifest.json"]);
+            var name = attachment.StartsWith("preview-", StringComparison.Ordinal) ? "preview.jpg" : "notes.bin";
+            if (attachment != "preview-missing") payloads.Add(name, [1, 2, 3]);
+            if (attachment != "unlisted")
+                manifest = manifest with { Files = [.. manifest.Files, new(name, 3, new string('A', 64), "new-attachment")] };
+            payloads["manifest.json"] = WallPackageJson.Serialize(manifest with { AppVersion = "90.4.1" });
+        });
+        var result = await reader.ReadPreviewAsync(path);
+        Assert.Equal(WallPackageReadStatus.Valid, result.Status);
+        Assert.Equal("90.4.1", result.Preview!.Manifest.AppVersion);
+        using var batch = await reader.OpenImportAsync(result.Preview);
+        Assert.Equal(result.Preview.Identities["tile"].Key, (await batch.ReadEntryAsync("tile")).Identity.Key);
+    }
+
     [Fact]
     public async Task FutureVersionIsDistinctFromCorruptionAndCancellationIsNotAnError()
     {
         var (path, reader) = await TestPackageAsync();
-        Mutate(path, p => { var json = JsonNode.Parse(p["manifest.json"])!; json["formatVersion"] = WallPackageManifest.CurrentFormatVersion + 1; p["manifest.json"] = Encoding.UTF8.GetBytes(json.ToJsonString()); });
+        Mutate(path, p => { var json = JsonNode.Parse(p["manifest.json"])!; json["formatVersion"] = WallPackageManifest.LastLegacyFormatVersion + 1; p["manifest.json"] = Encoding.UTF8.GetBytes(json.ToJsonString()); });
         Assert.Equal(WallPackageReadStatus.UnsupportedFormat, (await reader.ReadPreviewAsync(path)).Status);
         using var cancel = new CancellationTokenSource(); cancel.Cancel();
         Assert.Equal(WallPackageReadStatus.Cancelled, (await reader.ReadPreviewAsync(path, token: cancel.Token)).Status);

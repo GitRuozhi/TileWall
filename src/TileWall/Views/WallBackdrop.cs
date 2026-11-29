@@ -361,6 +361,8 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
                         TraceDiagnostic("Focus fresh native fence accepted");
                     _focusCommitRequired = false;
                     NotifyFallbackChanged(false, false);
+                    if (BackdropTrace.Enabled && material.Mode == WallBackgroundMode.Mica)
+                        TraceDiagnostic($"Mica committed state={material.Controller.State}");
                 }
                 else NotifyFallbackChanged(true, false);
             }

@@ -16,157 +16,180 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="Version V1.53">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Pour Windows 10 et 11">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="Architecture x64 / ARM64">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 langues d’interface">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratuit">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Version V1.60">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratuit">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Pour Windows 10 et 11">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 langues">
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>Installation officielle</strong></a> ·
-  <a href="https://github.com/GitRuozhi/TileWall/discussions">Retours</a> ·
-  <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">Discussion</a>
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">Paquet d’installation hors ligne</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/discussions">Commentaires</a> ·
+  <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">Discuter</a>
 </p>
+
+
 
 https://github.com/user-attachments/assets/179e51ce-5066-47ad-a813-e9809004cce9
 
-## **Ressuscitez, mes vignettes !**
+## **Reprenez vie, mes vignettes !**
 
-**TileWall** reproduit intégralement sous Windows 11 l’expérience familière du menu Démarrer à vignettes et de l’écran d’accueil classiques de Windows 10. Cliquez sur une vignette pour la lancer, faites un clic droit pour la gérer et faites-la glisser librement pour organiser votre disposition, comme avant, sans période d’adaptation.
+**TileWall** reproduit fidèlement l’expérience du menu Démarrer à vignettes et de l’écran d’accueil de Windows 10 sous Windows 11. Clique sur une vignette pour lancer, clic droit pour gérer, glisser-déposer pour réorganiser : tout fonctionne comme avant, sans rien réapprendre.
 
-Vous pouvez soit l’utiliser comme un mur de vignettes autonome, qui coexiste avec le menu système et que vous ouvrez avec <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1), soit remplacer directement le menu Démarrer du système et l’ouvrir d’un geste avec la touche Win ou un clic sur le bouton Démarrer, dans le plein respect de vos habitudes.
+Utilise-le comme lanceur autonome à côté du menu système et ouvre-le avec **Win + ~** (la touche à gauche du 1), ou remplace le menu Démarrer de Windows pour que la touche **Win** ou le bouton Démarrer ouvre TileWall. À chacun sa façon de travailler.
 
-Conçu sur l’architecture native WinUI 3 de Microsoft, compatible avec Windows 10 et Windows 11, ainsi qu’avec x64 et ARM64, open source, gratuit, léger et sans publicité.
+Développé sur WinUI 3, le framework natif de Microsoft, pour Windows 10 et 11 sur x64 et ARM64. Open source, gratuit, léger et sans publicité.
 
-- **Installation officielle** — [**Ouvrir le Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **Package d’installation** — [Télécharger le package d’installation EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Archive portable** — [Télécharger l’archive portable](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Emplacement des données** — `%LOCALAPPDATA%\TileWall`
+Installation officielle : [**Ouvrir le Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 
-## Aperçu
+Programme d’installation EXE hors ligne : [Télécharger le programme d’installation EXE hors ligne](https://github.com/GitRuozhi/TileWall/releases/latest)
 
-Ouverture et réorganisation par glisser-déposer
+Archive portable : [Télécharger l’archive portable](https://github.com/GitRuozhi/TileWall/releases/latest)
+
+Emplacement des données : `%LOCALAPPDATA%\TileWall`
+
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.gif" width="1280" alt="Ouverture et r&#233;organisation par glisser-d&#233;poser">
+    <source type="image/webp" srcset="images/hero-fr-FR.webp">
+    <img src="images/hero-fr-FR.gif" width="1280" alt="Afficher le mur, le redimensionner et passer en plein écran">
   </picture>
 </p>
-<p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Ceci est une image animée. Si elle ne s’anime pas, consulte séparément le <a href="images/hero-fr-FR.webp">WebP</a> et le <a href="images/hero-fr-FR.gif">GIF</a>.</sub></p>
 
-Édition de puzzle
+## Puzzles, images et albums
+
+Plus besoin de découper et d’aligner les images soi-même : tout se fait sur une seule page !
+
+Définis une image comme cible : **TileWall** active automatiquement une vignette illustrée.
+
+Définis comme cible un dossier contenant des images compatibles : **TileWall** active automatiquement la rotation de l’album. Ajoute ou supprime des images dans le dossier et **TileWall** met l’album à jour automatiquement, sans qu’il soit nécessaire de modifier la page d’édition.
+
+Tu peux aussi personnaliser l’apparence d’une vignette de raccourci classique avec une image ou un album.
+
+En mode puzzle, clique avec le bouton gauche ou droit sur les lignes intérieures de la grille d’aperçu pour découper ou fusionner les zones. Fais défiler la molette pour régler rapidement le zoom de l’image.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.gif" width="476" alt="&#201;dition de puzzle">
+    <source type="image/webp" srcset="images/puzzle-edit-fr-FR.webp">
+    <img src="images/puzzle-edit-fr-FR.gif" width="476" alt="Découper, fusionner et zoomer un puzzle d’image">
   </picture>
 </p>
-<p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Ceci est une image animée. Si elle ne s’anime pas, consulte séparément le <a href="images/puzzle-edit-fr-FR.webp">WebP</a> et le <a href="images/puzzle-edit-fr-FR.gif">GIF</a>.</sub></p>
 
-Glisser-déposer libre
+## Retrouvez l’expérience du menu Démarrer de Windows 10
+
+Appuie sur <kbd>Win</kbd> + <kbd>&#96;</kbd> (la touche à gauche du 1, sans Maj) pour afficher le mur de vignettes. Par défaut, le mur se replie automatiquement lorsqu’une cible démarre correctement ou que le focus passe ailleurs.
+
+Pour garder le mur sur le bureau comme une application classique, désactive l’option Toujours au premier plan et active l’affichage permanent.
+
+Fais glisser les vignettes pour les déplacer, ou le titre d’un groupe pour déplacer tout le groupe. Organise le mur selon tes habitudes.
+
+Fais glisser le bord du mur pour redimensionner la fenêtre. Tu peux aussi passer du mode plein écran au mode fenêtré dans les paramètres. En plein écran, fais glisser un bord ou un coin ajustable vers l’intérieur pour revenir au mode fenêtré.
+
+Les quatre coins du bureau peuvent servir de points d’ancrage, pour plus de liberté qu’avec le menu Démarrer natif.
+
+Quand ta disposition te convient, active le **verrouillage de disposition** dans les paramètres pour fixer la taille visible du mur, son point d’ancrage et la position des groupes. Une vignette peut toujours être déplacée vers un emplacement libre dans un groupe existant s’il y a assez de place, sans déplacer les autres éléments. Le verrouillage est conservé après le redémarrage.
+
+Tu peux aussi activer **Remplacer le menu Démarrer du système (expérimental)** dans les paramètres. La touche Windows ou le bouton Démarrer affiche alors TileWall. Tu peux désactiver cette option à tout moment pour retrouver l’accès au menu Démarrer natif.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.gif" width="1012" alt="Glisser-d&#233;poser libre">
+    <source type="image/webp" srcset="images/wall-drag-fr-FR.webp">
+    <img src="images/wall-drag-fr-FR.gif" width="1012" alt="Déplacer des vignettes et des groupes">
   </picture>
 </p>
-<p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Ceci est une image animée. Si elle ne s’anime pas, consulte séparément le <a href="images/wall-drag-fr-FR.webp">WebP</a> et le <a href="images/wall-drag-fr-FR.gif">GIF</a>.</sub></p>
 
-Importation
+## Plus de fonctionnalités
+
+Les vignettes peuvent ouvrir des fichiers, des dossiers, des raccourcis et des sites Web, ainsi que des liens de protocole d’application enregistrés dans Windows, comme ceux de Steam.
+
+Place les programmes, dossiers, fichiers et sites Web de ton choix sur le même mur pour créer ton lanceur personnalisé.
+
+Tu peux aussi créer des vignettes avec le menu contextuel du mur ou le menu contextuel classique de l’Explorateur de fichiers.
+
+Les icônes automatiques peuvent récupérer les ressources natives haute résolution des programmes, raccourcis et packages d’applications, puis choisir une taille adaptée à l’affichage. Des icônes hors ligne de sites Web courants sont également incluses. Tu peux toujours choisir manuellement une autre image.
+
+Tu veux organiser le mur rapidement ? La page d’importation permet d’ajouter des vignettes en lot depuis le menu Démarrer, le bureau, les applications installées, les fonctionnalités système et des fichiers de mur. Elle propose des filtres, un filtrage automatique et le regroupement, pour éviter d’ajouter les éléments un par un avec le menu contextuel.
+
+Tu peux exporter les vignettes, puzzles et albums sélectionnés dans une archive ZIP à partager, et importer les murs de vignettes partagés par d’autres.
+
+Les vignettes désépinglées vont dans la corbeille TileWall. Si besoin, tu peux choisir de les restaurer depuis « Importer et exporter → Corbeille ».
+
+Si le menu Démarrer te manque aussi, active le **menu Démarrer en liste** dans les paramètres : la liste et les vignettes s’affichent côte à côte et donnent accès aux mêmes éléments.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.gif" width="1012" alt="Importation">
+    <source type="image/webp" srcset="images/start-import-fr-FR.webp">
+    <img src="images/start-import-fr-FR.gif" width="1012" alt="Sélectionner plusieurs vignettes et consulter le résultat de l’importation">
   </picture>
 </p>
-<p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Ceci est une image animée. Si elle ne s’anime pas, consulte séparément le <a href="images/start-import-fr-FR.webp">WebP</a> et le <a href="images/start-import-fr-FR.gif">GIF</a>.</sub></p>
 
-Ajout par clic droit
+Dans l’Explorateur de fichiers, faites un clic droit sur n’importe quel fichier et choisissez « Ajouter à TileWall » pour créer une tuile.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-fr-FR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-fr-FR.gif" width="1280" alt="Ajout par clic droit">
+    <source type="image/webp" srcset="images/desktop-add-fr-FR.webp">
+    <img src="images/desktop-add-fr-FR.gif" width="1280" alt="Ajouter une tuile depuis le menu contextuel de l’Explorateur de fichiers">
   </picture>
 </p>
-<p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-fr-FR.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Ceci est une image animée. Si elle ne s’anime pas, consulte séparément le <a href="images/desktop-add-fr-FR.webp">WebP</a> et le <a href="images/desktop-add-fr-FR.gif">GIF</a>.</sub></p>
 
-## Ouverture et prise de contrôle
+## À venir
 
-- **Ouverture par raccourci clavier** — Appuyez sur <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1) pour afficher le mur de vignettes, sans interférer avec le menu natif du système.
-- **Masquage automatique** — le mur se replie automatiquement lorsque vous appuyez sur <kbd>ESC</kbd>, lancez une cible ou perdez le focus en cliquant à l’extérieur.
-- **Prise en charge du bouton Démarrer** — activez **Intercepter les boutons Win de la barre des tâches** dans **Paramètres** pour afficher le mur de vignettes en cliquant sur le bouton Démarrer de la barre des tâches.
-- **Remplacement de la touche Win du clavier** — activez **Remplacer les touches Win du clavier** dans **Paramètres** pour afficher directement le mur de vignettes avec la touche <kbd>Win</kbd> . Le menu Démarrer natif est alors redirigé vers <kbd>Win</kbd> + <kbd>&#96;</kbd>.
-- **Mode permanent sur le bureau** — désactivez **Toujours au premier plan** et activez **Rester visible** dans **Paramètres** pour laisser TileWall sur le bureau comme une fenêtre ordinaire.
+Les pistes suivantes sont encore en cours de planification ou d’exploration. À suivre :
 
-## Vignettes et lancement
+- Modification en lot
 
-- **Lancement rapide polyvalent** — lancez des raccourcis d’applications, des fichiers, des dossiers, des liens Web et des liens de protocoles d’application enregistrés (par exemple `steam://`).
-- **Plusieurs méthodes d’ajout** — ajoutez des éléments par **clic droit sur le mur**, dans le **menu contextuel classique de l’Explorateur de fichiers**, dans le **nouveau menu contextuel de Windows 11**, ou faites-les simplement glisser sur le mur.
-- **Importation groupée depuis plusieurs sources** — dans la **page d’importation**, importez en masse depuis l’écran d’accueil, le menu Démarrer, le bureau, les applications installées et les fonctionnalités système, avec filtrage automatique, détection des groupes et filtrage manuel.
-- **Exportation et partage** — dans la **page d’importation**, exportez le mur de vignettes actuel dans un fichier ZIP à partager, ou importez à tout moment une configuration ZIP enregistrée.
-- **Corbeille des vignettes** — les vignettes désépinglées vont dans la corbeille et peuvent être restaurées à tout moment depuis **Page d’importation - Corbeille**.
-
-## Édition des vignettes et mosaïques
-
-- **Mosaïque visuelle** — sur les lignes de la grille d’aperçu de la **page d’édition de mosaïque**, faites un clic gauche pour découper et un clic droit pour fusionner . Le zoom à la molette permet de composer une grande image sans logiciel externe de découpe.
-- **Extraction d’icônes haute résolution** — lors de la création ou de l’édition d’une vignette, choisissez **Icône automatique** pour extraire automatiquement les icônes natives haute résolution des programmes, des raccourcis et des packages d’applications . Les sites Web courants proposent une icône hors ligne de secours.
-- **Vignette image** — lors de l’ajout ou de l’édition d’une vignette, choisissez un seul fichier image comme cible pour détecter et activer automatiquement la vignette image.
-- **Diaporama d’album dynamique** — lors de l’ajout ou de l’édition d’une vignette, choisissez un dossier comme cible pour créer automatiquement une vignette diaporama . Les ajouts, suppressions ou modifications d’images dans le dossier sont synchronisés automatiquement.
-- **Apparence personnalisée** — toute vignette ordinaire, qu’elle pointe vers un fichier local ou un lien réseau, peut être personnalisée dans la page d’édition sous forme d’image ou d’album en diaporama.
-- **Édition groupée** — faites un clic droit sur le **titre du groupe** et choisissez **Modification par lot** pour modifier simultanément les propriétés et l’apparence de plusieurs vignettes.
-
-## Mise en page et disposition
-
-- **Réorganisation par poussée au glisser-déposer** — faites glisser une vignette seule ou un groupe entier pour ajuster librement leur position . Les éléments voisins se déplacent automatiquement.
-- **Redimensionnement par les bords et plein écran** — faites glisser les bords du mur pour ajuster sa taille . Faites-le glisser jusqu’au bord de l’écran pour passer en plein écran, puis ramenez-le vers l’intérieur pour retrouver le mode fenêtré.
-- **Positionnement par ancrage aux quatre coins** — dans **Paramètres**, choisissez l’un des quatre coins du bureau comme ancrage (en bas à gauche par défaut).
-- **Verrouillage de la disposition** — activez **Verrouiller la disposition** dans **Paramètres** pour fixer la taille du mur et la position des groupes . Les autres vignettes ne seront plus poussées lors du déplacement d’une vignette.
-
-## Apparence et paramètres
-
-- **Huit langues** — dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français ou l’espagnol . La langue suit le système par défaut.
-- **Thèmes clair et sombre** — dans **Paramètres**, passez du mode clair au mode sombre et inversement.
-- **Deux styles visuels** — dans **Paramètres**, choisissez le **style Windows 10** (finitions classiques, anguleuses et à angles droits) ou le **style Windows 11** (angles arrondis modernes et harmonie avec le visuel du système).
-- **Arrière-plan personnalisé** — dans **Paramètres**, choisissez un effet de verre dépoli, Mica ou une image personnalisée et réglez librement la transparence.
-- **Grille en damier** — dans **Paramètres**, activez l’affichage d’une grille en damier pour faciliter l’alignement et la disposition des vignettes.
-- **Démarrer en mode menu** — activez **Liste du menu Démarrer** dans **Paramètres** pour afficher la liste des applications à côté du mur de vignettes . Les deux partagent les mêmes entrées.
-- **Apparence initiale des vignettes** — dans **Paramètres**, définissez uniformément le style par défaut des nouvelles vignettes sans avoir à les ajuster une par une.
-- **Menu contextuel simplifié** — dans **Paramètres**, personnalisez les éléments du menu contextuel et masquez les fonctions inutiles.
-
-## Fonctionnalités prévues
-
-- Vignettes dynamiques
 - Prise en charge de plusieurs écrans
-- Widget natif - horloge
-- Widget natif - calendrier mensuel
-- Widget natif - éléments les plus utilisés récemment
-- Widget natif - filtrage et recherche
+
+- Widget natif – Horloge
+
+- Widget natif – Calendrier mensuel
+
+- Widget natif – Éléments récents et fréquents
+
 - Autres widgets natifs
-- Commandes complètes au clavier et prise en charge de l’accessibilité
 
-## Fonctionnalités livrées
+- Prise en charge complète du clavier et de l’accessibilité
 
-- Édition groupée
-- Verrouillage de la disposition
+
+## Déjà réalisé
+
+Les fonctionnalités suivantes sont terminées :
+
+- Verrouillage de disposition
+
 - Remplacement du menu Démarrer du système
+
 - Partage du mur de vignettes
-- Davantage de sources d’importation système
+
+- Davantage de sources système pour l’importation
+
 - Corbeille des vignettes
+
 - Icônes natives haute résolution des logiciels EXE et des applications Windows
-- Icônes haute résolution des sites Web courants
+
+- Icônes haute résolution de sites Web courants
+
 - Publication sur le Microsoft Store
+
 - Prise en charge native d’ARM64
-- Huit langues
 
-## Échanges et commentaires
+- Interface en huit langues (suivre la langue du système ou choisir manuellement)
 
-Cliquez sur [Discussions](https://github.com/GitRuozhi/TileWall/discussions) pour laisser vos commentaires, signaler des problèmes, proposer de nouvelles idées ou montrer votre mur de vignettes.
+## Discussion et commentaires
 
-Cliquez sur [Échanges conviviaux](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) pour rejoindre le groupe QQ . Les discussions et les bavardages sont les bienvenus.
+Clique sur [Discussions](https://github.com/GitRuozhi/TileWall/discussions) pour laisser un commentaire, poser une question, proposer une idée ou montrer ton mur de vignettes.
 
-Laissez une Star, je vous en prie, onegai ! (｡•́︿•̀｡)
+Clique sur [Discuter simplement](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) pour rejoindre le groupe QQ. Viens discuter et bavarder !
+
+Tu me laisses une petite étoile ? S’il te plaît, s’il te plaît ! (｡•́︿•̀｡)

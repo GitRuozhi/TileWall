@@ -16,157 +16,180 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="Versión V1.53">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Para Windows 10 y 11">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="Arquitectura x64 / ARM64">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 idiomas de interfaz">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratis">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Versión V1.60">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratis">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Para Windows 10 y 11">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 idiomas">
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>Instalación oficial</strong></a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">Paquete de instalación sin conexión</a> ·
   <a href="https://github.com/GitRuozhi/TileWall/discussions">Comentarios</a> ·
   <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">Chat</a>
 </p>
 
+
+
 https://github.com/user-attachments/assets/da1f8259-6876-4211-ba44-313864f5116e
 
-## **¡Resucitad, mis mosaicos!**
+## **¡Volved a la vida, mis mosaicos!**
 
-**TileWall** recrea por completo en Windows 11 la experiencia familiar del clásico menú Inicio con mosaicos y la pantalla Inicio de Windows 10. Haz clic en un mosaico para abrirlo, haz clic con el botón derecho para administrarlo y arrástralo libremente para organizar la disposición, igual que antes y sin tener que volver a acostumbrarte.
+**TileWall** reproduce fielmente la experiencia del menú Inicio con mosaicos y de la pantalla de inicio de Windows 10 en Windows 11. Haz clic en un mosaico para abrirlo, clic derecho para gestionarlo y arrástralo para reorganizarlo: todo funciona igual que antes, sin nada nuevo que aprender.
 
-Puedes usarlo como un muro de mosaicos independiente que convive con el menú del sistema y abrirlo con <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1), o sustituir directamente el menú Inicio del sistema y abrirlo al instante con la tecla Win o haciendo clic en el botón Inicio, respetando por completo tus hábitos de uso.
+Úsalo como lanzador independiente junto al menú del sistema y ábrelo con **Win + ~** (la tecla a la izquierda del 1), o sustituye el menú Inicio de Windows para que la tecla **Win** o el botón Inicio abran TileWall. Siempre respetando tu forma de trabajar.
 
-Creado sobre la arquitectura nativa WinUI 3 de Microsoft, compatible con Windows 10 y Windows 11, así como con x64 y ARM64. Es de código abierto, gratuito, ligero y sin anuncios.
+Creado sobre WinUI 3, el framework nativo de Microsoft, para Windows 10 y 11 en x64 y ARM64. Código abierto, gratuito, ligero y sin publicidad.
 
-- **Instalación oficial** — [**Abrir Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **Paquete de instalación** — [Descargar el instalador EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Paquete portátil** — [Descargar el paquete portátil](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Ubicación de los datos** — `%LOCALAPPDATA%\TileWall`
+Instalación oficial: [**Abrir Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 
-## Vista previa
+Instalador EXE sin conexión: [Descargar el instalador EXE sin conexión](https://github.com/GitRuozhi/TileWall/releases/latest)
 
-Mostrar y ajustar mediante arrastre
+Paquete comprimido portátil: [Descargar el paquete comprimido portátil](https://github.com/GitRuozhi/TileWall/releases/latest)
+
+Ubicación de los datos: `%LOCALAPPDATA%\TileWall`
+
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.gif" width="1280" alt="Mostrar y ajustar mediante arrastre">
+    <source type="image/webp" srcset="images/hero-es-ES.webp">
+    <img src="images/hero-es-ES.gif" width="1280" alt="Mostrar el panel, cambiar su tamaño y pasar a pantalla completa">
   </picture>
 </p>
-<p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Esta es una imagen animada. Si no se anima, abre por separado la <a href="images/hero-es-ES.webp">WebP</a> y el <a href="images/hero-es-ES.gif">GIF</a>.</sub></p>
 
-Edición de puzles
+## Puzles, imágenes y álbumes
+
+¡Ya no hace falta dividir ni alinear las imágenes a mano: puedes hacerlo todo en una sola página!
+
+Elige una imagen como destino y **TileWall** activará automáticamente el mosaico con imagen.
+
+Elige como destino una carpeta con imágenes compatibles y **TileWall** activará automáticamente la rotación del álbum. Añade o quita imágenes de la carpeta y **TileWall** actualizará el álbum automáticamente, sin que tengas que modificar la página de edición.
+
+También puedes personalizar el aspecto de un mosaico de acceso directo normal con una imagen o un álbum.
+
+En el modo puzle, haz clic con el botón izquierdo o derecho en las líneas interiores de la cuadrícula de la vista previa para dividir o unir zonas. Usa la rueda del ratón para cambiar rápidamente el zoom de la imagen.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.gif" width="476" alt="Edici&#243;n de puzles">
+    <source type="image/webp" srcset="images/puzzle-edit-es-ES.webp">
+    <img src="images/puzzle-edit-es-ES.gif" width="476" alt="Dividir, unir y ampliar un puzle de imágenes">
   </picture>
 </p>
-<p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Esta es una imagen animada. Si no se anima, abre por separado la <a href="images/puzzle-edit-es-ES.webp">WebP</a> y el <a href="images/puzzle-edit-es-ES.gif">GIF</a>.</sub></p>
 
-Arrastrar libremente
+## Recupera la experiencia del menú Inicio de Windows 10
+
+Pulsa <kbd>Win</kbd> + <kbd>&#96;</kbd> (la tecla a la izquierda del 1, sin pulsar Mayús) y aparecerá el panel de mosaicos. De forma predeterminada, el panel se repliega automáticamente cuando se inicia correctamente el destino o se cambia el foco a otra parte.
+
+Si quieres dejar el panel en el escritorio como una aplicación normal, desactiva la opción Siempre en primer plano y activa la visualización permanente.
+
+Arrastra los mosaicos para recolocarlos o el título de un grupo para moverlo entero. Organiza el panel a tu manera.
+
+Arrastra el borde del panel para cambiar el tamaño de la ventana. También puedes cambiar entre los modos de pantalla completa y ventana en la configuración. En pantalla completa, arrastra hacia dentro un borde o una esquina ajustable para volver al modo ventana.
+
+Cualquiera de las cuatro esquinas del escritorio puede servir de anclaje, con más libertad que el menú Inicio nativo.
+
+Cuando te guste la disposición, activa el **bloqueo de diseño** en la configuración para fijar el tamaño visible del panel, el punto de anclaje y la posición de los grupos. Aún puedes mover un mosaico a un espacio libre de un grupo existente si cabe, sin desplazar los demás elementos. El bloqueo se mantiene al reiniciar.
+
+También puedes activar **Reemplazar el menú Inicio del sistema (experimental)** en la configuración. La tecla Windows o el botón Inicio mostrarán TileWall. Puedes desactivar esta opción en cualquier momento para recuperar el acceso al menú Inicio nativo.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.gif" width="1012" alt="Arrastrar libremente">
+    <source type="image/webp" srcset="images/wall-drag-es-ES.webp">
+    <img src="images/wall-drag-es-ES.gif" width="1012" alt="Mover mosaicos y grupos">
   </picture>
 </p>
-<p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Esta es una imagen animada. Si no se anima, abre por separado la <a href="images/wall-drag-es-ES.webp">WebP</a> y el <a href="images/wall-drag-es-ES.gif">GIF</a>.</sub></p>
 
-Importar
+## Más funciones
+
+Los mosaicos pueden abrir archivos, carpetas, accesos directos y sitios web, además de enlaces a protocolos de aplicaciones registrados en Windows, como los de Steam.
+
+Pon los programas, carpetas, archivos y sitios web que quieras en el mismo panel para crear tu centro de acceso personalizado.
+
+También puedes crear mosaicos desde el menú contextual del panel y desde el menú contextual clásico del Explorador de archivos.
+
+Los iconos automáticos pueden obtener recursos nativos de alta resolución de programas, accesos directos y paquetes de aplicaciones, y elegir un tamaño adecuado según las necesidades de visualización. También se incluyen iconos sin conexión para sitios web habituales. Si prefieres otro, siempre puedes cambiarlo manualmente.
+
+¿Quieres organizar el panel rápidamente? La página de importación permite añadir mosaicos en lote desde el menú Inicio, el escritorio, aplicaciones instaladas, funciones del sistema y archivos del panel. Ofrece filtros, filtrado automático y agrupación para que no tengas que añadirlos uno a uno desde el menú contextual.
+
+Puedes exportar los mosaicos, puzles y álbumes seleccionados a un archivo ZIP para compartirlos, e importar paneles de mosaicos que hayan compartido otras personas.
+
+Los mosaicos que quites del panel van a la papelera de TileWall. Si lo necesitas, puedes elegir restaurarlos desde «Importar y exportar → Papelera».
+
+Si también echas de menos el menú Inicio, activa el **menú Inicio en lista** en la configuración: la lista y los mosaicos aparecerán uno al lado del otro y darán acceso a las mismas entradas.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.gif" width="1012" alt="Importar">
+    <source type="image/webp" srcset="images/start-import-es-ES.webp">
+    <img src="images/start-import-es-ES.gif" width="1012" alt="Seleccionar varios mosaicos y ver el resultado de la importación">
   </picture>
 </p>
-<p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Esta es una imagen animada. Si no se anima, abre por separado la <a href="images/start-import-es-ES.webp">WebP</a> y el <a href="images/start-import-es-ES.gif">GIF</a>.</sub></p>
 
-Añadir con el botón derecho
+Haz clic derecho en cualquier archivo del Explorador de archivos y elige «Añadir a TileWall» para crear un mosaico.
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-es-ES.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-es-ES.gif" width="1280" alt="A&#241;adir con el bot&#243;n derecho">
+    <source type="image/webp" srcset="images/desktop-add-es-ES.webp">
+    <img src="images/desktop-add-es-ES.gif" width="1280" alt="Añadir un mosaico desde el menú contextual del Explorador de archivos">
   </picture>
 </p>
-<p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-es-ES.gif">GIF</a>.</sub></p>
+<p align="center"><sub>Esta es una imagen animada. Si no se anima, abre por separado la <a href="images/desktop-add-es-ES.webp">WebP</a> y el <a href="images/desktop-add-es-ES.gif">GIF</a>.</sub></p>
 
-## Apertura y toma de control
+## Próximamente
 
-- **Abrir con un atajo de teclado** — Pulsa <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1) para mostrar el muro de mosaicos sin interferir con el menú nativo del sistema.
-- **Ocultación automática** — se oculta al pulsar <kbd>ESC</kbd>, al iniciar un destino o al perder el foco al hacer clic fuera.
-- **Tomar el control del botón Inicio** — activa **Interceptar botones Win de la barra de tareas** en **Configuración** para mostrar el muro de mosaicos al hacer clic en el botón Inicio de la barra de tareas.
-- **Sustituir la tecla Win del teclado** — activa **Sustituir teclas Win del teclado** en **Configuración** para abrir directamente el muro de mosaicos con la tecla <kbd>Win</kbd>. El menú Inicio nativo se redirige a <kbd>Win</kbd> + <kbd>&#96;</kbd>.
-- **Modo permanente en el escritorio** — desactiva **Siempre en primer plano** y activa **Mantener visible** en **Configuración** para dejar TileWall en el escritorio como una ventana normal.
+Estas líneas siguen en planificación o exploración. ¡Estate atento!
 
-## Mosaicos e inicio
+- Edición en lote
 
-- **Lanzamiento rápido para todo** — permite abrir accesos directos a aplicaciones, archivos, carpetas, enlaces web y enlaces a protocolos de aplicación registrados (como `steam://`).
-- **Varias formas de añadir elementos** — permite añadir elementos con el **botón derecho en el muro**, desde el **menú contextual clásico del Explorador de archivos** o el **nuevo menú contextual de Windows 11**. También puedes arrastrar los objetos directamente al muro.
-- **Importación por lotes desde varias fuentes** — desde la **página de importación**, importa en bloque desde la pantalla Inicio, el menú Inicio, el escritorio, las aplicaciones instaladas y las funciones del sistema. Admite filtrado automático, detección de grupos y filtrado manual.
-- **Exportación y uso compartido** — desde la **página de importación**, exporta el muro de mosaicos actual como un archivo ZIP para compartirlo y también puedes importar en cualquier momento una configuración ZIP guardada.
-- **Papelera de mosaicos** — los mosaicos que desancles irán a la papelera y podrás restaurarlos en cualquier momento desde **Importación - Papelera**.
-
-## Edición de mosaicos y puzles
-
-- **Edición visual de puzles** — haz clic con el botón izquierdo en las líneas de la cuadrícula de vista previa de la **página de edición de puzles** para dividir, o con el botón derecho para unir. Usa la rueda del ratón para ampliar o reducir, sin necesidad de programas externos de recorte de imágenes para crear una composición grande.
-- **Extracción de iconos de alta resolución** — al crear o editar un mosaico, elige **Icono automático** como primer plano para extraer automáticamente los iconos nativos de alta resolución de programas, accesos directos y paquetes de aplicaciones. Los sitios web más comunes ofrecen un icono sin conexión como alternativa.
-- **Mosaico de imagen** — al añadir o editar un mosaico, selecciona un único archivo de imagen como destino para que se detecte y active automáticamente el mosaico de imagen.
-- **Presentación dinámica de álbumes** — al añadir o editar un mosaico, selecciona una carpeta como destino para crear automáticamente un mosaico con presentación. Los cambios en las imágenes de la carpeta (añadir, eliminar o modificar) se sincronizan automáticamente.
-- **Aspecto personalizado** — cualquier mosaico normal, ya apunte a un archivo local o a un enlace de red, puede personalizarse en la página de edición como una imagen o un álbum en presentación.
-- **Edición por lotes** — haz clic con el botón derecho en el **título del grupo** y elige **Edición por lotes** para cambiar a la vez las propiedades y el aspecto de varios mosaicos.
-
-## Diseño y disposición
-
-- **Disposición con empuje al arrastrar** — arrastra un mosaico o un grupo entero para cambiar libremente su posición. Los elementos cercanos se desplazan automáticamente.
-- **Ajuste del tamaño desde los bordes y pantalla completa** — arrastra los bordes del muro para cambiar su tamaño. Arrástralo hasta el borde de la pantalla para entrar en pantalla completa y hacia dentro para volver al modo de ventana.
-- **Anclaje a las cuatro esquinas** — en **Configuración**, elige cualquiera de las cuatro esquinas del escritorio como anclaje (por defecto, la inferior izquierda).
-- **Bloqueo del diseño** — activa **Bloquear distribución** en **Configuración** para fijar el tamaño del muro y la posición de los grupos. Al arrastrar un mosaico, los demás ya no se desplazarán.
-
-## Aspecto y configuración
-
-- **Ocho idiomas** — en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés o español. De forma predeterminada, se usa el idioma del sistema.
-- **Tema claro y oscuro** — en **Configuración**, puedes cambiar entre el modo claro y el modo oscuro.
-- **Dos estilos visuales** — en **Configuración**, puedes elegir el **estilo de Windows 10** (la clásica sensación de líneas definidas y ángulos rectos) o el **estilo de Windows 11** (esquinas redondeadas modernas y una apariencia integrada con el sistema).
-- **Fondo personalizado** — en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica o una imagen personalizada, y ajustar libremente la transparencia.
-- **Cuadrícula de tablero** — en **Configuración**, puedes activar una cuadrícula de tablero para facilitar la alineación y disposición de los mosaicos.
-- **Inicio en modo menú** — activa **Lista del menú Inicio** en **Configuración** para mostrar la lista de aplicaciones junto al muro de mosaicos. Ambos comparten las mismas entradas.
-- **Aspecto inicial de los mosaicos** — en **Configuración**, define el estilo predeterminado de los mosaicos nuevos de una vez, sin tener que ajustarlos manualmente uno por uno.
-- **Menú contextual simplificado** — en **Configuración**, personaliza los elementos que aparecen en el menú contextual y oculta las funciones que no necesites.
-
-## Funcionalidades previstas
-
-- Mosaicos dinámicos
 - Compatibilidad con varios monitores
-- Componente nativo - reloj
-- Componente nativo - calendario mensual
-- Componente nativo - elementos más usados recientemente
-- Componente nativo - filtrado y búsqueda
-- Más componentes nativos
-- Control completo con el teclado y compatibilidad con la accesibilidad
 
-## Funcionalidades entregadas
+- Widget nativo - Reloj
 
-- Edición por lotes
-- Bloqueo del diseño
-- Sustitución del menú Inicio del sistema
-- Uso compartido del muro de mosaicos
-- Más fuentes de importación del sistema
+- Widget nativo - Calendario mensual
+
+- Widget nativo - Elementos recientes y frecuentes
+
+- Otros widgets nativos
+
+- Compatibilidad completa con el teclado y la accesibilidad
+
+
+## Ya realizado
+
+Estas funciones ya están completadas:
+
+- Bloqueo de diseño
+
+- Reemplazo del menú Inicio del sistema
+
+- Compartir paneles de mosaicos
+
+- Más orígenes del sistema para la importación
+
 - Papelera de mosaicos
+
 - Iconos nativos de alta resolución para programas EXE y aplicaciones de Windows
-- Iconos de alta resolución para sitios web comunes
+
+- Iconos de alta resolución para sitios web habituales
+
 - Publicación en Microsoft Store
+
 - Compatibilidad nativa con ARM64
-- Ocho idiomas
 
-## Comunidad y comentarios
+- Ocho idiomas de interfaz (seguir el idioma del sistema o elegir manualmente)
 
-Haz clic en [Discussions](https://github.com/GitRuozhi/TileWall/discussions) para dejar comentarios, informar de problemas, compartir ideas nuevas o enseñar tu muro de mosaicos.
+## Charla y comentarios
 
-Haz clic en [Charla informal](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) para unirte al grupo QQ. Todo el mundo es bienvenido a charlar.
+Haz clic en [Discussions](https://github.com/GitRuozhi/TileWall/discussions) para dejar comentarios, preguntas o ideas, o para enseñarnos tu panel de mosaicos.
 
-¡Deja una Star, por favor, onegai! (｡•́︿•̀｡)
+Haz clic en [Charlemos](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) para unirte al grupo QQ. ¡Ven a charlar un rato!
+
+¿Me dejas una estrellita? ¡Porfi, porfiii! (｡•́︿•̀｡)

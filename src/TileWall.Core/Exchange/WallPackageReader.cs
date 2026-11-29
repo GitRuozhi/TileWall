@@ -26,72 +26,62 @@ public sealed class WallPackageReader(
             var fingerprint = Convert.ToHexString(await SHA256.HashDataAsync(source, token).ConfigureAwait(false));
             source.Position = 0;
             using var zip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
-            var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
-            long total = 0;
-            foreach (var entry in zip.Entries)
-            {
-                var path = WallPackageZip.NormalizePath(entry.FullName);
-                if (path != entry.FullName || !entries.TryAdd(path, entry) || entry.Length > limits.MaximumFileBytes ||
-                    (total = checked(total + entry.Length)) > limits.MaximumExpandedBytes)
-                    throw new InvalidDataException("Duplicate package path or excessive expansion.");
-            }
-            if (entries.Count > limits.MaximumEntries || !entries.TryGetValue("manifest.json", out var manifestEntry))
+            var entries = WallPackageZip.ReadEntries(zip, limits);
+            if (!entries.TryGetValue("manifest.json", out var manifestEntry))
                 throw new InvalidDataException("Missing package manifest.");
-            var manifest = WallPackageJson.Deserialize<WallPackageManifest>(
-                await WallPackageZip.ReadAsync(manifestEntry, limits.MaximumManifestBytes, token).ConfigureAwait(false));
+            if (manifestEntry.FullName != "manifest.json") throw new InvalidDataException("Invalid package manifest path.");
+            var manifest = WallPackageJson.DeserializeManifest(
+                await WallPackageZip.ReadAsync(manifestEntry, limits.MaximumManifestBytes, token).ConfigureAwait(false), out var legacy);
             if (manifest.FormatId != WallPackageManifest.CurrentFormatId ||
-                manifest.FormatVersion is not (2 or 3 or 4 or 5 or WallPackageManifest.CurrentFormatVersion) ||
-                manifest.WallSchemaVersion != (manifest.FormatVersion < 4 ? 4 : manifest.FormatVersion < 6 ? 5 : WallDocument.CurrentSchemaVersion))
+                legacy && (manifest.FormatVersion is not (2 or 3 or 4 or 5 or WallPackageManifest.LastLegacyFormatVersion) ||
+                manifest.WallSchemaVersion != (manifest.FormatVersion < 4 ? 4 : manifest.FormatVersion < 6 ? 5 : 6)))
                 return new(WallPackageReadStatus.UnsupportedFormat, null, "This wall file requires a supported application version.");
             if (manifest.Files is null || !WallPackageJson.ValidHash(manifest.ContentFingerprint) ||
-                string.IsNullOrWhiteSpace(manifest.AppVersion) || manifest.CreatedUtc.Offset != TimeSpan.Zero)
+                manifest.Files.Count > limits.MaximumEntries || string.IsNullOrWhiteSpace(manifest.AppVersion) ||
+                manifest.CreatedUtc.Offset != TimeSpan.Zero)
                 throw new InvalidDataException("Malformed manifest.");
             var files = new Dictionary<string, WallPackageFile>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in manifest.Files)
             {
-                if (file is null || !WallPackageJson.ValidHash(file.Sha256) || file.Length < 0 ||
-                    file.Length > limits.MaximumFileBytes || file.Purpose is not ("wall" or "entry" or "media" or "gallery"))
-                    throw new InvalidDataException("Invalid file declaration.");
+                if (file is null || string.IsNullOrEmpty(file.Path)) throw new InvalidDataException("Invalid file declaration.");
                 var path = WallPackageZip.NormalizePath(file.Path);
                 if (path != file.Path || path.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) ||
-                    !files.TryAdd(path, file) || !entries.TryGetValue(path, out var actual) || actual.FullName != path || actual.Length != file.Length)
-                    throw new InvalidDataException("Manifest does not match ZIP files.");
+                    !files.TryAdd(path, file))
+                    throw new InvalidDataException("Invalid or duplicate declared package path.");
             }
-            if (files.Count + 1 != entries.Count || !files.TryGetValue("wall.json", out var wallFile) || wallFile.Purpose != "wall")
-                throw new InvalidDataException("Missing or additional package files.");
-            var wallBytes = await ReadDeclaredAsync(entries["wall.json"], wallFile, limits.MaximumContentBytes, token).ConfigureAwait(false);
-            var content = WallPackageJson.Deserialize<WallPackageContent>(wallBytes, manifest.FormatVersion);
+            var required = new List<WallPackageFile>();
+            async Task<byte[]> ReadRequired(string path, string purpose, long maximum)
+            {
+                var declared = RequireFile(entries.GetValueOrDefault(path), files.GetValueOrDefault(path), path, purpose, maximum);
+                required.Add(declared);
+                return await ReadDeclaredAsync(entries[path], declared, maximum, token).ConfigureAwait(false);
+            }
+            var wallBytes = await ReadRequired("wall.json", "wall", limits.MaximumContentBytes).ConfigureAwait(false);
+            var format = legacy ? manifest.FormatVersion : null;
+            var content = WallPackageJson.Deserialize<WallPackageContent>(wallBytes, format);
             WallPackageJson.ValidateContent(content, limits, token);
-            if (manifest.FormatVersion >= 5 && content.Members.Any(member =>
+            if (format is null or >= 5 && content.Members.Any(member =>
                 member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null))
                 throw new InvalidDataException("An automatic package source requires a complete embedded series.");
             content = WallPackageJson.Freeze(content);
-            var expected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["wall.json"] = "wall" };
-            foreach (var member in content.Members.Where(m => m.EntryKind is not null))
-                expected.Add(WallPackageJson.EntryPath(member), "entry");
             var galleries = new Dictionary<string, ManagedGalleryManifest>(StringComparer.Ordinal);
             foreach (var gallery in content.Galleries)
             {
                 var path = WallPackageJson.GalleryPath(gallery.Id);
-                if (!files.TryGetValue(path, out var declared) || declared.Purpose != "gallery" || declared.Sha256 != gallery.ManifestSha256)
+                if (files.GetValueOrDefault(path)?.Sha256 != gallery.ManifestSha256)
                     throw new InvalidDataException("Managed gallery manifest is missing or differs.");
-                var bytes = await ReadDeclaredAsync(entries[path], declared, 1024 * 1024, token).ConfigureAwait(false);
+                var bytes = await ReadRequired(path, "gallery", 1024 * 1024).ConfigureAwait(false);
                 _ = WallPackageJson.Deserialize<ManagedGalleryManifest>(bytes);
                 galleries.Add(gallery.Id, PreparedManagedGallery.ReadManifest(bytes, new(gallery.Id, gallery.ManifestSha256)));
-                expected.Add(path, "gallery");
             }
             WallPackageJson.ValidateGalleryExpansion(content, galleries.Values, limits);
             var media = WallPackageJson.AllMedia(content, galleries.Values).GroupBy(WallPackageJson.MediaPath, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
-            foreach (var path in media.Keys) expected.Add(path, "media");
-            if (files.Count != expected.Count || files.Any(pair => !expected.TryGetValue(pair.Key, out var purpose) || pair.Value.Purpose != purpose ||
-                !expected.Keys.Contains(pair.Key, StringComparer.Ordinal)))
-                throw new InvalidDataException("Content reference closure differs from manifest.");
             var identities = new Dictionary<string, LaunchIdentity>(StringComparer.Ordinal);
             foreach (var member in content.Members.Where(m => m.EntryKind is not null))
             {
                 var path = WallPackageJson.EntryPath(member);
-                var bytes = await ReadDeclaredAsync(entries[path], files[path], EntryObservation.MaximumBytes, token).ConfigureAwait(false);
+                var bytes = await ReadRequired(path, "entry", EntryObservation.MaximumBytes).ConfigureAwait(false);
                 if (bytes.Length == 0) throw new InvalidDataException("Empty shortcut.");
                 var identity = await ObserveEntryAsync(member.EntryKind!.Value, bytes, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
@@ -101,9 +91,10 @@ public sealed class WallPackageReader(
             foreach (var (path, references) in media)
             {
                 var reference = references[0];
-                if (files[path].Length != reference.Length || files[path].Sha256 != reference.Sha256)
+                var declared = files.GetValueOrDefault(path);
+                if (declared is null || declared.Length != reference.Length || declared.Sha256 != reference.Sha256)
                     throw new InvalidDataException("Media reference differs from its declaration.");
-                var bytes = await ReadDeclaredAsync(entries[path], files[path], PreparedMediaAsset.MaximumBytes, token).ConfigureAwait(false);
+                var bytes = await ReadRequired(path, "media", PreparedMediaAsset.MaximumBytes).ConfigureAwait(false);
                 WallPackageJson.ValidateSeriesImage(content, reference, bytes);
                 foreach (var extension in references.Select(item => item.Extension).Distinct(StringComparer.Ordinal))
                 {
@@ -118,18 +109,52 @@ public sealed class WallPackageReader(
                 if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
                     throw new InvalidDataException("Duplicate launch identities in one source group.");
             }
-            if (WallPackageJson.Fingerprint(content, files.Values, manifest.FormatVersion) != manifest.ContentFingerprint)
+            if (WallPackageJson.Fingerprint(content, required, format) != manifest.ContentFingerprint)
                 throw new InvalidDataException("Content snapshot fingerprint differs.");
             token.ThrowIfCancellationRequested();
             return new(WallPackageReadStatus.Valid, new WallPackagePreview(Path.GetFullPath(packagePath), content,
                 manifest with { Files = Array.AsReadOnly(manifest.Files.ToArray()) }, fingerprint,
-                new ReadOnlyDictionary<string, LaunchIdentity>(identities), new ReadOnlyDictionary<string, ManagedGalleryManifest>(galleries)));
+                new ReadOnlyDictionary<string, LaunchIdentity>(identities), new ReadOnlyDictionary<string, ManagedGalleryManifest>(galleries),
+                limits.MaximumManifestBytes));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(WallPackageReadStatus.Cancelled, null); }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or ArgumentException or OverflowException or KeyNotFoundException)
         { return new(WallPackageReadStatus.InvalidPackage, null, ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         { return new(WallPackageReadStatus.IoFailure, null, ex.Message); }
+    }
+
+    internal async Task<(WallSettings Settings, PreparedMediaAsset? Background, bool HasRunAtLogin)> ReadSettingsConfirmedAsync(
+        WallPackagePreview preview, ZipArchive zip, WallSettings recipient, CancellationToken token)
+    {
+        const string path = WallPackageSettings.Path;
+        var entry = zip.GetEntry(path);
+        var settingsFile = RequireFile(entry, preview.GetFile(path), path, WallPackageSettings.Purpose, preview.MaximumSettingsBytes);
+        var bytes = await ReadDeclaredAsync(entry!, settingsFile, preview.MaximumSettingsBytes, token).ConfigureAwait(false);
+        WallSettings settings;
+        ManagedMediaReference? reference;
+        bool hasRunAtLogin;
+        try { settings = WallPackageSettings.Apply(bytes, recipient, out reference, out hasRunAtLogin); }
+        catch (JsonException ex) { throw new InvalidDataException("Package settings JSON is invalid.", ex); }
+        if (reference is null) return (settings, null, hasRunAtLogin);
+        var mediaPath = WallPackageJson.MediaPath(reference);
+        var mediaEntry = zip.GetEntry(mediaPath);
+        var declared = RequireFile(mediaEntry, preview.GetFile(mediaPath), mediaPath, "media", PreparedMediaAsset.MaximumBytes);
+        if (declared.Length != reference.Length || declared.Sha256 != reference.Sha256)
+            throw new InvalidDataException("Package background original differs from its reference.");
+        var original = await ReadDeclaredAsync(mediaEntry!, declared, PreparedMediaAsset.MaximumBytes, token).ConfigureAwait(false);
+        if (!await verifyImageAsync(original, reference.Extension, token).ConfigureAwait(false))
+            throw new InvalidDataException("Package background original is invalid.");
+        token.ThrowIfCancellationRequested();
+        return (settings, PreparedMediaAsset.FromVerifiedImage(original, reference.Extension), hasRunAtLogin);
+    }
+
+    internal async Task VerifyPreviewJpegAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
+    {
+        if (bytes.Length < 4 || !bytes.Span[..3].SequenceEqual(new byte[] { 0xFF, 0xD8, 0xFF }) ||
+            !await verifyImageAsync(bytes, ".jpg", token).ConfigureAwait(false))
+            throw new InvalidDataException("The share preview is not a readable JPG.");
+        token.ThrowIfCancellationRequested();
     }
 
     public async Task<WallPackageReadResult> RevalidateAsync(WallPackagePreview preview, WallPackageLimits? limits = null,
@@ -204,9 +229,9 @@ public sealed class WallPackageReader(
     internal async Task<WallPackagePreparedResources> PrepareResourcesConfirmedAsync(WallPackagePreview preview,
         ZipArchive zip, IEnumerable<ManagedMediaReference> requiredMedia, IEnumerable<ManagedGalleryReference> requiredGalleries,
         IEnumerable<ManagedMediaReference> reusableMedia, IEnumerable<ManagedGalleryReference> reusableGalleries,
-        WallPackageLimits limits, CancellationToken token)
+        PreparedMediaAsset? settingsBackground, WallPackageLimits limits, CancellationToken token)
     {
-        var singles = requiredMedia.Distinct().ToArray();
+        var singles = requiredMedia.Append(settingsBackground?.Reference).OfType<ManagedMediaReference>().Distinct().ToArray();
         var existingGalleries = reusableGalleries.ToHashSet();
         var galleryReferences = requiredGalleries.Distinct().ToArray();
         foreach (var gallery in galleryReferences)
@@ -216,6 +241,7 @@ public sealed class WallPackageReader(
         var newGalleries = galleryReferences.Where(gallery => !existingGalleries.Contains(gallery)).ToArray();
         var required = singles.Concat(newGalleries.SelectMany(gallery => preview.Galleries[gallery.ContentId].Files.Select(file => file.Media))).Distinct().ToArray();
         var known = WallPackageJson.AllMedia(preview.Content, preview.Galleries.Values).ToHashSet();
+        if (settingsBackground is not null) known.Add(settingsBackground.Reference);
         if (required.Any(reference => !known.Contains(reference))) throw new InvalidDataException("Accepted original is outside the verified package.");
         var reusable = reusableMedia.ToArray();
         // Gallery and Single preparation share one digest budget. Do this before reading any original.
@@ -228,6 +254,7 @@ public sealed class WallPackageReader(
             .Where(reference => !existing.Contains(reference.Sha256)).Sum(reference => reference.Length);
         if (newBytes > limits.MaximumPreparedMediaBytes) throw new InvalidDataException("Selected original images exceed the combined preparation budget.");
         var prepared = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
+        if (settingsBackground is not null) prepared.Add(settingsBackground.Reference.Sha256, settingsBackground);
         async Task<PreparedMediaAsset> Get(ManagedMediaReference reference)
         {
             token.ThrowIfCancellationRequested();
@@ -292,8 +319,18 @@ public sealed class WallPackageReader(
     {
         var bytes = await WallPackageZip.ReadAsync(entry, maximum, token).ConfigureAwait(false);
         if (bytes.LongLength != declared.Length || WallPackageJson.Hash(bytes) != declared.Sha256)
-            throw new InvalidDataException("Package payload length or SHA-256 differs.");
+            throw new InvalidDataException("Package payload length or SHA-256 differs: " + declared.Path);
         return bytes;
+    }
+
+    private static WallPackageFile RequireFile(ZipArchiveEntry? entry, WallPackageFile? declared, string path,
+        string purpose, long maximum)
+    {
+        if (declared is null || declared.Path != path || declared.Purpose != purpose ||
+            !WallPackageJson.ValidHash(declared.Sha256) || declared.Length < 0 || declared.Length > maximum ||
+            entry is null || entry.FullName != path || entry.Length != declared.Length)
+            throw new InvalidDataException("Missing or invalid package file: " + path);
+        return declared;
     }
 }
 
@@ -304,6 +341,8 @@ public sealed class WallPackageImport : IDisposable
     private readonly WallPackagePreview _preview;
     private readonly Stream _source;
     private readonly ZipArchive _zip;
+    private bool _settingsRead;
+    private PreparedMediaAsset? _settingsBackground;
     private bool _disposed;
     internal WallPackageImport(WallPackageReader reader, WallPackagePreview preview, Stream source)
     {
@@ -323,15 +362,29 @@ public sealed class WallPackageImport : IDisposable
         limits ??= new(); limits.Validate();
         return _reader.PrepareMediaConfirmedAsync(_preview, _zip, required, reusable ?? [], limits, token);
     }
+    public bool HasRunAtLoginSetting { get; private set; }
+    public async Task<WallSettings> ReadSettingsAsync(WallSettings recipient, CancellationToken token = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _settingsRead = false;
+        _settingsBackground = null;
+        HasRunAtLoginSetting = false;
+        var result = await _reader.ReadSettingsConfirmedAsync(_preview, _zip, recipient, token).ConfigureAwait(false);
+        _settingsBackground = result.Background;
+        HasRunAtLoginSetting = result.HasRunAtLogin;
+        _settingsRead = true;
+        return result.Settings;
+    }
     public Task<WallPackagePreparedResources> PrepareResourcesAsync(IEnumerable<ManagedMediaReference> requiredMedia,
         IEnumerable<ManagedGalleryReference> requiredGalleries, IEnumerable<ManagedMediaReference>? reusableMedia = null,
         IEnumerable<ManagedGalleryReference>? reusableGalleries = null, WallPackageLimits? limits = null,
-        CancellationToken token = default)
+        CancellationToken token = default, bool includeSettings = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         limits ??= new(); limits.Validate();
+        if (includeSettings && !_settingsRead) throw new InvalidOperationException("Read and verify selected package settings before preparing their resources.");
         return _reader.PrepareResourcesConfirmedAsync(_preview, _zip, requiredMedia, requiredGalleries,
-            reusableMedia ?? [], reusableGalleries ?? [], limits, token);
+            reusableMedia ?? [], reusableGalleries ?? [], includeSettings ? _settingsBackground : null, limits, token);
     }
     public Task<PreparedMediaAsset> ReadGalleryImageAsync(string galleryId, CancellationToken token = default)
     {
@@ -351,15 +404,23 @@ public sealed record WallPackagePreparedResources(IReadOnlyList<PreparedMediaAss
 public sealed class WallPackagePreview
 {
     internal WallPackagePreview(string path, WallPackageContent content, WallPackageManifest manifest, string hash,
-        IReadOnlyDictionary<string, LaunchIdentity> identities, IReadOnlyDictionary<string, ManagedGalleryManifest>? galleries = null)
+        IReadOnlyDictionary<string, LaunchIdentity> identities, IReadOnlyDictionary<string, ManagedGalleryManifest>? galleries = null,
+        int maximumSettingsBytes = 4 * 1024 * 1024)
     { PackagePath = path; Content = content; Manifest = manifest; PackageSha256 = hash; Identities = identities;
-        Galleries = galleries ?? new ReadOnlyDictionary<string, ManagedGalleryManifest>(new Dictionary<string, ManagedGalleryManifest>(StringComparer.Ordinal)); }
+        Galleries = galleries ?? new ReadOnlyDictionary<string, ManagedGalleryManifest>(new Dictionary<string, ManagedGalleryManifest>(StringComparer.Ordinal));
+        MaximumSettingsBytes = maximumSettingsBytes;
+        _files = manifest.Files.ToDictionary(file => file.Path, StringComparer.Ordinal);
+    }
+    private readonly IReadOnlyDictionary<string, WallPackageFile> _files;
+    internal int MaximumSettingsBytes { get; }
+    internal WallPackageFile? GetFile(string path) => _files.GetValueOrDefault(path);
     public string PackagePath { get; }
     public WallPackageContent Content { get; }
     public WallPackageManifest Manifest { get; }
     public string PackageSha256 { get; }
     public IReadOnlyDictionary<string, LaunchIdentity> Identities { get; }
     public IReadOnlyDictionary<string, ManagedGalleryManifest> Galleries { get; }
+    public bool HasSettings => GetFile(WallPackageSettings.Path)?.Purpose == WallPackageSettings.Purpose;
 }
 
 public static class WallPackageMediaBudget

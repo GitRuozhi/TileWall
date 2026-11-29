@@ -46,7 +46,7 @@ public sealed partial class WallScrollRail : UserControl
 
     internal void RefreshStrings() => AutomationProperties.SetName(Rail, ProductStrings.Get("Settings.ExpandColumns"));
 
-    internal void Place(ScrollViewer viewer, Rect region, bool allowScroll)
+    internal void Place(ScrollViewer viewer, Rect region, bool allowScroll, double frameInset = 0)
     {
         var mode = allowScroll ? ScrollMode.Enabled : ScrollMode.Disabled;
         if (viewer.HorizontalScrollMode != mode)
@@ -55,8 +55,8 @@ public sealed partial class WallScrollRail : UserControl
             viewer.HorizontalScrollBarVisibility = allowScroll ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
             if (!allowScroll) viewer.ChangeView(0, null, null, disableAnimation: true);
         }
-        Width = region.Width;
-        Margin = new Thickness(region.X, region.Y + Math.Max(0, region.Height - Height), 0, 0);
+        Width = Math.Max(1, region.Width - 2 * frameInset);
+        Margin = new Thickness(region.X + frameInset, region.Y + Math.Max(0, region.Height - Height - frameInset), 0, 0);
         UpdateVisibility(viewer);
     }
 

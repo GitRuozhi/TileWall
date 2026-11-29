@@ -5,6 +5,21 @@ namespace TileWall.Core.Exchange;
 
 internal static class WallPackageZip
 {
+    internal static Dictionary<string, ZipArchiveEntry> ReadEntries(ZipArchive zip, WallPackageLimits limits)
+    {
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        long total = 0;
+        foreach (var entry in zip.Entries)
+        {
+            var path = NormalizePath(entry.FullName);
+            if (path != entry.FullName || !entries.TryAdd(path, entry) || entry.Length > limits.MaximumFileBytes ||
+                (total = checked(total + entry.Length)) > limits.MaximumExpandedBytes)
+                throw new InvalidDataException("Duplicate package path or excessive expansion.");
+        }
+        if (entries.Count > limits.MaximumEntries) throw new InvalidDataException("Too many package files.");
+        return entries;
+    }
+
     internal static string NormalizePath(string path)
     {
         var normalized = path.Replace('\\', '/');

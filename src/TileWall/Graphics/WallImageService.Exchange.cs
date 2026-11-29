@@ -1,3 +1,4 @@
+using TileWall.Core.Exchange;
 using TileWall.Core.Imaging;
 using TileWall.Core.Storage;
 using TileWall.Core.Wall;
@@ -10,6 +11,42 @@ public sealed partial class WallImageService
     internal Task<PreparedAutomaticIconSeries?> PrepareAutomaticExportImageAsync(WallMember member, string? entryOrTarget,
         int width, int height, CancellationToken token) =>
         PrepareAutomaticIconSeriesAsync(member, entryOrTarget, width, height, token);
+
+    internal Task<PuzzleFrame?> LoadPackagePreviewFrameAsync(WallPackageSnapshot snapshot, ManagedMediaReference media,
+        int width, int height, bool blur, MemberImageDisplay? display, PixelSize? geometryReference, CancellationToken token) =>
+        StartImageRequest<PuzzleFrame?>(async requestToken =>
+        {
+            try
+            {
+                var edge = Math.Max(width, height);
+                await _slots.WaitAsync(requestToken);
+                PuzzleDecodedPair? pair;
+                try
+                {
+                    pair = await snapshot.ReadPreviewMediaAsync<PuzzleDecodedPair>(media, stream => Task.Run(async () =>
+                    {
+                        var decoded = await ImageFrameDecoder.DecodeFrozenDisplayPairAsync(stream,
+                            "package:" + media.Sha256, width, height, Math.Min(4096, checked(edge * 2)),
+                            Math.Min(512, edge), blur, display, requestToken).ConfigureAwait(false);
+                        if (decoded.Pair is not { BlurSource: { } underfill } planes) return decoded.Pair;
+                        var originalEdge = Math.Min(512, Math.Max(underfill.SourceWidth, underfill.SourceHeight));
+                        var radius = Math.Max(1, (int)Math.Round(8d * Math.Max(underfill.Width, underfill.Height) / originalEdge));
+                        return planes with { BlurSource = LowResolutionBlur.Apply(underfill, radius) };
+                    }, requestToken));
+                }
+                finally { _slots.Release(); }
+                requestToken.ThrowIfCancellationRequested();
+                if (pair is null) return null;
+                var (sharp, blurred) = pair;
+                return new PuzzleFrame(sharp.SourcePath, media.Length, DateTime.MinValue,
+                    geometryReference ?? new PixelSize(sharp.SourceWidth, sharp.SourceHeight), new PixelSize(sharp.Width, sharp.Height),
+                    blurred is null ? default : new PixelSize(blurred.Width, blurred.Height), MakeBitmap(sharp),
+                    blurred is null ? null : MakeBitmap(blurred));
+            }
+            catch (Exception ex) when (ex is IOException or System.Runtime.InteropServices.COMException or
+                ArgumentException or InvalidOperationException or OverflowException)
+            { return null; }
+        }, token, null);
 
     internal Task<PuzzleFrameResult> LoadPackageFrameAsync(PreparedMediaAsset asset, int width, int height, bool blur,
         CancellationToken token, MemberImageDisplay? display = null, PixelSize? geometryReference = null) =>

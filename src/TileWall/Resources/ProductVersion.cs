@@ -3,6 +3,8 @@ namespace TileWall.Resources;
 /// <summary>The public release label is derived from the assembly's numeric version.</summary>
 internal static class ProductVersion
 {
+    internal static string PackageVersion => typeof(ProductVersion).Assembly.GetName().Version!.ToString(3);
+
     internal static string Display
     {
         get

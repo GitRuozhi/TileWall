@@ -83,11 +83,14 @@ internal sealed class ImportDialog : IWallDialogSession
     private readonly TextBox _filter = new() { MinWidth = 0, FontSize = 12 };
     private readonly ToggleSwitch _autoFilter = new() { IsOn = true, OnContent = "", OffContent = "" },
         _recognizeGroups = new() { IsOn = true, OnContent = "", OffContent = "" };
+    private readonly ToggleSwitch _exportSettings = new() { OnContent = "", OffContent = "" },
+        _importSettings = new() { OnContent = "", OffContent = "" },
+        _exportGalleries = new() { OnContent = "", OffContent = "" };
     private readonly ToggleButton _small = new(), _medium = new();
     private readonly Button _chooseFile = new() { MinWidth = 32, Width = 32, Padding = new Thickness(0) };
     private readonly Button _primary = new(), _cancel = new();
     private readonly TextBox _path = new() { IsReadOnly = true, MinWidth = 0, FontSize = 12 };
-    private readonly TextBlock[] _optionLabels = Enumerable.Range(0, 9).Select(_ => Label()).ToArray();
+    private readonly TextBlock[] _optionLabels = Enumerable.Range(0, 12).Select(_ => Label()).ToArray();
     private readonly TextBlock[] _numbers = Enumerable.Range(0, 14).Select(_ => new TextBlock { Text = "0", FontSize = 14,
         HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
         TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.NoWrap }).ToArray();
@@ -123,6 +126,8 @@ internal sealed class ImportDialog : IWallDialogSession
     private CancellationTokenSource? _pageRequest, _previewRequest, _catalogRequest, _pickerRequest, _preparationRequest;
     private Windows.Foundation.IAsyncOperation<Microsoft.Windows.Storage.Pickers.PickFileResult>? _pickerOperation;
     private Task _previewLoad = Task.CompletedTask, _addTask = Task.CompletedTask;
+    private WallPackagePreview? _settingsConfirmedFor;
+    private bool _galleryExportConfirmed, _restoringPackageOptions, _confirming;
     private ImportPageContext? _context;
     private ImportPageSource? _sourceData;
     private ImportSourceProjection? _projection;
@@ -149,6 +154,10 @@ internal sealed class ImportDialog : IWallDialogSession
     private ImportPageSourceKind SourceKind => SourceKinds[Math.Clamp(_source.SelectedIndex, 0, SourceKinds.Length - 1)];
     private bool IsRecycle => Mode == ImportPageMode.Import && SourceKind == ImportPageSourceKind.RecycleBin;
     private bool Attributed => Mode == ImportPageMode.Export || SourceKind is ImportPageSourceKind.WallPackage or ImportPageSourceKind.RecycleBin;
+    private bool CanImportSettings => Mode == ImportPageMode.Import && SourceKind == ImportPageSourceKind.WallPackage &&
+        _sourceData?.Package is { HasSettings: true };
+    private bool ImportSettingsSelected => CanImportSettings && _importSettings.IsOn &&
+        ReferenceEquals(_sourceData!.Package, _settingsConfirmedFor);
     // Incremental reads replace source facts, not the user's current selection.
     // Existing rows remain interactive against their accepted snapshot; projection
     // migration removes changed/unavailable selections, and submission still waits
@@ -164,7 +173,7 @@ internal sealed class ImportDialog : IWallDialogSession
         Func<ImportPageContext, bool> contextCurrent, WallVisualStyle style,
         Func<ImportSourceCandidate, int, int, CancellationToken, Task<PuzzleFrameResult>>? loadIcon = null,
         string? initialExportDirectory = null,
-        Func<IReadOnlyList<string>, long, CancellationToken, Task<string?>>? restoreRecycled = null, bool showUnavailableControls = true)
+        Func<IReadOnlyList<string>, long, CancellationToken, Task<string?>>? restoreRecycled = null, bool showUnavailableControls = false)
     {
         _owner = owner; _images = images; _catalog = catalog; _reader = reader;
         _readContext = readContext; _readSource = readSource; _prepare = prepare; _save = save; _saveExport = saveExport;
@@ -187,7 +196,8 @@ internal sealed class ImportDialog : IWallDialogSession
         pathRow.Children.Add(_path); Grid.SetColumn(_chooseFile, 1); pathRow.Children.Add(_chooseFile);
         var sizes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         sizes.Children.Add(_small); sizes.Children.Add(_medium);
-        FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll, _filter];
+        FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll, _filter,
+            _exportSettings, _importSettings, _exportGalleries];
         _optionsHost = new ContentControl { Content = VisualStyles.Card(_options), HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
         foreach (var row in _statisticRows)
         {
@@ -268,6 +278,7 @@ internal sealed class ImportDialog : IWallDialogSession
         ConfigureActionFeedback();
         Id(_dialog, "dialog"); Id(_mode, "mode"); Id(_source, "source"); Id(_path, "path"); Id(_chooseFile, "choose-wall-file");
         Id(_autoFilter, "auto-trim"); Id(_recognizeGroups, "recognize-groups"); Id(_small, "small"); Id(_medium, "medium");
+        Id(_exportSettings, "export-user-settings"); Id(_importSettings, "import-user-settings"); Id(_exportGalleries, "export-galleries");
         Id(_position, "position"); Id(_selectAll, "select-all"); Id(_filter, "filter"); Id(_repeater, "candidates"); Id(_status, "status");
         Id(_feedback, "feedback"); Id(_primary, "primary"); Id(_cancel, "cancel");
         _mode.SelectionChanged += (_, _) =>
@@ -295,6 +306,9 @@ internal sealed class ImportDialog : IWallDialogSession
             if (_refreshingStrings) return;
             Reproject(); ShowOptionState("Import.RecognizeGroups", _recognizeGroups.IsOn);
         };
+        _exportSettings.Toggled += (_, _) => ShowOptionState("Import.ExportUserSettings", _exportSettings.IsOn);
+        _importSettings.Toggled += (_, _) => PackageOptionToggled(_importSettings, "Import.ImportUserSettings", "Import.ImportUserSettingsWarning");
+        _exportGalleries.Toggled += (_, _) => PackageOptionToggled(_exportGalleries, "Import.ExportGalleries", "Import.ExportGalleriesWarning");
         _position.SelectionChanged += (_, _) =>
         {
             if (_refreshingStrings) return;
@@ -325,7 +339,11 @@ internal sealed class ImportDialog : IWallDialogSession
         };
         _primary.Click += (_, _) => StartOperation();
         _cancel.Click += (_, _) => RequestDismiss();
-        _dialog.Closing += (_, e) => { if (_adding || _picking) { e.Cancel = true; RequestDismiss(); } else StopRequests(); };
+        _dialog.Closing += (_, e) =>
+        {
+            if (_adding || _picking) { e.Cancel = true; RequestDismiss(); }
+            else StopRequests();
+        };
         RefreshStrings();
     }
 
@@ -368,6 +386,7 @@ internal sealed class ImportDialog : IWallDialogSession
 
     private void ResetSource()
     {
+        ResetSettingsConfirmation();
         var wasRefreshingStrings = _refreshingStrings;
         _refreshingStrings = true;
         try { _filter.Text = ""; }
@@ -491,7 +510,7 @@ internal sealed class ImportDialog : IWallDialogSession
                 var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(owner)
                 {
                     SuggestedFileName = _exportPathPicked && _exportPath is not null ? Path.GetFileName(_exportPath) : DefaultExportFileName(),
-                    DefaultFileExtension = ".zip", ShowOverwritePrompt = true,
+                    DefaultFileExtension = ".zip", ShowOverwritePrompt = false,
                 };
                 picker.FileTypeChoices.Add(ProductStrings.Get("Import.WallFileType"), new List<string> { ".zip" });
                 var directory = _exportPath is null ? _initialExportDirectory : Path.GetDirectoryName(_exportPath);
@@ -858,12 +877,13 @@ internal sealed class ImportDialog : IWallDialogSession
             previewHover: isPuzzle);
             view.IsHitTestVisible = isPuzzle; card.Children.Add(view); }
         var partition = view?.FirstPreviewPartition;
+        var corners = WallCornerStyle.TileCorners(_style);
         var selection = view?.PreviewPartitions is { Count: > 0 } partitions
-            ? partitions.Select(part => WallMemberVisualFactory.AddSelection(part, _style)).ToArray()
-            : [WallMemberVisualFactory.AddSelection(card, _style)];
+            ? partitions.Select(part => WallMemberVisualFactory.AddSelection(part, corners)).ToArray()
+            : [WallMemberVisualFactory.AddSelection(card, corners)];
         var toggle = new ToggleButton { Content = card, Width = item.Bounds.Width, Height = item.Bounds.Height,
             Padding = new Thickness(0), BorderThickness = new Thickness(0), MinWidth = 0, MinHeight = 0,
-            CornerRadius = WallCornerStyle.Corners(_style), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = corners, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch };
         CandidateRow? row = null;
         var interaction = WallMemberVisualFactory.ConfigureInteraction(toggle, card, toggle.CornerRadius,
@@ -1781,10 +1801,11 @@ internal sealed class ImportDialog : IWallDialogSession
         descriptor.Source.Package is not null ||
         descriptor.SourceCandidate.SourceKind is ImportPageSourceKind.CurrentWall or ImportPageSourceKind.RecycleBin;
 
-    private void StartOperation()
+    private void StartOperation(WallPackageExportDestination? destination = null)
     {
         if (_closed || _dismissRequested || _adding || _reading || _picking || _context is null || _projection is null ||
-            _sourceData is null || _sourceData.Refreshing || !_prepared || _preparing || !_projection.Candidates.Any(IsSelected)) return;
+            _sourceData is null || _sourceData.Refreshing || !_prepared || _preparing ||
+            !_projection.Candidates.Any(IsSelected) && !ImportSettingsSelected) return;
         var importing = Mode == ImportPageMode.Import && !IsRecycle;
         var diagnostic = importing ? new ImportOperation(SourceKind) : null;
         var selectedSourceKeys = importing ? FilteredSelectedSourceKeys() : [];
@@ -1813,22 +1834,25 @@ internal sealed class ImportDialog : IWallDialogSession
         else if (Mode == ImportPageMode.Export)
         {
             if (string.IsNullOrWhiteSpace(_exportPath)) return;
-            if (!_exportPathPicked && File.Exists(_exportPath))
+            if (destination is null)
             {
-                _picking = true; UpdateAvailability(); Track(ConfirmDefaultExportPathAsync()); return;
+                _picking = _confirming = true;
+                UpdateAvailability(); Track(ConfirmExportAsync(_exportPath, epoch)); return;
             }
             var selected = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
-            var request = new ImportPageExportRequest(_context, source, selected, _exportPath,
+            var request = new ImportPageExportRequest(_context, source, selected, destination, _exportSettings.IsOn, _galleryExportConfirmed,
                 () => epoch == _sourceEpoch && ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
             operation = () => _saveExport(request);
         }
         else
         {
+            var importSettings = ImportSettingsSelected;
+            var defaultSize = new GridSize(_tileSize, _tileSize);
+            var position = _position.SelectedIndex == 1 ? ImportInsertionPosition.Tail : ImportInsertionPosition.Head;
             try
             {
                 _plan = ImportSourcePlanner.TryPlan(_context.Document, _context.Document.Generation, projection,
-                    selectedSourceKeys, new GridSize(_tileSize, _tileSize), _position.SelectedIndex == 1 ? ImportInsertionPosition.Tail : ImportInsertionPosition.Head,
-                    _metrics, _context.Budget);
+                    selectedSourceKeys, defaultSize, position, _metrics, _context.Budget);
             }
             catch (Exception ex)
             {
@@ -1838,7 +1862,7 @@ internal sealed class ImportDialog : IWallDialogSession
             }
             var plan = _plan;
             diagnostic!.Plan(_context.Document, plan.Proposal, plan.AddedCount, plan.Status.ToString());
-            if (plan.Status != ImportPlanStatus.Ready)
+            if (plan.Status != ImportPlanStatus.Ready && !importSettings)
             {
                 diagnostic.Finish(plan.Status == ImportPlanStatus.NoChange ? ImportOutcome.NoChange : ImportOutcome.Rejected,
                     plan.Status == ImportPlanStatus.NoChange ? "NoAddableItems" : plan.Rejection.ToString());
@@ -1846,7 +1870,11 @@ internal sealed class ImportDialog : IWallDialogSession
             }
             var request = new ImportPageRequest(_context, source, projection, plan,
                 () => epoch == _sourceEpoch && ReferenceEquals(_plan, plan) && ReferenceEquals(_sourceData, source), diagnostic)
-            { RecognizedTargets = new Dictionary<string, ImportTargetRecognition>(_recognizedTargets, StringComparer.Ordinal) };
+            {
+                ImportSettings = importSettings, SelectedSourceKeys = selectedSourceKeys,
+                DefaultSize = defaultSize, InsertionPosition = position,
+                RecognizedTargets = new Dictionary<string, ImportTargetRecognition>(_recognizedTargets, StringComparer.Ordinal),
+            };
             operation = () => _save(request);
         }
         _adding = true; _error = null; CancelPreview(); UpdateAvailability(); UpdateStatus();
@@ -1855,10 +1883,101 @@ internal sealed class ImportDialog : IWallDialogSession
         _addTask = completed.Task; Track(_addTask); _ = ExecuteOperationAsync(operation, completed, diagnostic);
     }
 
-    private async Task ConfirmDefaultExportPathAsync()
+    private async Task ConfirmExportAsync(string path, int epoch)
     {
-        await PickPathAsync();
-        if (_exportPathPicked) StartOperation();
+        WallPackageExportDestination? confirmed = null;
+        try
+        {
+            var destination = await WallPackageWriter.InspectDestinationAsync(path, _lifetime.Token, reader: _reader);
+            if (!IsCurrent(epoch, _lifetime.Token) || Mode != ImportPageMode.Export) return;
+            if (!destination.RequiresOverwriteConfirmation || await ConfirmAsync("Import.ExportOverwrite",
+                    string.Format(ProductStrings.Get("Import.ExportOverwriteWarning"), destination.ZipPath, destination.JpegPath)))
+                confirmed = destination;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _error = string.Format(ProductStrings.Get("Import.ExportFailed"), ex.Message); }
+        finally
+        {
+            _picking = _confirming = false;
+            UpdateAvailability(); UpdateStatus();
+            if (_dismissRequested) FinishDismiss();
+            else if (confirmed is null && IsCurrent(epoch, _lifetime.Token))
+                OwnedDialogWindow.RestorePageFocus(_dialog, _primary);
+        }
+        if (confirmed is not null && IsCurrent(epoch, _lifetime.Token)) StartOperation(confirmed);
+    }
+
+    private void ResetSettingsConfirmation()
+    {
+        _settingsConfirmedFor = null;
+        SetPackageOption(_importSettings, false);
+    }
+
+    private void SetPackageOption(ToggleSwitch option, bool value)
+    {
+        _restoringPackageOptions = true;
+        try { option.IsOn = value; }
+        finally { _restoringPackageOptions = false; }
+    }
+
+    private void PackageOptionToggled(ToggleSwitch option, string key, string warning)
+    {
+        if (_restoringPackageOptions) return;
+        var settings = option == _importSettings;
+        if (!option.IsOn)
+        {
+            if (settings) _settingsConfirmedFor = null; else _galleryExportConfirmed = false;
+            ShowOptionState(key, false); UpdateAvailability();
+            return;
+        }
+        SetPackageOption(option, false);
+        if (_picking || _adding || _closed || _dismissRequested || _readsSuspended ||
+            (settings ? !CanImportSettings : Mode != ImportPageMode.Export)) return;
+        _picking = _confirming = true;
+        UpdateAvailability();
+        Track(ConfirmPackageOptionAsync());
+
+        async Task ConfirmPackageOptionAsync()
+        {
+            var package = _sourceData?.Package;
+            var epoch = _sourceEpoch;
+            try
+            {
+                if (!await ConfirmAsync(key, ProductStrings.Get(warning)) || !IsCurrent(epoch, _lifetime.Token) ||
+                    settings && !ReferenceEquals(package, _sourceData?.Package)) return;
+                if (settings) _settingsConfirmedFor = package; else _galleryExportConfirmed = true;
+                SetPackageOption(option, true);
+                ShowOptionState(key, true);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                if (IsCurrent(epoch, _lifetime.Token))
+                    _error = string.Format(ProductStrings.Get("Import.Failed"), ex.Message);
+            }
+            finally
+            {
+                _picking = _confirming = false;
+                UpdateAvailability(); UpdateStatus();
+                if (_dismissRequested) FinishDismiss();
+                else if (IsCurrent(epoch, _lifetime.Token))
+                    OwnedDialogWindow.RestorePageFocus(_dialog, option);
+            }
+        }
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string message)
+    {
+        var confirmation = new ContentDialog
+        {
+            Title = ProductStrings.Get(title),
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
+            PrimaryButtonText = ProductStrings.Get("Recycle.Continue"),
+            CloseButtonText = ProductStrings.Get("Common.Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        ActionIcon.DecorateDialog(confirmation);
+        return await OwnedDialogWindow.ShowConfirmationAsync(_dialog, confirmation) == ContentDialogResult.Primary;
     }
 
     private async Task ExecuteOperationAsync(Func<Task<ImportPageResult>> operation, TaskCompletionSource completed,
@@ -1891,8 +2010,10 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         var idle = !_closed && !_dismissRequested && !_adding && !_picking;
         var export = Mode == ImportPageMode.Export;
+        if (_settingsConfirmedFor is not null && !ReferenceEquals(_sourceData?.Package, _settingsConfirmedFor))
+            ResetSettingsConfirmation();
         _optionsHost.IsEnabled = idle;
-        if (!_showUnavailableControls) _optionsHost.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+        if (!_showUnavailableControls) _optionsHost.Visibility = idle || _confirming ? Visibility.Visible : Visibility.Collapsed;
         for (var index = 0; index < _source.Items.Count; index++)
             if (_source.Items[index] is ComboBoxItem item)
                 item.IsEnabled = export == (SourceKinds[index] == ImportPageSourceKind.CurrentWall);
@@ -1909,6 +2030,10 @@ internal sealed class ImportDialog : IWallDialogSession
         _small.IsEnabled = _medium.IsEnabled = !Attributed && (_sourceData?.Candidates.Any(candidate => !candidate.HasRecordedSize) ?? true);
         var positionEnabled = !export && !IsRecycle;
         _position.SetEnabled(positionEnabled);
+        SetPackageOptionVisibility(_exportSettings, export);
+        SetPackageOptionVisibility(_exportGalleries, export);
+        SetPackageOptionVisibility(_importSettings, !export && SourceKind == ImportPageSourceKind.WallPackage);
+        _importSettings.IsEnabled = !_reading && !_preparing && CanImportSettings;
         var reason = ProductStrings.Get(export ? "Import.Option.ImportOnly" : "Import.Option.RecordedAttributes");
         AutomationProperties.SetHelpText(_autoFilter, _autoFilter.IsEnabled ? "" : reason);
         AutomationProperties.SetHelpText(_recognizeGroups, _recognizeGroups.IsEnabled ? "" :
@@ -1923,7 +2048,7 @@ internal sealed class ImportDialog : IWallDialogSession
         var canSelectPreview = CanSelectPreview;
         _selectAll.IsEnabled = canSelectPreview && addable.Length > 0;
         _selectAll.IsChecked = count == 0 ? false : count == addable.Length ? true : null;
-        _primary.IsEnabled = idle && !_reading && !_preparing && _sourceData?.Refreshing == false && _prepared && count > 0 &&
+        _primary.IsEnabled = idle && !_reading && !_preparing && _sourceData?.Refreshing == false && _prepared && (count > 0 || ImportSettingsSelected) &&
             (!export || !string.IsNullOrWhiteSpace(_exportPath)) && (!IsRecycle || _restoreRecycled is not null) && _context is not null && _contextCurrent(_context);
         _cancel.IsEnabled = !_closed && !_dismissRequested;
         foreach (var row in _rows)
@@ -1938,6 +2063,11 @@ internal sealed class ImportDialog : IWallDialogSession
         if (AutomationProperties.GetName(_primary) != primaryText)
             ActionIcon.Set(_primary, primaryText, export ? ActionIcon.Save : IsRecycle ? ActionIcon.Undo : ActionIcon.Import);
         if (!_adding) RefreshRecognitionSelection();
+    }
+
+    private static void SetPackageOptionVisibility(ToggleSwitch option, bool visible)
+    {
+        if (option.Parent is FrameworkElement row) row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ConfigureActionFeedback()
@@ -2054,7 +2184,9 @@ internal sealed class ImportDialog : IWallDialogSession
     public Task<ExitDecision> ConfirmExitAsync() => Task.FromResult(ExitDecision.DiscardAndExit);
     public async Task WaitForPendingAsync()
     {
-        _readsSuspended = true; CancelPicker(); _catalogRequest?.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview();
+        _readsSuspended = true;
+        OwnedDialogWindow.CancelConfirmation(_dialog);
+        CancelPicker(); _catalogRequest?.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview();
         await _addTask; await DrainOperationsAsync();
     }
     private async Task DrainOperationsAsync()
@@ -2070,7 +2202,9 @@ internal sealed class ImportDialog : IWallDialogSession
     public void RequestDismiss()
     {
         if (_closed) return;
-        _dismissRequested = true; CancelPicker(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview(); UpdateAvailability();
+        _dismissRequested = true;
+        OwnedDialogWindow.CancelConfirmation(_dialog);
+        CancelPicker(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview(); UpdateAvailability();
         if (!_adding && !_picking) FinishDismiss();
     }
     private void FinishDismiss() { StopRequests(); _dialog.Hide(); }
@@ -2120,8 +2254,12 @@ internal sealed class ImportDialog : IWallDialogSession
                 DialogActionFeedback.SetReason(button, () => InteractionBlockedReason() ?? OptionBlockedReason());
         }
         finally { _refreshingStrings = false; }
-        string[] labels = ["Import.Mode", "Import.Source", "Import.Path", "Import.AutoFilter", "Import.RecognizeGroups", "Import.DefaultTileSize", "Import.Position", "Import.SelectAll", "Import.Filter"];
+        string[] labels = ["Import.Mode", "Import.Source", "Import.Path", "Import.AutoFilter", "Import.RecognizeGroups", "Import.DefaultTileSize", "Import.Position", "Import.SelectAll", "Import.Filter",
+            "Import.ExportUserSettings", "Import.ImportUserSettings", "Import.ExportGalleries"];
         for (var index = 0; index < labels.Length; index++) _optionLabels[index].Text = ProductStrings.Get(labels[index]);
+        AutomationProperties.SetName(_exportSettings, ProductStrings.Get(labels[9]));
+        AutomationProperties.SetName(_importSettings, ProductStrings.Get(labels[10]));
+        AutomationProperties.SetName(_exportGalleries, ProductStrings.Get(labels[11]));
         for (var index = 0; index < StatisticLabels.Length; index++) _numberLabels[index].Text = ProductStrings.Get(StatisticLabels[index]);
         _filter.PlaceholderText = ProductStrings.Get("Import.Filter.Placeholder");
         _selectAll.Content = "";
@@ -2153,7 +2291,8 @@ internal sealed class ImportDialog : IWallDialogSession
             ? VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 92, gap: 8)
             : VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 0, gap: 6);
         _options.Children.Add(row);
-        if (!_showUnavailableControls) UnavailableControls.WatchRow(row, value);
+        if (!_showUnavailableControls && value != _exportSettings && value != _importSettings && value != _exportGalleries)
+            UnavailableControls.WatchRow(row, value);
     }
     private static TextBlock Label() => new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private void UpdateStatisticLayout()

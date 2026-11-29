@@ -592,6 +592,16 @@ Nuevo destino:
   <x:String x:Key="Import.OutputUnavailable">La ubicación de salida no está disponible o no es segura.</x:String>
   <x:String x:Key="Import.OutputChanged">El archivo de salida ha cambiado. Vuelve a elegir la ruta.</x:String>
   <x:String x:Key="Import.ExportSaved">ZIP compartido exportado: {0}</x:String>
+  <x:String x:Key="Import.ExportUserSettings">Exportar la configuración de usuario</x:String>
+  <x:String x:Key="Import.ImportUserSettings">Importar la configuración de usuario</x:String>
+  <x:String x:Key="Import.ExportGalleries">Exportar álbumes de la presentación</x:String>
+  <x:String x:Key="Import.ImportUserSettingsWarning">La importación sobrescribirá la configuración de usuario de TileWall en este equipo.</x:String>
+  <x:String x:Key="Import.ExportGalleriesWarning">Los álbumes con muchas imágenes pueden ocupar mucho espacio en disco al exportar.</x:String>
+  <x:String x:Key="Import.ExportOverwrite">Reemplazar archivos compartidos</x:String>
+  <x:String x:Key="Import.ExportOverwriteWarning">¿Reemplazar estos archivos compartidos?&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairSaved">Se exportaron el paquete de panel y la captura.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.ExportPairUnknown">No se pudo confirmar el resultado de la exportación. Comprueba estos archivos.&#10;{0}&#10;{1}</x:String>
+  <x:String x:Key="Import.SettingsApplied">Se aplicó la configuración de usuario y se añadieron {0} elementos.</x:String>
   <x:String x:Key="Import.ExportUnknown">No se pudo confirmar el resultado de la exportación. Comprueba el archivo de panel de destino.</x:String>
   <x:String x:Key="Import.ExportConflict">El destino cambió durante la exportación o no se pudo confirmar la publicación. Su contenido anterior se conserva en: {0}. Comprueba este archivo antes de restaurarlo o conservarlo.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Elegir ZIP de salida</x:String>

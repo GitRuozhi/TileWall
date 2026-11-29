@@ -31,6 +31,7 @@ public sealed class PreparedMediaAsset
     }
 
     internal byte[] CopyBytes() => _bytes.ToArray();
+    internal Stream OpenRead() => new MemoryStream(_bytes, writable: false);
 
     /// <summary>Retain one immutable byte payload while preserving each gallery filename's suffix.</summary>
     internal PreparedMediaAsset WithExtension(string extension)

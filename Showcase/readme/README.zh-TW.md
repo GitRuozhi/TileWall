@@ -16,157 +16,181 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="版本 V1.53">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="適用於 Windows 10 與 11">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64 架構">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 種介面語言">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免費">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="版本 V1.60">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免費">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="適用於 Windows 10 和 11">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 種語言">
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>官方安裝</strong></a> ·
-  <a href="https://github.com/GitRuozhi/TileWall/discussions">意見回饋</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">離線安裝包</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/discussions">回饋</a> ·
   <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">聊天</a>
 </p>
+
+
 
 https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 
 ## **復活吧！我的動態磚！**
 
-**TileWall** 在 Windows 11 上完整重現了 Windows 10 經典磁貼開始功能表與開始畫面的熟悉體驗。點擊磁貼啟動、右鍵管理、自由拖曳排版，都和以前一樣，無需重新適應。
+**TileWall** 在 Windows 11 上完整重現了 Windows 10 經典動態磚開始功能表與開始畫面的熟悉體驗。點擊動態磚啟動、右鍵管理、自由拖曳排版，都和以前一模一樣，無需重新適應。
 
-你可以把它當作獨立啟動牆，與系統功能表並存，按 <kbd>Win</kbd> + <kbd>&#96;</kbd>（數字 1 左側）叫出。也可以直接取代系統開始功能表，按 Win 鍵或點擊開始按鈕，一鍵叫出，照自己的習慣使用。
+既可以讓它作為獨立啟動牆與系統功能表共存，按 Win + ~（數字 1 左邊）呼叫，也可以直接取代系統開始功能表，按 Win 鍵或點擊開始按鈕一鍵喚起，完全尊重你的使用習慣。
 
-以 Microsoft 原生 WinUI 3 架構打造，支援 Windows 10 與 Windows 11，提供 x64 和 ARM64 版本。開放原始碼、免費、輕巧、無廣告。
+以微軟原生 WinUI 3 架構打造，適用於 Windows 10 與 Windows 11，支援 x64 與 ARM64，開源、免費、輕量、無廣告。
 
-- [**從 Microsoft Store 安裝官方版本**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- [下載 **EXE 安裝程式**](https://github.com/GitRuozhi/TileWall/releases/latest)
-- [下載 **可攜版 ZIP**](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **資料位置**為 `%LOCALAPPDATA%\TileWall`。
+官方安裝：[**開啟 Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 
-## 預覽
+離線安裝包：[下載 EXE 離線安裝包](https://github.com/GitRuozhi/TileWall/releases/latest)
 
-叫出牆面與拖曳調整
+可攜壓縮包：[下載可攜壓縮包](https://github.com/GitRuozhi/TileWall/releases/latest)
+
+資料位置： `%LOCALAPPDATA%\TileWall`
+
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-zh-TW.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-zh-TW.gif" width="1280" alt="叫出牆面與拖曳調整">
+    <source type="image/webp" srcset="images/hero-zh-TW.webp">
+    <img src="images/hero-zh-TW.gif" width="1280" alt="呼出、調整大小與全螢幕">
   </picture>
 </p>
-<p align="center"><sub>這是一張動態圖片。如果沒有播放，請另外開啟 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-zh-TW.webp">WebP</a> 和 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-zh-TW.gif">GIF</a>。</sub></p>
+<p align="center"><sub>這是一張動態圖片；如果沒有播放，請分別查看 <a href="images/hero-zh-TW.webp">WebP</a> 與 <a href="images/hero-zh-TW.gif">GIF</a>。</sub></p>
 
-拼圖編輯
+## 拼圖、圖片與圖集
+
+不用再自行分割、對齊圖片，一個頁面就能搞定所有事情！
+
+將圖片設為目標， **TileWall** 會自動啟用圖片動態磚；
+
+將含有可用圖片的資料夾設為目標， **TileWall** 會自動啟用圖集切換；在資料夾中新增或移除圖片，**TileWall** 也會自動更新圖集，不必在編輯頁面修改。
+
+一般捷徑動態磚也能自訂外觀，改用圖片或圖集。
+
+在拼圖模式中，於預覽內部的格線上按滑鼠左鍵或右鍵即可分割或合併；滾動滑鼠滾輪就能快速調整圖片縮放。
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-zh-TW.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-zh-TW.gif" width="476" alt="拼圖編輯">
+    <source type="image/webp" srcset="images/puzzle-edit-zh-TW.webp">
+    <img src="images/puzzle-edit-zh-TW.gif" width="476" alt="拼圖分割、合併與縮放">
   </picture>
 </p>
-<p align="center"><sub>這是一張動態圖片。如果沒有播放，請另外開啟 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-zh-TW.webp">WebP</a> 和 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-zh-TW.gif">GIF</a>。</sub></p>
+<p align="center"><sub>這是一張動態圖片；如果沒有播放，請分別查看 <a href="images/puzzle-edit-zh-TW.webp">WebP</a> 與 <a href="images/puzzle-edit-zh-TW.gif">GIF</a>。</sub></p>
 
-自由拖曳
+## 重現 Windows 10 開始功能表體驗
+
+按下 <kbd>Win</kbd> + <kbd>&#96;</kbd>（數字 1 左側的按鍵，無需 Shift），動態磚牆就會出現。預設情況下，成功啟動目標或將焦點切換到別處後，動態磚牆會自動收起。
+
+想讓它像一般軟體一樣留在桌面上，可以關閉「永遠置頂」，並開啟常駐顯示。
+
+拖動動態磚可調整位置，拖動群組標題即可移動整組，依照自己的習慣布置這面牆。
+
+拖曳動態磚牆邊緣可以調整視窗大小，也可以在設定中切換全螢幕與視窗模式。全螢幕時，向內拖曳可調整的邊緣或角落，即可回到視窗模式。
+
+桌面四個角落都能作為錨點，比原生更自由。
+
+布置滿意後，可以在設定中開啟**版面鎖定**，固定牆面可見大小、錨點與群組位置。單一動態磚仍可移至既有群組內放得下的空位，不會擠動其他內容；重新啟動後也會維持鎖定。
+
+也可以在設定中開啟**取代系統開始（實驗）**，用 Windows 鍵或點擊開始按鈕呼叫 TileWall；隨時都能關閉此選項，恢復原生開始功能表的入口。
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-zh-TW.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-zh-TW.gif" width="1012" alt="自由拖曳">
+    <source type="image/webp" srcset="images/wall-drag-zh-TW.webp">
+    <img src="images/wall-drag-zh-TW.gif" width="1012" alt="動態磚與群組拖動">
   </picture>
 </p>
-<p align="center"><sub>這是一張動態圖片。如果沒有播放，請另外開啟 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-zh-TW.webp">WebP</a> 和 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-zh-TW.gif">GIF</a>。</sub></p>
+<p align="center"><sub>這是一張動態圖片；如果沒有播放，請分別查看 <a href="images/wall-drag-zh-TW.webp">WebP</a> 與 <a href="images/wall-drag-zh-TW.gif">GIF</a>。</sub></p>
 
-匯入
+## 更強大的功能
+
+動態磚支援檔案、資料夾、捷徑、網站等多種啟動方式，以及 Steam 等已在系統中註冊的應用程式通訊協定連結。
+
+你可以把任意程式、目錄、檔案、網站放在同一面牆上，打造專屬的完整入口。
+
+也支援從動態磚牆的右鍵選單及檔案總管的傳統右鍵選單建立動態磚。
+
+自動圖示支援讀取程式、捷徑與應用程式套件中的原生高解析度資源，並依顯示需求選用合適尺寸；常用網站也有隨套件提供的離線圖示。喜歡自己的搭配，也可以隨時手動更換圖片。
+
+想快速布置？匯入頁面支援從開始功能表、桌面、已安裝的應用程式、系統功能與牆面檔案批次新增動態磚，也支援篩選、自動過濾與群組，不必再逐一按右鍵新增。
+
+支援將選取的動態磚、拼圖與圖集匯出為 ZIP 分享檔案，也可以匯入他人分享的動態磚牆。
+
+取消釘選的動態磚會進入 TileWall 資源回收筒，需要時可以從「匯入與匯出 → 資源回收筒」選擇還原。
+
+如果你也懷念開始功能表，可以在設定中開啟**清單式開始功能表**。清單與動態磚會並排顯示，兩邊都能存取同一批項目。
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-zh-TW.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-zh-TW.gif" width="1012" alt="匯入">
+    <source type="image/webp" srcset="images/start-import-zh-TW.webp">
+    <img src="images/start-import-zh-TW.gif" width="1012" alt="批次選取與匯入結果">
   </picture>
 </p>
-<p align="center"><sub>這是一張動態圖片。如果沒有播放，請另外開啟 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-zh-TW.webp">WebP</a> 和 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-zh-TW.gif">GIF</a>。</sub></p>
+<p align="center"><sub>這是一張動態圖片；如果沒有播放，請分別查看 <a href="images/start-import-zh-TW.webp">WebP</a> 與 <a href="images/start-import-zh-TW.gif">GIF</a>。</sub></p>
 
-右鍵新增
+在檔案總管中以滑鼠右鍵按一下任意檔案，選擇「新增至 TileWall」，即可建立動態磚。
+
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-zh-TW.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-zh-TW.gif" width="1280" alt="右鍵新增">
+    <source type="image/webp" srcset="images/desktop-add-zh-TW.webp">
+    <img src="images/desktop-add-zh-TW.gif" width="1280" alt="從檔案總管右鍵新增動態磚">
   </picture>
 </p>
-<p align="center"><sub>這是一張動態圖片。如果沒有播放，請另外開啟 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-zh-TW.webp">WebP</a> 和 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-zh-TW.gif">GIF</a>。</sub></p>
+<p align="center"><sub>這是一張動態圖片；如果沒有播放，請分別查看 <a href="images/desktop-add-zh-TW.webp">WebP</a> 與 <a href="images/desktop-add-zh-TW.gif">GIF</a>。</sub></p>
 
-## 叫出牆面與接管開始功能
 
-- 按下 <kbd>Win</kbd> + <kbd>&#96;</kbd>（數字 1 左側）即可**用快捷鍵叫出磁貼牆**，和系統原生功能表互不干擾。
-- **自動收起**會在按下 <kbd>ESC</kbd>、啟動目標或點擊牆面外使視窗失去焦點時觸發。
-- 在**設定**中開啟**接管工作列Win鍵**，點擊工作列上的開始按鈕即可叫出磁貼牆。
-- 在**設定**中開啟**替換鍵盤Win鍵**，按 <kbd>Win</kbd> 鍵可直接叫出磁貼牆，系統原生的開始功能表則改用 <kbd>Win</kbd> + <kbd>&#96;</kbd> 開啟。
-- 想讓 TileWall **常駐桌面**，可以在**設定**中關閉**永在最前**並開啟**常駐顯示**，像一般視窗一樣留在桌面上。
+## 即將推出
 
-## 磁貼與啟動
-
-- **快速啟動各種目標**，包括應用程式捷徑、檔案、資料夾、網頁連結和已註冊的應用程式通訊協定連結（如 `steam://`）。
-- **新增磁貼有多種方式**。可以在**牆面右鍵選單**、**檔案總管傳統右鍵選單**或 **Windows 11 新版右鍵選單**中新增，也能直接把項目拖到牆面。
-- 在**匯入頁面**可以**批次匯入**開始畫面、開始功能表、桌面、已安裝的應用程式和系統功能，並使用自動過濾、群組辨識和手動篩選。
-- 在**匯入頁面**可以**匯出與分享**目前的磁貼牆，存成 ZIP 分享檔案，也可以隨時匯入已儲存的 ZIP 設定。
-- 取消釘選的磁貼會進入**磁貼資源回收筒**，可隨時從**匯入頁面 → 資源回收筒**還原。
-
-## 磁貼編輯與拼圖
-
-- **視覺化拼圖**讓你在**拼圖編輯頁面**的預覽格線上按滑鼠左鍵分割、按右鍵合併，也能用滾輪縮放。整張大圖可以直接在這裡拼好，省去另外切圖的步驟。
-- 新增或編輯磁貼時，將前景設為**自動圖示**，即可**擷取原生高解析度圖示**，來源包括程式、捷徑和應用程式套件。常見網站也有離線圖示可用。
-- 新增或編輯磁貼時，選擇單一圖片檔案作為目標，即可自動辨識並啟用**圖片磁貼**。
-- 新增或編輯磁貼時，選擇資料夾作為目標，即可自動產生**相簿輪播磁貼**。資料夾內的圖片新增、移除或修改時，相簿會同步更新。
-- 一般磁貼都可以在編輯頁面**自訂外觀**。本機檔案和網路連結都能搭配圖片或輪播相簿。
-- **右擊群組標題**並選擇**批次編輯**，即可同時修改多個磁貼的屬性和外觀。
-
-## 佈局與排版
-
-- **拖曳排版**時，單個磁貼或整個群組都能自由移動，周圍的項目會自動讓位。
-- **拖曳牆面邊緣**可調整大小，拖到螢幕邊緣即可進入全螢幕，再往回拖就能恢復視窗模式。
-- 在**設定**中可以選擇桌面**任一角落作為錨點**，預設為左下角。
-- 在**設定**中開啟**佈局鎖**，可固定牆面大小和群組位置，拖曳磁貼時周圍的磁貼會留在原位。
-
-## 外觀與設定
-
-- 在**設定**中可切換**八種語言**，包括簡體中文、繁體中文、英文、日文、韓文、德文、法文和西班牙文，預設跟隨系統。
-- 在**設定**中可切換**淺色與深色主題**。
-- 在**設定**中可切換**兩種視覺風格**。**Windows 10 風格**採用俐落的經典直角，**Windows 11 風格**的現代圓角則融入系統外觀。
-- 在**設定**中可以選擇**背景樣式**，包括毛玻璃、雲母和自訂圖片，也能自由調整透明度。
-- 在**設定**中開啟**棋盤格線**，方便對齊磁貼和排版。
-- 在**設定**中開啟**選單式開始**，即可並排顯示應用程式清單和磁貼牆，兩邊可以開啟同一批項目。
-- 在**設定**中可以統一預設**新磁貼的外觀**，省去逐一調整的步驟。
-- 在**設定**中可以**自訂右鍵選單項目**，將用不到的功能隱藏。
-
-## 已排入計畫
-
-- 動態更新磁貼
-- 多螢幕支援
-- 原生元件 — 時鐘
-- 原生元件 — 月曆
-- 原生元件 — 最近常用
-- 原生元件 — 篩選與搜尋
-- 更多原生元件
-- 完整鍵盤操作與無障礙支援
-
-## 已實現
+以下方向仍在規劃或探索中，敬請期待：
 
 - 批次編輯
-- 佈局鎖
-- 取代系統開始功能表
-- 分享磁貼牆
+
+- 多螢幕支援
+
+- 原生小工具－時鐘
+
+- 原生小工具－月曆
+
+- 原生小工具－最近與常用項目
+
+- 其他更多原生小工具
+
+- 完整鍵盤操作與無障礙支援
+
+
+## 已完成
+
+以下需求已完成：
+
+- 版面鎖定
+
+- 取代系統開始
+
+- 動態磚牆分享
+
 - 更多系統匯入來源
-- 磁貼資源回收筒
-- EXE 程式與 Windows 應用程式的原生高解析度圖示
-- 常見網站的高解析度圖示
-- 已上架 Microsoft Store
-- 原生支援 ARM64
-- 八種語言
 
-## 交流與意見回饋
+- 動態磚資源回收筒
 
-到 [Discussions](https://github.com/GitRuozhi/TileWall/discussions) 留下意見、提出問題或新點子，也歡迎秀出你的磁貼牆。
+- exe 軟體與 Windows 應用程式原生高解析度圖示
 
-點擊[輕鬆交流](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT)加入 QQ 群組，歡迎來聊天打屁。
+- 常用網站高解析度圖示
 
-幫忙點個 Star 吧，拜託啦！ (｡•́︿•̀｡)
+- 上架 Microsoft Store
+
+- ARM64 原生支援
+
+- 八種介面語言（跟隨系統或手動選擇）
+
+## 交流與回饋
+
+到 [Discussions](https://github.com/GitRuozhi/TileWall/discussions) 留下回饋、問題、新點子，或分享你的動態磚牆。
+
+點擊[輕鬆交流](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT)加入 QQ 群，歡迎來聊天吹水。
+
+留顆 Star 嘛，拜託拜託，歐內該！ (｡•́︿•̀｡)

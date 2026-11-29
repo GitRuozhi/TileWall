@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using TileWall.ApplicationModel;
 using TileWall.Core.Wall;
 using TileWall.Resources;
+using TileWall.Views;
 using Windows.Foundation;
 using Windows.Graphics;
 
@@ -219,7 +220,8 @@ public sealed partial class MainWindow
             WallScroll.VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             if (!vertical) WallScroll.ChangeView(null, 0, null, disableAnimation: true);
         }
-        HorizontalRail.Place(WallScroll, region, scrolling);
+        HorizontalRail.Place(WallScroll, region, scrolling,
+            PresentedViewportSettings.VisualStyle == WallVisualStyle.Win11 ? FloatingPanelFrame.WallInset : 0);
         if (_scrollRegion != region)
         {
             _scrollRegion = region;

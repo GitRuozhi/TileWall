@@ -58,13 +58,14 @@ internal sealed class MenuStartView
     internal IReadOnlyList<string> ExpandedGroups => _menuExpansion.Expanded;
     internal event Action? RowsChanged;
 
-    internal void Position(AnchorCorner anchor, double width = WallViewportPolicy.MenuWidthDip)
+    internal void Position(AnchorCorner anchor, double width = WallViewportPolicy.MenuWidthDip, bool floating = false)
     {
         var right = anchor is AnchorCorner.TopRight or AnchorCorner.BottomRight;
+        var inset = floating ? FloatingPanelFrame.WallInset : 0;
         Element.Width = width;
         Element.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        Element.Margin = right ? new Thickness(0, 0, WallViewportPolicy.SidebarWidthDip, 0)
-            : new Thickness(WallViewportPolicy.SidebarWidthDip, 0, 0, 0);
+        Element.Margin = right ? new Thickness(0, inset, WallViewportPolicy.SidebarWidthDip + inset, inset)
+            : new Thickness(WallViewportPolicy.SidebarWidthDip + inset, inset, 0, inset);
     }
 
     internal void Render(WallDocument document, bool active)
@@ -107,7 +108,7 @@ internal sealed class MenuStartView
             var toggle = new Button
             {
                 Content = header, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             };
@@ -169,7 +170,7 @@ internal sealed class MenuStartView
                         Margin = new Thickness(0, 0, 12, 0) };
                     Grid.SetColumn(label, 1); content.Children.Add(label);
                     var row = new Button { Content = content, Height = 36, Padding = new Thickness(0),
-                        BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
+                        BorderThickness = new Thickness(0),
                         HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
                     if (!_surface.IsSecondaryView) _surface.AttachMemberContextMenu(row, member);

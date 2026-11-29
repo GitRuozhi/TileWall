@@ -244,16 +244,16 @@ internal static class WallMemberVisualFactory
         return view;
     }
 
-    internal static (Border Outline, Border Check) AddSelection(Grid host, WallVisualStyle style)
+    internal static (Border Outline, Border Check) AddSelection(Grid host, CornerRadius corners)
     {
         var accent = new SolidColorBrush(WallSurface.SystemAccentColor());
         var outline = new Border { BorderThickness = new Thickness(2), BorderBrush = accent,
-            CornerRadius = WallCornerStyle.Corners(style), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            CornerRadius = corners, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         var mark = ActionIcon.Glyph("\uE73E", 12);
         mark.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
         mark.HorizontalAlignment = HorizontalAlignment.Center;
         var check = new Border { Width = 20, Height = 20, Background = accent, Child = mark,
-            CornerRadius = new CornerRadius(WallCornerStyle.Radius(style), 0, 0, 0),
+            CornerRadius = new CornerRadius(corners.TopLeft, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         host.Children.Add(outline); host.Children.Add(check);

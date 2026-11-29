@@ -42,6 +42,7 @@ internal sealed class SecondaryWallWindow : Window
     private readonly IntPtr _hwnd;
     private readonly NativeBackdropSurface _nativeBackdropSurface;
     private readonly NativeWallBackground _background;
+    private FloatingPanelOutline? _outline;
     private readonly WallBackdrop _backdrop;
     private readonly UISettings _colors = new();
     private readonly SemaphoreSlim _snapshotSlot;
@@ -71,7 +72,7 @@ internal sealed class SecondaryWallWindow : Window
         _menu = new MenuStartView(Surface, images, id => MenuEntryInvoked?.Invoke(id), () => CurrentScale, CanInteract,
             new MenuGroupExpansion(expandedMenuGroups));
         _sidebar = new WindowsSidebar(ShowStatus, OnSidebarMenuVisibilityChanged,
-            () => _document?.Settings.ShowUnavailableControls != false, CanInteract);
+            () => _document?.Settings.ShowUnavailableControls == true, CanInteract);
         _sidebarHost.Children.Add(_sidebar);
         _scroll.Content = Surface;
         _root.Children.Add(_scroll);
@@ -113,6 +114,7 @@ internal sealed class SecondaryWallWindow : Window
             if (_xamlRoot is not null) return;
             _xamlRoot = _root.XamlRoot;
             if (_xamlRoot is not null) _xamlRoot.Changed += XamlRootChanged;
+            UpdateFloatingFrame();
             RefreshScale();
             if (_active) FocusContent();
         };
@@ -410,6 +412,7 @@ internal sealed class SecondaryWallWindow : Window
             PlaceChrome(rect.Width / dpiScale, rect.Height / dpiScale, settings, geometry);
             _background.SetScreenExtent(screen.Width, screen.Height);
             _background.SetClientBounds(rect);
+            UpdateFloatingFrame();
         }
     }
 
@@ -420,6 +423,8 @@ internal sealed class SecondaryWallWindow : Window
             ? Math.Min(WallViewportPolicy.MenuWidthDip, Math.Max(0, width - sidebarWidth - 1)) : 0;
         var fixedWidth = sidebarWidth + menuWidth;
         var right = settings.AnchorCorner is AnchorCorner.TopRight or AnchorCorner.BottomRight;
+        var floating = settings.VisualStyle == WallVisualStyle.Win11;
+        var inset = floating ? FloatingPanelFrame.WallInset : 0;
         var viewportWidth = Math.Max(1, width - fixedWidth);
         var viewportHeight = height;
         var y = 0d;
@@ -438,14 +443,34 @@ internal sealed class SecondaryWallWindow : Window
         _status.VerticalAlignment = VerticalAlignment.Top;
 
         var horizontal = settings.ExpandColumns || geometry.WallWidth > viewportWidth + .01;
-        _horizontalRail.Place(_scroll, new Rect(x, y, viewportWidth, viewportHeight), horizontal);
+        _horizontalRail.Place(_scroll, new Rect(x, y, viewportWidth, viewportHeight), horizontal, inset);
         Surface.SetViewportMinimum(settings.FullScreen || horizontal ? viewportWidth : 0, 0);
 
         _sidebarHost.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        _sidebarHost.Height = height;
-        _sidebar.MaxWidth = Math.Max(WallViewportPolicy.SidebarWidthDip, width);
+        _sidebarHost.Margin = new Thickness(inset);
+        _sidebarHost.Height = Math.Max(1, height - 2 * inset);
+        _sidebar.MaxWidth = Math.Max(WallViewportPolicy.SidebarWidthDip, width - 2 * inset);
         _sidebar.Configure(settings.AnchorCorner, settings.FullScreen);
-        _menu.Position(settings.AnchorCorner, menuWidth);
+        _menu.Position(settings.AnchorCorner, menuWidth, floating);
+    }
+
+    private void UpdateFloatingFrame()
+    {
+        if (_closing || _document is null) return;
+        var size = AppWindow.Size;
+        if (size.Width <= 0 || size.Height <= 0) return;
+        var scale = CurrentScale;
+        FloatingPanelFrame? frame = _document.Settings.VisualStyle == WallVisualStyle.Win11
+            ? FloatingPanelFrame.Wall(size.Width, size.Height, scale) : null;
+        try
+        {
+            _background.SetFloatingFrame(frame, drawShadow: !_highContrast);
+            if (frame is not null) _outline ??= new(_root);
+            _outline?.Apply(frame, scale);
+            _nativeBackdropSurface.SetHitFrame(frame);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
+        { AppLog.Warn("WallBackdrop", $"Secondary frame unavailable: 0x{ex.HResult:X8}"); }
     }
 
     private void UpdateZOrder()
@@ -474,6 +499,7 @@ internal sealed class SecondaryWallWindow : Window
     {
         if (_closing || _document is null) return;
         var settings = _document.Settings;
+        UpdateFloatingFrame();
         var reduced = _highContrast || _reduced || _materialReduced;
         var acrylic = settings.BackgroundMode == WallBackgroundMode.Acrylic;
         var custom = settings.BackgroundMode == WallBackgroundMode.Custom;
@@ -569,6 +595,7 @@ internal sealed class SecondaryWallWindow : Window
         SystemBackdrop = null;
         _backdrop.ReleaseDetachedMaterials();
         _background.Dispose();
+        _outline?.Dispose();
         _nativeBackdropSurface.Dispose();
     }
 

@@ -21,6 +21,7 @@ namespace TileWall;
 public sealed partial class MainWindow
 {
     internal event Action? ImportReadinessChanged;
+    internal Func<WallSettings, bool, Func<WallSettings, Task<string?>>, Task<string?>>? ApplyPackageSettingsAsync { get; set; }
     internal bool CanShowExternalImportNotice => !_welcomeInitializationPending && !PersistenceInteractionBlocked && !_modal && !_resizing && _gesture.Phase == GesturePhase.Idle && !Surface.HasActiveTitleEdit;
     internal bool CanProcessExternalImport => _hasDocument && !_viewBlocked && CanShowExternalImportNotice;
     private LaunchIdentityService ImportIdentities => new(new LocalFileStore(), _session.LinkFiles);
@@ -336,7 +337,8 @@ public sealed partial class MainWindow
         try
         {
             using var snapshot = await _session.CapturePackageSnapshotAsync(request.Context.Document.Generation,
-                request.SelectedMemberIds, CancellationToken.None);
+                request.SelectedMemberIds, CancellationToken.None,
+                new WallPackageExportOptions(IncludeSettings: request.ExportSettings, IncludeGalleries: request.ExportGalleries));
             void RequireCurrent()
             {
                 if (!request.IsCurrent() || !IsImportContextCurrent(request.Context) || PersistenceInteractionBlocked || ShutdownStarted)
@@ -386,16 +388,39 @@ public sealed partial class MainWindow
             }
             RequireCurrent();
             snapshot.CompleteAutomaticImages(images);
-            var result = await new WallPackageWriter(CreateWallPackageReader()).WriteAsync(snapshot, request.OutputPath,
-                typeof(ProductVersion).Assembly.GetName().Version!.ToString(), additionalProtectedPaths: _knownImportPackages,
-                token: CancellationToken.None);
+            if (request.ExportGalleries && snapshot.ExternalGalleryMembers.Count > 0)
+            {
+                var galleries = new Dictionary<string, PreparedManagedGallery?>(StringComparer.Ordinal);
+                var sources = new Dictionary<string, (PreparedManagedGallery? Gallery, IReadOnlyList<string> SourcePaths)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var member in snapshot.ExternalGalleryMembers)
+                {
+                    var path = member.Images.Path ?? throw new IOException("Missing external gallery path.");
+                    if (!sources.TryGetValue(path, out var gallery))
+                        sources.Add(path, gallery = await _images.PrepareExportGalleryAsync(path, CancellationToken.None));
+                    RequireCurrent();
+                    galleries.Add(member.Id, gallery.Gallery);
+                }
+                snapshot.CompleteExternalGalleries(galleries, sources.Values.SelectMany(source => source.SourcePaths));
+            }
+            var preview = await RenderPackagePreviewAsync(snapshot, CancellationToken.None);
+            RequireCurrent();
+            var result = await new WallPackageWriter(CreateWallPackageReader()).WriteAsync(snapshot, request.Destination.ZipPath,
+                ProductVersion.PackageVersion, additionalProtectedPaths: _knownImportPackages.Concat(preview.ProtectedSourcePaths),
+                token: CancellationToken.None, previewJpeg: preview.Jpeg, confirmedDestination: request.Destination);
             if (result.Status == WallPackageWriteStatus.Saved)
-            { TransientStatus(string.Format(ProductStrings.Get("Import.ExportSaved"), request.OutputPath)); return new(); }
+            {
+                var saved = string.Format(ProductStrings.Get("Import.ExportPairSaved"), request.Destination.ZipPath, request.Destination.JpegPath);
+                TransientStatus(result.PreservedPath is null ? saved : saved + "\n" + result.Diagnostic + "\n" + result.PreservedPath);
+                return new();
+            }
+            if (result.Status == WallPackageWriteStatus.ResultUnknown)
+                return new(string.Format(ProductStrings.Get("Import.ExportPairUnknown"), request.Destination.ZipPath, request.Destination.JpegPath)
+                    + "\n" + result.Diagnostic + (result.PreservedPath is { } kept ? "\n" + kept : ""));
             if (result.PreservedPath is { } preserved)
-                return new(string.Format(ProductStrings.Get("Import.ExportConflict"), preserved));
-            return new(result.Status == WallPackageWriteStatus.ResultUnknown ? ProductStrings.Get("Import.ExportUnknown") :
-                string.Format(ProductStrings.Get("Import.ExportFailed"), result.Diagnostic ?? result.Status.ToString()));
+                return new(string.Format(ProductStrings.Get("Import.ExportConflict"), preserved) + "\n" + result.Diagnostic);
+            return new(string.Format(ProductStrings.Get("Import.ExportFailed"), result.Diagnostic ?? result.Status.ToString()));
         }
+        catch (ImportSourceChangedException) { return new(ProductStrings.Get("Import.SourceChanged"), true); }
         catch (Exception ex) { return new(string.Format(ProductStrings.Get("Import.ExportFailed"), ex.Message)); }
     }
 
@@ -434,45 +459,58 @@ public sealed partial class MainWindow
         bool Current() => request.IsCurrent() && IsImportContextCurrent(request.Context) && !PersistenceInteractionBlocked;
         if (!Current() || request.Source.Refreshing || !request.Source.AvailabilityPrepared || !request.Context.Covers(request.Projection))
             return SourceChanged();
-        if (plan.Status == ImportPlanStatus.NoChange)
+        if (plan.Status == ImportPlanStatus.NoChange && !request.ImportSettings)
         {
             operation.Finish(ImportOutcome.NoChange, "NoAddableItems");
             return new();
         }
-        if (plan.Status != ImportPlanStatus.Ready || plan.Proposal is null)
+        if (!request.ImportSettings && (plan.Status != ImportPlanStatus.Ready || plan.Proposal is null))
         {
             operation.Finish(ImportOutcome.Rejected, plan.Rejection.ToString());
             return new(ProductStrings.Get("Import.LayoutRejected"));
         }
         operation.Stage("preparation");
-        var kind = request.Source.Candidates[0].SourceKind;
+        var kind = request.Source.Package is not null ? ImportPageSourceKind.WallPackage : request.Source.Candidates[0].SourceKind;
         var native = kind is ImportPageSourceKind.Desktop or ImportPageSourceKind.InstalledApplications or
             ImportPageSourceKind.SystemFeatures or ImportPageSourceKind.WindowsStart;
-        var keys = plan.Accepted.Select(accepted => accepted.SourceKey).ToArray();
         var changes = new List<EntryChange>();
-        var destinationIds = plan.Accepted.Select(accepted => accepted.GroupId).ToHashSet(StringComparer.Ordinal);
         var expectedEntrySha256 = new Dictionary<string, string>(StringComparer.Ordinal);
-        // Matching and append placement used every member in these destination
-        // groups. Protect the same observed entries, including unmodified ones,
-        // in the Store transaction rather than re-reading and racing a GUI check.
-        foreach (var member in request.Context.Document.Lanes.SelectMany(lane => lane.Groups)
-                     .Where(group => destinationIds.Contains(group.Id)).SelectMany(group => group.Members))
-        {
-            if (member.Entry is null) continue;
-            if (!request.Context.ExistingEntrySha256.TryGetValue(member.Id, out var hash))
-                return SourceChanged();
-            expectedEntrySha256.Add(member.Id, hash);
-        }
         IReadOnlyList<PreparedMediaAsset> media = [];
         IReadOnlyList<PreparedManagedGallery> galleries = [];
-        var proposal = plan.Proposal;
+        var destinationContext = request.Context;
         try
         {
-            if (request.Source.Package is { } package)
+            // One protected confirmation scope rehashes the package once and
+            // owns reading the requested settings, entry bytes and media closure.
+            using var batch = request.Source.Package is { } package ? await CreateWallPackageReader().OpenImportAsync(package) : null;
+            if (request.ImportSettings)
             {
-                // One protected confirmation scope rehashes the package once;
-                // entry bytes and the accepted media closure are reread within it.
-                using var batch = await CreateWallPackageReader().OpenImportAsync(package);
+                if (batch is null || !Current()) return SourceChanged();
+                var imported = await batch.ReadSettingsAsync(request.Context.Document.Settings);
+                if (!Current()) return SourceChanged();
+                (plan, destinationContext) = await PlanPackageSettingsImportAsync(request, imported);
+                if (!Current()) return SourceChanged();
+                operation.Plan(request.Context.Document, plan.Proposal, plan.AddedCount, plan.Status.ToString());
+                if (plan.Status != ImportPlanStatus.Ready || plan.Proposal is null)
+                {
+                    operation.Finish(ImportOutcome.Rejected, plan.Rejection.ToString());
+                    return new(ProductStrings.Get(plan.Detail == "LAYOUT_LOCKED" ? "Wall.LayoutLocked" : "Import.LayoutRejected"));
+                }
+            }
+            var proposal = plan.Proposal!;
+            var keys = plan.Accepted.Select(accepted => accepted.SourceKey).ToArray();
+            var destinationIds = plan.Accepted.Select(accepted => accepted.GroupId).ToHashSet(StringComparer.Ordinal);
+            // Matching and placement used the observed destination entries.
+            // Protect those same entries at the formal commit boundary.
+            foreach (var member in request.Context.Document.Lanes.SelectMany(lane => lane.Groups)
+                         .Where(group => destinationIds.Contains(group.Id)).SelectMany(group => group.Members))
+            {
+                if (member.Entry is null) continue;
+                if (!destinationContext.ExistingEntrySha256.TryGetValue(member.Id, out var hash)) return SourceChanged();
+                expectedEntrySha256.Add(member.Id, hash);
+            }
+            if (batch is not null)
+            {
                 foreach (var accepted in plan.Accepted)
                 {
                     var source = request.Source.Candidates.Single(candidate => candidate.SourceKey == accepted.SourceKey);
@@ -486,7 +524,8 @@ public sealed partial class MainWindow
                 var requiredGalleries = request.Source.Candidates.Where(candidate => acceptedIds.Contains(candidate.SourceKey))
                     .Select(candidate => candidate.Member.Images.ManagedGallery).OfType<ManagedGalleryReference>().Distinct();
                 var reusableGalleries = await _session.ReusablePackageGalleriesAsync(request.Context.Document.Generation);
-                var resources = await batch.PrepareResourcesAsync(plan.ReferencedMedia, requiredGalleries, reusable, reusableGalleries);
+                var resources = await batch.PrepareResourcesAsync(plan.ReferencedMedia, requiredGalleries, reusable, reusableGalleries,
+                    includeSettings: request.ImportSettings);
                 media = resources.MediaAssets;
                 galleries = resources.ManagedGalleries;
             }
@@ -548,11 +587,23 @@ public sealed partial class MainWindow
             }
             operation.Prepared(plan.AddedCount);
             if (!Current()) return SourceChanged();
-            var error = await CommitProposalAsync(proposal, changes, preparedMedia: media,
-                expectedEntrySha256: expectedEntrySha256, managedGalleries: galleries, importOperation: operation);
+            Task<string?> CommitAsync(WallSettings settings)
+            {
+                if (!Current()) return Task.FromResult<string?>(SourceChanged().Error);
+                return CommitProposalAsync(proposal with { Document = proposal.Document with { Settings = settings } }, changes,
+                    preparedMedia: media, expectedEntrySha256: expectedEntrySha256, managedGalleries: galleries, importOperation: operation);
+            }
+            var error = request.ImportSettings
+                ? await (ApplyPackageSettingsAsync ?? throw new InvalidOperationException("Settings owner is unavailable."))
+                    (proposal.Document.Settings, batch!.HasRunAtLoginSetting, CommitAsync)
+                : await CommitAsync(proposal.Document.Settings);
+            if (error is not null && request.ImportSettings) operation.Finish(ImportOutcome.Rejected, "SettingsOrCommitRejected");
             if (error?.Contains(WallStore.ImportDestinationChanged, StringComparison.Ordinal) == true)
                 return new(ProductStrings.Get("Import.SourceChanged"), true);
-            if (error is null) TransientStatus(string.Format(ProductStrings.Get("Import.Added"), plan.AddedCount));
+            if (error == ProductStrings.Get("Import.SourceChanged")) return new(error, true);
+            if (error is null) TransientStatus(request.ImportSettings
+                ? string.Format(ProductStrings.Get("Import.SettingsApplied"), plan.AddedCount)
+                : string.Format(ProductStrings.Get("Import.Added"), plan.AddedCount));
             return new(error);
         }
         catch (Exception ex)
@@ -571,6 +622,48 @@ public sealed partial class MainWindow
             return new(changed ? ProductStrings.Get("Import.SourceChanged") : string.Format(ProductStrings.Get("Import.Failed"), ex.Message), changed &&
                 !_session.ResultUnknown && !_session.RequiresReopen && !_session.RecoveryBlocked);
         }
+    }
+
+    private async Task<(ImportSourcePlan Plan, ImportPageContext Context)> PlanPackageSettingsImportAsync(
+        ImportPageRequest request, WallSettings settings)
+    {
+        var current = request.Context.Document;
+        var old = current.Settings;
+        if (old.LayoutLocked && (settings.AnchorCorner != old.AnchorCorner || settings.FullScreen != old.FullScreen ||
+            settings.ExpandColumns != old.ExpandColumns || settings.MenuStart != old.MenuStart))
+            return (new(ImportPlanStatus.Rejected, null, [], WallRejection.InvalidAction, "LAYOUT_LOCKED"), request.Context);
+        if (settings.LayoutLocked && !old.LayoutLocked)
+            settings = settings with { WindowedViewportWidthDip = CurrentWindowedViewportWidthDip(current) };
+        var baseline = current with { Settings = settings };
+        if (settings.FullScreen != old.FullScreen || settings.ExpandColumns != old.ExpandColumns || settings.MenuStart != old.MenuStart)
+        {
+            var mode = ProposeMode(current, settings);
+            if (mode.Proposal is null) return (new(ImportPlanStatus.Rejected, null, [], mode.Rejection, mode.Detail), request.Context);
+            baseline = mode.Proposal.Document with { Generation = current.Generation };
+        }
+        var budget = RecoverableViewportBudget(baseline.Settings);
+        // The current lock governs this placement, even if the imported
+        // preference unlocks it, or locks the resulting wall for future edits.
+        var planning = baseline with { Settings = baseline.Settings with { LayoutLocked = old.LayoutLocked } };
+        var projected = request.Context with { Document = planning };
+        var projection = projected.Project(request.Source.Candidates, request.Projection.RecognizeGroups, request.Projection.AutoFilter);
+        if (!projected.Covers(projection))
+        {
+            var prepared = await PrepareImportPageAsync(_importSourceProjection, projected, request.Source, projection, CancellationToken.None);
+            projected = prepared.Context;
+            projection = projected.Project(prepared.Source.Candidates, projection.RecognizeGroups, projection.AutoFilter);
+            if (!projected.Covers(projection)) throw new ImportSourceChangedException("The import destination changed.");
+        }
+        var plan = ImportSourcePlanner.TryPlan(planning, current.Generation, projection, request.SelectedSourceKeys,
+            request.DefaultSize, request.InsertionPosition, _metrics, budget);
+        if (plan.Status == ImportPlanStatus.Rejected) return (plan, projected);
+        var next = plan.Proposal?.Document ?? planning with { Generation = checked(current.Generation + 1) };
+        next = next with { Settings = next.Settings with { LayoutLocked = settings.LayoutLocked } };
+        var fit = WallViewportPolicy.Validate(next, budget, _metrics);
+        if (fit.Proposal is null) return (new(ImportPlanStatus.Rejected, null, [], fit.Rejection, fit.Detail), projected);
+        if (WallLayoutEngine.ValidateLockedChange(current, fit.Proposal.Document, _metrics) is not null)
+            return (new(ImportPlanStatus.Rejected, null, [], WallRejection.InvalidAction, "LAYOUT_LOCKED"), projected);
+        return (plan with { Status = ImportPlanStatus.Ready, Proposal = fit.Proposal }, projected);
     }
 
     internal async Task<ExternalImportResult> ImportExternalBatchAsync(ExplorerAddMessage message, CancellationToken token)

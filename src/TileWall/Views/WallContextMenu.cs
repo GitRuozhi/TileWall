@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using TileWall.Core.Grid;
@@ -18,6 +19,14 @@ internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, st
 
 internal static class WallContextMenu
 {
+    internal static MenuFlyout Create()
+    {
+        var menu = new MenuFlyout();
+        if (VisualStyles.Rounded)
+            menu.MenuFlyoutPresenterStyle = (Style)Application.Current.Resources[typeof(MenuFlyoutPresenter)];
+        return menu;
+    }
+
     internal static IReadOnlyList<WallMenuItemDefinition> WallActions { get; } =
     [
         new(MenuAction.NewTile, "Menu.New", ActionIcon.Add),

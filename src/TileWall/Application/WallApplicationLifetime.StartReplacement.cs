@@ -423,7 +423,8 @@ internal sealed partial class WallApplicationLifetime
         TaskbarStartReplacementRecovering: _taskbarStartRecovery is not null);
 
     private async Task<SettingsDialogState> ApplySettingsAsync(WallSettings proposed, bool restoreDefaults,
-        PreparedMediaAsset? preparedBackground)
+        PreparedMediaAsset? preparedBackground, Func<WallSettings, Task<string?>>? commitPackage = null,
+        bool includesPackageLogin = false)
     {
         if (_window.PersistenceMutationBlocked || _settingsBusy || _hotKeyRecording || _exitPending || _tearingDown)
             return CurrentSettingsState() with { Error = ProductStrings.Get("Wall.SettingsSaving") };
@@ -515,8 +516,9 @@ internal sealed partial class WallApplicationLifetime
             }
             var oldLogin = await _login.ReadAsync();
             oldLoginEnabled = oldLogin.Enabled;
-            var loginChanged = proposed.RunAtLogin != displayedLoginEnabled ||
-                restoreDefaults && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin);
+            var loginChanged = commitPackage is null
+                ? proposed.RunAtLogin != displayedLoginEnabled || restoreDefaults && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin)
+                : includesPackageLogin && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin);
             if (!loginChanged) _loginEnabled = oldLogin.Enabled;
             if (hotKeyChanged)
             {
@@ -558,8 +560,11 @@ internal sealed partial class WallApplicationLifetime
             if (_exitPending || _tearingDown)
                 return await RejectAsync(ProductStrings.Get("Wall.SettingsSaving"));
             commitAttempted = true;
-            try { error = _window.CommitSettings(proposed with
-                { HotKey = nextKey!.ToConfigString(), SecondaryHotKey = nextSecondaryKey!.ToConfigString() }, preparedBackground); }
+            try
+            {
+                var normalized = proposed with { HotKey = nextKey!.ToConfigString(), SecondaryHotKey = nextSecondaryKey!.ToConfigString() };
+                error = commitPackage is null ? _window.CommitSettings(normalized, preparedBackground) : await commitPackage(normalized);
+            }
             catch (Exception ex) { error = string.Format(ProductStrings.Get("Wall.OperationFailed"), ex.Message); }
             committed = _window.SettingsGeneration != oldGeneration;
             if (!committed) return await RejectAsync(error ?? ProductStrings.Get("Wall.SettingsBlocked"));

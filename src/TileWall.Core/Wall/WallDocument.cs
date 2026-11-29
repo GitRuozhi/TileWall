@@ -104,7 +104,7 @@ public sealed record WallSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MultiDisplaySummon { get; init; }
     public bool ShowGrid { get; init; }
-    public bool ShowUnavailableControls { get; init; } = true;
+    public bool ShowUnavailableControls { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public WallContextMenuActions HiddenWallMenuActions { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -15,6 +15,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
 {
     internal sealed record Cover(Color Color, float Opacity, DecodedImageFrame? Image, RectInt32? DesktopBounds,
         bool SuppressMaterial);
+    private readonly record struct FrameStyle(FloatingPanelFrame Bounds, bool Dialog, bool DrawShadow);
 
     private static readonly Guid DesktopInteropId = new("29E691FA-4567-4DCA-B319-D0F207EB6807");
     private Compositor? _localCompositor;
@@ -23,6 +24,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
     private CompositionBrush? _material;
     private Vector2 _extent;
     private RectInt32 _clientBounds;
+    private FrameStyle? _frame;
     private bool _disposed;
 
     internal long CoverRevision { get; private set; }
@@ -82,6 +84,16 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         _clientBounds = bounds;
     }
 
+    internal void SetFloatingFrame(FloatingPanelFrame? bounds, bool drawShadow, bool dialog = false)
+    {
+        FrameStyle? frame = bounds is { } rect ? new(rect, dialog, drawShadow) : null;
+        if (_disposed || _frame == frame) return;
+        if (_projection is null && dialog && frame is { DrawShadow: true })
+            EnsureProjection(_localCompositor ??= new Compositor());
+        _projection?.ApplyFrame(frame);
+        _frame = frame;
+    }
+
     internal void SetCover(Cover? cover)
     {
         if (_disposed || _cover == cover && (_projection?.IsAttached == true || _projection is null && cover is null)) return;
@@ -127,6 +139,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         try
         {
             pending.ApplyCover(_cover, _clientBounds);
+            pending.ApplyFrame(_frame);
             // A HWND accepts one target at this layer. Prepare the replacement
             // graph before switching, and restore the old one on attach failure.
             previous?.Detach();
@@ -201,8 +214,12 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
     private sealed class Projection : IDisposable
     {
         private readonly ContainerVisual _root;
+        private readonly ContainerVisual _body;
         private readonly SpriteVisual _cover;
         private readonly CompositionColorBrush _solid;
+        private CompositionRoundedRectangleGeometry? _panelGeometry;
+        private CompositionGeometricClip? _panelClip;
+        private FrameShadow? _shadow;
         private DesktopWindowTarget? _target;
         private DesktopCompositionImageDevice? _images;
         private CompositionDrawingSurface? _imageSurface;
@@ -214,13 +231,15 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         {
             Compositor = compositor;
             _root = compositor.CreateContainerVisual();
+            _body = compositor.CreateContainerVisual();
             Material = compositor.CreateSpriteVisual();
             CoverRoot = compositor.CreateContainerVisual();
             _cover = compositor.CreateSpriteVisual();
             _solid = compositor.CreateColorBrush();
             CoverRoot.Children.InsertAtTop(_cover);
-            _root.Children.InsertAtBottom(Material);
-            _root.Children.InsertAtTop(CoverRoot);
+            _body.Children.InsertAtBottom(Material);
+            _body.Children.InsertAtTop(CoverRoot);
+            _root.Children.InsertAtTop(_body);
             SetExtent(extent);
         }
 
@@ -236,6 +255,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
             // Avoid a size-dependent composition ancestor while the HWND is
             // moving. The outer HWND supplies clipping for each background.
             _root.Size = extent;
+            _body.Size = extent;
             CoverRoot.Size = extent;
             Material.Size = extent;
             if (!IsShowingImage) _cover.Size = extent;
@@ -291,6 +311,29 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
                 _solid.Color = cover.Color;
             }
             _cover.Brush = IsShowingImage ? _imageBrush! : _solid;
+        }
+
+        internal void ApplyFrame(FrameStyle? style)
+        {
+            if (style is not { } frame)
+            {
+                if (_panelClip is not null) _body.Clip = null!;
+                _shadow?.Hide();
+                return;
+            }
+            if (!frame.Dialog)
+            {
+                var bounds = frame.Bounds;
+                _panelGeometry ??= Compositor.CreateRoundedRectangleGeometry();
+                _panelClip ??= Compositor.CreateGeometricClip(_panelGeometry);
+                _panelGeometry.Offset = new(bounds.Left, bounds.Top);
+                _panelGeometry.Size = new(bounds.Width, bounds.Height);
+                _panelGeometry.CornerRadius = new(bounds.Radius);
+                if (_body.Clip != _panelClip) _body.Clip = _panelClip;
+            }
+            if (frame.DrawShadow)
+                (_shadow ??= new FrameShadow(Compositor, _root)).Apply(frame.Bounds, frame.Dialog);
+            else _shadow?.Hide();
         }
 
         internal void PositionSnapshot(RectInt32 bounds, PointInt32 origin) =>
@@ -355,11 +398,78 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
             Release(_cover);
             Release(Material);
             Release(CoverRoot);
+            Release(_shadow);
+            Release(_panelClip);
+            Release(_panelGeometry);
+            Release(_body);
             Release(_root);
             Release(_imageBrush);
             Release(_imageSurface);
             Release(_images);
             Release(_solid);
+        }
+    }
+
+    private sealed class FrameShadow : IDisposable
+    {
+        private const int RingCount = 8;
+        private readonly ShapeVisual _visual;
+        private readonly (CompositionRoundedRectangleGeometry Geometry, CompositionSpriteShape Shape,
+            CompositionColorBrush Brush)[] _rings;
+
+        internal FrameShadow(Compositor compositor, ContainerVisual root)
+        {
+            _visual = compositor.CreateShapeVisual();
+            _rings = new (CompositionRoundedRectangleGeometry, CompositionSpriteShape, CompositionColorBrush)[RingCount];
+            for (var i = RingCount - 1; i >= 0; i--)
+            {
+                var geometry = compositor.CreateRoundedRectangleGeometry();
+                var shape = compositor.CreateSpriteShape(geometry);
+                var brush = compositor.CreateColorBrush();
+                shape.StrokeBrush = brush;
+                _visual.Shapes.Add(shape);
+                _rings[i] = (geometry, shape, brush);
+            }
+            root.Children.InsertAtBottom(_visual);
+        }
+
+        internal void Apply(FloatingPanelFrame frame, bool dialog)
+        {
+            if (frame.Radius == 0) { Hide(); return; }
+            var gutter = Math.Min(frame.Left, frame.Top);
+            // Bound the shadow by the reserved gutter as the panel corner changes.
+            var spread = Math.Min(frame.Radius * (dialog ? 1.1f : .85f), gutter * (dialog ? .825f : .95f));
+            // Rings shade only the area outside the frame. The asymmetric vertical
+            // expansion gives the lower edge a longer falloff and leaves Acrylic clear.
+            var step = spread / RingCount;
+            var ink = dialog ? 52 : 40;
+            for (var i = 0; i < RingCount; i++)
+            {
+                var (geometry, shape, brush) = _rings[i];
+                var distance = (i + .5f) * step;
+                var drop = distance * .2f;
+                var fraction = 1f - i / (float)RingCount;
+                geometry.Offset = new(frame.Left - distance, frame.Top - distance + drop);
+                geometry.Size = new(frame.Width + 2 * distance, frame.Height + 2 * distance);
+                geometry.CornerRadius = new(frame.Radius + distance);
+                shape.StrokeThickness = step * 1.15f;
+                brush.Color = Color.FromArgb((byte)(ink * fraction * fraction), 0, 0, 0);
+            }
+            _visual.Size = new(frame.Right + spread + 2, frame.Bottom + 1.2f * spread + 2);
+            _visual.IsVisible = true;
+        }
+
+        internal void Hide() => _visual.IsVisible = false;
+
+        public void Dispose()
+        {
+            Release(_visual);
+            foreach (var (geometry, shape, brush) in _rings)
+            {
+                Release(shape);
+                Release(geometry);
+                Release(brush);
+            }
         }
     }
 }

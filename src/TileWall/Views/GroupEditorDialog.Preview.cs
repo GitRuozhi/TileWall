@@ -51,7 +51,7 @@ internal sealed partial class GroupEditorDialog
             {
                 foreach (var surface in selectionSurfaces)
                 {
-                    var (outline, check) = WallMemberVisualFactory.AddSelection(surface, _settings.VisualStyle);
+                    var (outline, check) = WallMemberVisualFactory.AddSelection(surface, WallCornerStyle.TileCorners(_settings.VisualStyle));
                     outline.Visibility = check.Visibility = Visibility.Visible;
                 }
             }

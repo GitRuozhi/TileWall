@@ -316,12 +316,6 @@ internal static class ActionIcon
         }
     }
 
-    internal static (string Primary, string Secondary, string Close) GetDialogIcons(ContentDialog dialog)
-    {
-        var icons = DecoratedDialogs.GetValue(dialog, static _ => new DialogIcons());
-        return (icons.Primary, icons.Secondary, icons.Close);
-    }
-
     internal static void DecorateDialog(ContentDialog dialog, string primary, string secondary, string close)
     {
         DecorateDialog(dialog);

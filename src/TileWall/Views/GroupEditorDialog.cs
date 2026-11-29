@@ -121,12 +121,9 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         AutomationProperties.SetAutomationId(_redoButton, "batch-redo");
         AutomationProperties.SetAutomationId(_selectAllButton, "batch-select-all");
         AutomationProperties.SetAutomationId(_selectNoneButton, "batch-select-none");
-        _dialog.PrimaryButtonClick += (_, e) => { e.Cancel = true; _exit.Resolve(ExitDecision.SaveAndExit); };
-        _dialog.SecondaryButtonClick += (_, e) => { e.Cancel = true; _exit.Resolve(ExitDecision.DiscardAndExit); };
-        _dialog.CloseButtonClick += (_, e) => { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); };
         _dialog.Closing += (_, e) =>
         {
-            if (_exit.IsActive) { e.Cancel = true; _exit.Resolve(ExitDecision.CancelExit); }
+            if (_exit.IsActive) { e.Cancel = true; _exit.Cancel(); }
             else if (_committing) e.Cancel = true;
             else CancelGesture();
         };

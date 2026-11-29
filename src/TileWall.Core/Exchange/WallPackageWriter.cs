@@ -7,7 +7,7 @@ using TileWall.Core.Wall;
 namespace TileWall.Core.Exchange;
 
 /// <summary>Write one selected snapshot, validate its whole ZIP, then publish at the chosen destination.</summary>
-public sealed class WallPackageWriter
+public sealed partial class WallPackageWriter
 {
     private readonly WallPackageReader _reader;
     private readonly Action<string, string, string?> _publish;
@@ -29,29 +29,43 @@ public sealed class WallPackageWriter
 
     public async Task<WallPackageWriteResult> WriteAsync(WallPackageSnapshot snapshot, string destination,
         string appVersion, IEnumerable<string>? additionalProtectedPaths = null, WallPackageLimits? limits = null,
-        CancellationToken token = default)
+        CancellationToken token = default, byte[]? previewJpeg = null, WallPackageExportDestination? confirmedDestination = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         string? temporary = null, originalHash = null, packageHash = null, contentFingerprint = null;
         HashSet<string>? protectedSources = null;
         var publishAttempted = false;
         var temporaryCreated = false;
+        var retainPairMaterials = false;
+        string? temporaryJpeg = null;
+        var temporaryJpegCreated = false;
         string? backup = null;
         try
         {
             token.ThrowIfCancellationRequested();
             snapshot.EnsureAvailable();
             if (!snapshot.AutomaticImagesCompleted) throw new InvalidDataException("Complete automatic export foregrounds before writing the package.");
+            if (!snapshot.ExternalGalleriesCompleted) throw new InvalidDataException("Complete external export galleries before writing the package.");
             limits ??= new(); limits.Validate();
             ArgumentException.ThrowIfNullOrWhiteSpace(appVersion);
-            ArgumentException.ThrowIfNullOrWhiteSpace(destination);
-            if (!Path.IsPathFullyQualified(destination) || !Path.GetExtension(destination).Equals(".zip", StringComparison.OrdinalIgnoreCase) ||
-                destination.StartsWith(@"\\.\", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Choose an absolute .zip file path.");
-            destination = Path.GetFullPath(destination);
+            destination = NormalizeDestination(destination);
             protectedSources = ProtectedSourcePaths(snapshot, additionalProtectedPaths);
             GuardDestination(destination, snapshot.DataRoot, protectedSources);
             originalHash = await DestinationHashAsync(destination, snapshot.DataRoot, protectedSources, token).ConfigureAwait(false);
+            if (previewJpeg is not null)
+            {
+                if (previewJpeg.LongLength > limits.MaximumFileBytes)
+                    throw new InvalidDataException("The share preview exceeds its byte budget.");
+                previewJpeg = previewJpeg.ToArray();
+                confirmedDestination ??= await InspectDestinationAsync(destination, token, _reader).ConfigureAwait(false);
+                if (!destination.Equals(confirmedDestination.ZipPath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The confirmed export paths differ from the requested paths.");
+                if (originalHash != confirmedDestination.ZipHash ||
+                    await DestinationHashAsync(confirmedDestination.JpegPath, snapshot.DataRoot, protectedSources, token).ConfigureAwait(false) != confirmedDestination.JpegHash)
+                    throw new IOException("An export target changed after confirmation.");
+            }
+            else if (confirmedDestination is not null)
+                throw new InvalidDataException("The confirmed export pair requires a JPG.");
             var content = snapshot.Content;
             WallPackageJson.ValidateContent(content, limits, token);
             var wallBytes = WallPackageJson.Serialize(content);
@@ -73,22 +87,35 @@ public sealed class WallPackageWriter
                 files.Add(new(WallPackageJson.GalleryPath(gallery.Id), bytes.Length, WallPackageJson.Hash(bytes.Span), "gallery"));
             }
             var media = WallPackageJson.AllMedia(content, snapshot.Galleries.Values.Select(gallery => gallery.Manifest))
-                .DistinctBy(reference => reference.Sha256, StringComparer.Ordinal).OrderBy(reference => reference.Sha256, StringComparer.Ordinal).ToArray();
+                .DistinctBy(reference => reference.Sha256, StringComparer.Ordinal).OrderBy(reference => reference.Sha256, StringComparer.Ordinal).ToList();
             foreach (var reference in media)
                 files.Add(new(WallPackageJson.MediaPath(reference), reference.Length, reference.Sha256, "media"));
             var fingerprint = WallPackageJson.Fingerprint(content, files);
             contentFingerprint = fingerprint;
+            byte[]? settingsBytes = null;
+            if (snapshot.SharedSettings is { } settings)
+            {
+                settingsBytes = WallPackageSettings.Write(settings);
+                if (settingsBytes.Length > limits.MaximumManifestBytes)
+                    throw new InvalidDataException("Package settings exceed their byte budget.");
+                files.Add(new(WallPackageSettings.Path, settingsBytes.Length, WallPackageJson.Hash(settingsBytes), WallPackageSettings.Purpose));
+                if (snapshot.SharedBackground is { } background && media.All(reference => reference.Sha256 != background.Sha256))
+                {
+                    media.Add(background);
+                    files.Add(new(WallPackageJson.MediaPath(background), background.Length, background.Sha256, "media"));
+                }
+            }
             var manifest = new WallPackageManifest
             {
                 AppVersion = appVersion, CreatedUtc = DateTimeOffset.UtcNow, ContentFingerprint = fingerprint,
                 Files = files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
             };
             var manifestBytes = WallPackageJson.Serialize(manifest);
-            if (manifestBytes.Length > limits.MaximumManifestBytes || files.Count + 1 > limits.MaximumEntries ||
+            if (manifestBytes.Length > limits.MaximumManifestBytes || files.Count + (previewJpeg is null ? 1 : 2) > limits.MaximumEntries ||
                 files.Any(file => file.Length > limits.MaximumFileBytes) ||
-                checked(files.Sum(file => file.Length) + manifestBytes.Length) > limits.MaximumExpandedBytes)
+                checked(files.Sum(file => file.Length) + manifestBytes.Length + (previewJpeg?.LongLength ?? 0)) > limits.MaximumExpandedBytes)
                 throw new InvalidDataException("Selected wall package exceeds its container budget.");
-            temporary = Path.Combine(Path.GetDirectoryName(destination)!, ".tilewall-" + Guid.NewGuid().ToString("N") + ".tmp");
+            temporary = NewTemporaryPath(destination);
             GuardDestination(temporary, snapshot.DataRoot, protectedSources);
             using (var output = new LocalFileStore().CreateNewStream(temporary))
             {
@@ -97,6 +124,10 @@ public sealed class WallPackageWriter
                 {
                     await WriteBytesAsync(zip, "manifest.json", manifestBytes, token).ConfigureAwait(false);
                     await WriteBytesAsync(zip, "wall.json", wallBytes, token).ConfigureAwait(false);
+                    if (settingsBytes is not null)
+                        await WriteBytesAsync(zip, WallPackageSettings.Path, settingsBytes, token).ConfigureAwait(false);
+                    if (previewJpeg is not null)
+                        await WriteBytesAsync(zip, PreviewPath, previewJpeg, token).ConfigureAwait(false);
                     foreach (var member in content.Members.Where(member => member.EntryKind is not null))
                         await WriteBytesAsync(zip, WallPackageJson.EntryPath(member), snapshot.Entries[member.Id].Bytes, token).ConfigureAwait(false);
                     foreach (var gallery in content.Galleries)
@@ -119,6 +150,40 @@ public sealed class WallPackageWriter
             if (verified.Status != WallPackageReadStatus.Valid || verified.Preview!.Manifest.ContentFingerprint != fingerprint)
                 return new(WallPackageWriteStatus.InvalidPackage, Diagnostic: verified.Diagnostic ?? "Generated wall file failed complete validation.");
             packageHash = verified.Preview.PackageSha256;
+            if (settingsBytes is not null)
+            {
+                using var batch = await _reader.OpenImportAsync(verified.Preview, token).ConfigureAwait(false);
+                _ = await batch.ReadSettingsAsync(new WallSettings(), token).ConfigureAwait(false);
+            }
+            if (previewJpeg is not null && confirmedDestination is not null)
+            {
+                var embedded = await ReadSharePreviewAsync(temporary, snapshot.DataRoot, protectedSources, packageHash, limits, token)
+                    .ConfigureAwait(false);
+                if (!embedded.AsSpan().SequenceEqual(previewJpeg))
+                    throw new InvalidDataException("The JPG inside the package differs from the rendered share preview.");
+                await _reader.VerifyPreviewJpegAsync(embedded, token).ConfigureAwait(false);
+                var jpegHash = WallPackageJson.Hash(embedded);
+                var jpegDestination = confirmedDestination.JpegPath;
+                temporaryJpeg = NewTemporaryPath(jpegDestination);
+                GuardDestination(temporaryJpeg, snapshot.DataRoot, protectedSources);
+                using (var image = new LocalFileStore().CreateNewStream(temporaryJpeg))
+                {
+                    temporaryJpegCreated = true;
+                    await image.WriteAsync(previewJpeg, token).ConfigureAwait(false);
+                    await image.FlushAsync(token).ConfigureAwait(false);
+                    image.Flush(flushToDisk: true);
+                }
+                if (!await MatchesBytesAsync(temporaryJpeg, embedded, snapshot.DataRoot, protectedSources, token).ConfigureAwait(false))
+                    throw new InvalidDataException("The separate share preview differs from the JPG inside the package.");
+                var jpegOutput = new PairOutput(jpegDestination, temporaryJpeg, jpegHash, confirmedDestination.JpegHash);
+                var zipOutput = new PairOutput(destination, temporary, packageHash, originalHash);
+                var result = await PublishPairAsync(jpegOutput, zipOutput, snapshot.DataRoot, protectedSources, fingerprint, token)
+                    .ConfigureAwait(false);
+                retainPairMaterials = result.Status is WallPackageWriteStatus.ResultUnknown or WallPackageWriteStatus.DestinationChanged ||
+                    result.PreservedPath is not null;
+                if (result.Status == WallPackageWriteStatus.Saved) { temporary = null; temporaryJpeg = null; }
+                return result;
+            }
             token.ThrowIfCancellationRequested();
             if (await DestinationHashAsync(temporary, snapshot.DataRoot, protectedSources, token).ConfigureAwait(false) != packageHash)
                 throw new IOException("Generated wall file changed after complete validation.");
@@ -179,16 +244,33 @@ public sealed class WallPackageWriter
         }
         finally
         {
-            if (temporary is not null && temporaryCreated)
-            {
-                try
-                {
-                    GuardDestination(temporary, snapshot.DataRoot, protectedSources);
-                    new LocalFileStore().Delete(temporary);
-                }
-                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException or ArgumentException) { }
-            }
+            if (!retainPairMaterials && temporary is not null && temporaryCreated)
+                CleanTemporary(temporary, snapshot.DataRoot, protectedSources);
+            if (!retainPairMaterials && temporaryJpeg is not null && temporaryJpegCreated)
+                CleanTemporary(temporaryJpeg, snapshot.DataRoot, protectedSources);
         }
+    }
+
+    private static string NormalizeDestination(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        if (!Path.IsPathFullyQualified(destination) || !Path.GetExtension(destination).Equals(".zip", StringComparison.OrdinalIgnoreCase) ||
+            destination.StartsWith(@"\\.\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Choose an absolute .zip file path.");
+        return Path.GetFullPath(destination);
+    }
+
+    private static string NewTemporaryPath(string destination) =>
+        Path.Combine(Path.GetDirectoryName(destination)!, ".tilewall-" + Guid.NewGuid().ToString("N") + ".tmp");
+
+    private static void CleanTemporary(string path, string dataRoot, IReadOnlySet<string>? protectedSources)
+    {
+        try
+        {
+            GuardDestination(path, dataRoot, protectedSources);
+            new LocalFileStore().Delete(path);
+        }
+        catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException or ArgumentException) { }
     }
 
     private static async Task WriteBytesAsync(ZipArchive zip, string path, ReadOnlyMemory<byte> bytes, CancellationToken token)
@@ -198,8 +280,8 @@ public sealed class WallPackageWriter
         await stream.WriteAsync(bytes, token).ConfigureAwait(false);
     }
 
-    private static async Task<string?> DestinationHashAsync(string path, string dataRoot,
-        IReadOnlySet<string> protectedSources, CancellationToken token)
+    private static async Task<string?> DestinationHashAsync(string path, string? dataRoot,
+        IReadOnlySet<string>? protectedSources, CancellationToken token)
     {
         GuardDestination(path, dataRoot, protectedSources);
         var files = new LocalFileStore();
@@ -212,12 +294,23 @@ public sealed class WallPackageWriter
     private static HashSet<string> ProtectedSourcePaths(WallPackageSnapshot snapshot, IEnumerable<string>? additional)
     {
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var candidate in snapshot.ProtectedSourcePaths.Concat(additional ?? []).Append(Environment.ProcessPath ?? ""))
+        var callerPaths = additional?.ToArray() ?? [];
+        foreach (var candidate in snapshot.ProtectedSourcePaths.Append(Environment.ProcessPath ?? ""))
         {
             if (string.IsNullOrWhiteSpace(candidate)) continue;
             var expanded = Environment.ExpandEnvironmentVariables(candidate);
             if (!Path.IsPathFullyQualified(expanded)) continue;
             paths.Add(LaunchIdentityService.NormalizePath(expanded));
+        }
+        var files = new LocalFileStore();
+        foreach (var candidate in snapshot.ObservedOriginalPaths.Concat(callerPaths).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) continue;
+            var expanded = Environment.ExpandEnvironmentVariables(candidate);
+            if (!Path.IsPathFullyQualified(expanded)) continue;
+            paths.Add(LaunchIdentityService.NormalizePath(expanded));
+            var physicalPath = ResolveSourceLinks(Path.GetFullPath(expanded), files);
+            if (physicalPath is not null) paths.Add(LaunchIdentityService.NormalizePath(physicalPath));
         }
         foreach (var candidate in snapshot.LexicalProtectedSourcePaths)
         {
@@ -228,13 +321,49 @@ public sealed class WallPackageWriter
         return paths;
     }
 
-    private static void GuardDestination(string path, string dataRoot, IReadOnlySet<string>? protectedSources)
+    private static string? ResolveSourceLinks(string path, LocalFileStore files)
+    {
+        // Resolve only explicitly observed sources. Other imported paths stay lexical,
+        // and a now-missing source must not block an export to an unrelated destination.
+        try
+        {
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (visited.Add(path))
+            {
+                var root = Path.GetPathRoot(path)!;
+                var parts = path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+                var cursor = root;
+                string? target = null;
+                for (var index = 0; index < parts.Length; index++)
+                {
+                    cursor = Path.Combine(cursor, parts[index]);
+                    var info = files.GetPathInfo(cursor);
+                    if (!info.Exists) return cursor == path ? path : null;
+                    if (!info.IsReparsePoint) continue;
+                    FileSystemInfo link = info.IsDirectory ? new DirectoryInfo(cursor) : new FileInfo(cursor);
+                    var next = link.ResolveLinkTarget(returnFinalTarget: true);
+                    if (next is null) return null;
+                    target = Path.GetFullPath(Path.Combine([next.FullName, .. parts[(index + 1)..]]));
+                    break;
+                }
+                if (target is null) return path;
+                path = target;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        return null;
+    }
+
+    private static void GuardDestination(string path, string? dataRoot, IReadOnlySet<string>? protectedSources)
     {
         var normalized = LaunchIdentityService.NormalizePath(path);
-        var root = LaunchIdentityService.NormalizePath(dataRoot);
-        if (normalized.Equals(root, StringComparison.OrdinalIgnoreCase) ||
-            normalized.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Wall files cannot overwrite application data.");
+        if (dataRoot is not null)
+        {
+            var root = LaunchIdentityService.NormalizePath(dataRoot);
+            if (normalized.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+                normalized.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Wall files cannot overwrite application data.");
+        }
         if (protectedSources?.Contains(normalized) == true)
             throw new IOException("Wall files cannot overwrite external source or launch-target files.");
         var files = new LocalFileStore();
