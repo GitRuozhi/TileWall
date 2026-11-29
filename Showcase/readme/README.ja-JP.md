@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/tilewall-logo.png" width="112" height="112" alt="TileWall ロゴ">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/tilewall-logo.png" width="112" height="112" alt="TileWall のアイコン">
 </p>
 
 <h1 align="center">TileWall</h1>
@@ -16,180 +16,157 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="バージョン V1.53">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Windows 10 と 11 に対応">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64 アーキテクチャ">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8言語のUI">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="無料">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="バージョン V1.60">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="無料">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Windows 10・11 向け">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 言語">
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>公式インストール</strong></a> ·
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">オフラインインストーラー</a> ·
   <a href="https://github.com/GitRuozhi/TileWall/discussions">フィードバック</a> ·
   <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">チャット</a>
 </p>
 
 https://github.com/user-attachments/assets/d99ccc0a-8e58-4ec0-b0c1-d60ef339d341
 
-## **よみがえれ！わがタイルよ！**
+## **蘇れ！我がタイルよ！**
 
-**TileWall** は、Windows 10 のクラシックなタイルのスタートメニューとスタート画面の使い心地を Windows 11 でそのまま再現します。タイルをクリックして起動、右クリックで管理、ドラッグで自由に並べ替え。以前とまったく同じ操作で、覚え直す必要はありません。
+**TileWall** は Windows 11 上で、Windows 10 のクラシックなタイルスタートメニューとスタート画面の懐かしい使い心地を完全に再現します。タイルをクリックして起動、右クリックで管理、自由にドラッグして配置。すべて以前と同じで、新たに覚え直す必要はありません。
 
-システムのメニューと共存する独立したランチャーとして **Win + ~**（1 の左隣のキー）で呼び出すことも、システムのスタートメニューを置き換えて **Win** キーやスタートボタンで TileWall を開くこともできます。どちらも使い方に合わせて選べます。
+独立したランチャーウォールとしてシステムメニューと共存させ、<kbd>Win</kbd> + <kbd>&#96;</kbd>（数字の 1 の左）で呼び出すことも、システムのスタートメニューをそのまま置き換え、Win キーを押すかスタートボタンをクリックするだけで呼び出すこともできます。普段の使い方をそのまま尊重します。
 
-マイクロソフトネイティブの WinUI 3 で開発し、Windows 10/11、x64 と ARM64 に対応。オープンソース、無料、軽量、広告なし。
+Microsoft のネイティブ WinUI 3 アーキテクチャを基盤として構築。Windows 10 と Windows 11 に対応し、x64 と ARM64 をサポート。オープンソース、無料、軽量、広告なし。
 
-公式インストール：[**Microsoft Store を開く**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **公式インストール** — [**Microsoft Store を開く**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **インストーラー** — [EXE インストーラーをダウンロード](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **ポータブル ZIP** — [ポータブル ZIP をダウンロード](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **データ保存場所** — `%LOCALAPPDATA%\TileWall`
 
-オフラインインストーラー：[EXE オフラインインストーラーをダウンロード](https://github.com/GitRuozhi/TileWall/releases/latest)
+## プレビュー
 
-ポータブル圧縮ファイル：[ポータブル圧縮ファイルをダウンロード](https://github.com/GitRuozhi/TileWall/releases/latest)
-
-データの保存先： `%LOCALAPPDATA%\TileWall`
-
-
+起動とドラッグによる調整
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="images/hero-ja-JP.webp">
-    <img src="images/hero-ja-JP.gif" width="1280" alt="呼び出し、拡大縮小、全画面表示">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ja-JP.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ja-JP.gif" width="1280" alt="起動とドラッグによる調整">
   </picture>
 </p>
-<p align="center"><sub>これはアニメーション画像です。動かない場合は、<a href="images/hero-ja-JP.webp">WebP</a> と <a href="images/hero-ja-JP.gif">GIF</a> を個別にご覧ください。</sub></p>
+<p align="center"><sub>こちらはアニメーション画像です。動かない場合は、<a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ja-JP.webp">WebP</a> と <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ja-JP.gif">GIF</a> を個別に開いてください。</sub></p>
 
-
-## パズル、画像、アルバム
-
-画像を自分で分割して位置を合わせる必要はもうありません。すべてをひとつのページで設定できます！
-
-画像をターゲットに設定すると、**TileWall** が自動で画像タイルを有効にします。
-
-使用可能な画像を含むフォルダーをターゲットに設定すると、**TileWall** が自動でアルバムの切り替えを有効にします。フォルダー内の画像を追加または削除すると、**TileWall** が編集ページを変更することなくアルバムを自動で更新します。
-
-通常のショートカットタイルも、画像やアルバムで見た目をカスタマイズできます。
-
-パズルモードでは、プレビュー内のグリッド線を左クリックまたは右クリックして分割／結合できます。マウスホイールを回すと、画像の拡大率をすばやく調整できます。
-
+モザイク編集
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="images/puzzle-edit-ja-JP.webp">
-    <img src="images/puzzle-edit-ja-JP.gif" width="476" alt="画像パズルの分割、結合、拡大縮小">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ja-JP.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ja-JP.gif" width="476" alt="モザイク編集">
   </picture>
 </p>
-<p align="center"><sub>これはアニメーション画像です。動かない場合は、<a href="images/puzzle-edit-ja-JP.webp">WebP</a> と <a href="images/puzzle-edit-ja-JP.gif">GIF</a> を個別にご覧ください。</sub></p>
+<p align="center"><sub>こちらはアニメーション画像です。動かない場合は、<a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ja-JP.webp">WebP</a> と <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ja-JP.gif">GIF</a> を個別に開いてください。</sub></p>
 
-## Windows 10 のスタートメニューを再現
-
-<kbd>Win</kbd> + <kbd>&#96;</kbd>（数字の 1 キーの左隣にあるキー。Shift キーは不要）を押すと、タイルウォールが表示されます。既定では、タイルの起動先を正常に開くか、別の場所にフォーカスを移すと、ウォールが自動で折りたたまれます。
-
-通常のアプリのようにデスクトップに表示したままにするには、「常に手前に表示」をオフにして、「常駐表示」をオンにします。
-
-タイルをドラッグして位置を変えたり、グループ名をドラッグしてグループ全体を移動したりできます。自分の使い方に合わせてウォールを配置しましょう。
-
-タイルウォールの端をドラッグするとウィンドウのサイズを変更できます。設定から全画面表示とウィンドウ表示を切り替えることもできます。全画面表示のときに、サイズ変更できる端や角を内側へドラッグするとウィンドウ表示に戻ります。
-
-デスクトップの四隅をアンカーとして使え、標準より自由に配置できます。
-
-配置が決まったら、設定で**レイアウトロック**を有効にすると、ウォールの表示サイズ、アンカー、グループ位置を固定できます。個々のタイルは、ほかの内容を動かさずに、既存のグループ内にある十分な広さの空きスペースへ移動できます。再起動後もロック状態が維持されます。
-
-設定で**システムのスタートメニューを置き換える（実験）**を有効にすると、Windows キーまたはスタートボタンから TileWall を呼び出せます。この設定はいつでもオフにして、標準のスタートメニューへの入口に戻せます。
-
+自由にドラッグ
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="images/wall-drag-ja-JP.webp">
-    <img src="images/wall-drag-ja-JP.gif" width="1012" alt="タイルとグループの移動">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ja-JP.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ja-JP.gif" width="1012" alt="自由にドラッグ">
   </picture>
 </p>
-<p align="center"><sub>これはアニメーション画像です。動かない場合は、<a href="images/wall-drag-ja-JP.webp">WebP</a> と <a href="images/wall-drag-ja-JP.gif">GIF</a> を個別にご覧ください。</sub></p>
+<p align="center"><sub>こちらはアニメーション画像です。動かない場合は、<a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ja-JP.webp">WebP</a> と <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ja-JP.gif">GIF</a> を個別に開いてください。</sub></p>
 
-## さらに便利な機能
-
-タイルから、ファイル、フォルダー、ショートカット、Web サイトのほか、Steam などシステムに登録されたアプリプロトコルリンクも開けます。
-
-プログラム、フォルダー、ファイル、Web サイトを同じウォールにまとめ、自分だけのランチャーを作れます。
-
-タイルウォールの右クリックメニューと、エクスプローラーの従来の右クリックメニューの両方からタイルを作成できます。
-
-自動アイコン機能は、プログラム、ショートカット、アプリパッケージに含まれるネイティブの高解像度リソースを読み取り、表示に合ったサイズを選びます。よく使われる Web サイトには、パッケージに同梱されたオフラインアイコンもあります。好みの画像を手動で選ぶこともできます。
-
-すばやく設定したいですか？インポートページでは、スタートメニュー、デスクトップ、インストール済みアプリ、システム機能、ウォールファイルからタイルをまとめて追加できます。フィルター、自動除外、グループ分けにも対応しており、右クリックで一つずつ追加する必要はありません。
-
-選択したタイル、パズル、アルバムを共有用の ZIP ファイルとしてエクスポートでき、ほかの人が共有したタイルウォールをインポートすることもできます。
-
-ピン留めを外したタイルは TileWall のごみ箱に入り、必要なときは「インポートとエクスポート → ごみ箱」から復元できます。
-
-スタートメニューが恋しい方は、設定で**リスト形式のスタートメニュー**を有効にしてください。リストとタイルが並んで表示され、どちらからも同じ項目にアクセスできます。
-
+インポート
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="images/start-import-ja-JP.webp">
-    <img src="images/start-import-ja-JP.gif" width="1012" alt="タイルの一括選択とインポート結果">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ja-JP.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ja-JP.gif" width="1012" alt="インポート">
   </picture>
 </p>
-<p align="center"><sub>これはアニメーション画像です。動かない場合は、<a href="images/start-import-ja-JP.webp">WebP</a> と <a href="images/start-import-ja-JP.gif">GIF</a> を個別にご覧ください。</sub></p>
+<p align="center"><sub>こちらはアニメーション画像です。動かない場合は、<a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ja-JP.webp">WebP</a> と <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ja-JP.gif">GIF</a> を個別に開いてください。</sub></p>
 
-エクスプローラーで任意のファイルを右クリックし、「TileWall に追加」を選ぶと、タイルを作成できます。
-
+右クリックで追加
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="images/desktop-add-ja-JP.webp">
-    <img src="images/desktop-add-ja-JP.gif" width="1280" alt="エクスプローラーの右クリックメニューからタイルを追加">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ja-JP.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ja-JP.gif" width="1280" alt="右クリックで追加">
   </picture>
 </p>
-<p align="center"><sub>これはアニメーション画像です。動かない場合は、<a href="images/desktop-add-ja-JP.webp">WebP</a> と <a href="images/desktop-add-ja-JP.gif">GIF</a> を個別にご覧ください。</sub></p>
+<p align="center"><sub>こちらはアニメーション画像です。動かない場合は、<a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ja-JP.webp">WebP</a> と <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ja-JP.gif">GIF</a> を個別に開いてください。</sub></p>
 
+## 呼び出しと置き換え
 
-## 今後の予定
+- **ショートカットキーで表示** — <kbd>Win</kbd> + <kbd>&#96;</kbd>（数字の 1 の左）を押すとタイルウォールが表示され、システム標準メニューとは干渉しません。
+- **自動で閉じる** — <kbd>ESC</kbd> を押す、起動対象を起動する、または外部をクリックしてフォーカスを失うと自動的に閉じます。
+- **スタートボタンを引き継ぐ** — **設定**で **タスクバーの Win ボタンを捕捉** をオンにすると、タスクバーのスタートボタンをクリックしてタイルウォールを表示できます。
+- **キーボードの Win キーを置き換える** — **設定**で **キーボードの Win キーを置き換え** をオンにすると、<kbd>Win</kbd> キーで直接タイルウォールを表示し、システム標準のスタートメニューは <kbd>Win</kbd> + <kbd>&#96;</kbd> に割り当てられます。
+- **デスクトップ常駐モード** — **設定**で **常に手前に表示** をオフにし、**表示したままにする** をオンにすると、TileWall を通常のウィンドウのようにデスクトップに表示したままにできます。
 
-以下の項目は現在、計画または検討中です。続報をお待ちください：
+## タイルと起動
 
-- 一括編集
+- **あらゆるものをクイック起動** — アプリのショートカット、ファイル、フォルダー、Web リンク、登録済みアプリプロトコルのリンク（`steam://` など）を起動できます。
+- **複数の追加方法** — **ウォール上で右クリック**、**エクスプローラーの従来のコンテキストメニュー**、**Win11 の新しいコンテキストメニュー**から追加でき、対象をウォールへ直接ドラッグすることもできます。
+- **複数の場所から一括インポート** — **インポートページ**では、スタート画面、スタートメニュー、デスクトップ、インストール済みアプリ、システム機能からまとめてインポートできます。自動フィルター、グループの識別、手動での絞り込みにも対応します。
+- **エクスポートと共有** — **インポートページ**で現在のタイルウォールを共有用 ZIP ファイルとしてエクスポートでき、保存済みの ZIP 設定もいつでもインポートできます。
+- **タイルのごみ箱** — ピン留めを解除したタイルはごみ箱に入り、いつでも **インポートページ - ごみ箱** から復元できます。
 
+## タイル編集とモザイク
+
+- **ビジュアルモザイク編集** — **モザイク編集ページ**のプレビューグリッド線を左クリックすると分割、右クリックすると結合します。マウスホイールでズームでき、外部の画像分割ソフトを使わずに大きな画像をタイル状に組み合わせられます。
+- **高解像度アイコンの抽出** — タイルの新規作成時または編集時に、前景で **自動アイコン** を選ぶと、プログラム、ショートカット、アプリパッケージ内の高解像度アイコンを自動抽出します。一般的な Web サイトにはオフラインアイコンを代替として用意しています。
+- **画像タイル** — タイルの追加時または編集時に、対象として単一の画像ファイルを選ぶと、画像タイルを自動で認識して有効にします。
+- **写真アルバムの自動スライドショー** — タイルの追加時または編集時に、対象としてフォルダーを選ぶと、スライドショータイルを自動生成します。フォルダー内の画像の追加、削除、変更も自動で反映します。
+- **外観のカスタマイズ** — 通常のタイルなら（ローカルファイルでもネットワークリンクでも）、編集ページで画像またはスライドショーアルバムの外観にカスタマイズできます。
+- **一括編集** — **グループタイトルを右クリック**して **一括編集** を選ぶと、複数のタイルのプロパティと外観をまとめて変更できます。
+
+## レイアウトと配置
+
+- **ドラッグで押し出して配置** — 個別のタイルでもグループ全体でもドラッグで自由に位置を調整でき、周囲の要素は自動的に押し出されます。
+- **端のサイズ変更と全画面表示** — ウォールの端をドラッグしてサイズを調整できます。画面の端までドラッグすると全画面モードになり、内側へ戻すとウィンドウモードに戻ります。
+- **四隅にアンカーを配置** — **設定**でデスクトップの四隅のいずれかをアンカーとして選べます（既定は左下）。
+- **レイアウトロック** — **設定**で **レイアウトをロック** をオンにすると、ウォールのサイズとグループの位置が固定され、タイルをドラッグしても他のタイルは押し出されません。
+
+## 外観と設定
+
+- **8 言語** — **設定**で簡体字中国語、繁体字中国語、英語、日本語、韓国語、ドイツ語、フランス語、スペイン語に切り替えられます。既定ではシステムに従います。
+- **ライト／ダークテーマ** — **設定**でライトモードとダークモードを切り替えられます。
+- **2 種類のビジュアルスタイル** — **設定**で **Windows 10 スタイル**（クラシックで角張った質感）と **Windows 11 スタイル**（モダンな角丸でシステムのビジュアルに調和）を切り替えられます。
+- **背景のカスタマイズ** — **設定**で、すりガラス、マイカ、自分の画像を背景に設定し、透明度を自由に調整できます。
+- **チェッカーグリッド** — **設定**でチェッカーグリッドを表示して、タイルの整列と配置を補助できます。
+- **メニュー型スタート** — **設定**で **スタートメニューのリスト** をオンにすると、アプリ一覧とタイルウォールが横並びに表示され、両側で同じ起動項目を共有します。
+- **タイルの初期外観** — **設定**で新しいタイルの既定スタイルを一括で設定でき、1 つずつ手動で調整する必要はありません。
+- **右クリックメニューの簡素化** — **設定**で右クリックメニューに表示する項目をカスタマイズし、不要な機能を非表示にできます。
+
+## 予定
+
+- ライブタイル
 - マルチモニター対応
-
-- ネイティブウィジェット - 時計
-
-- ネイティブウィジェット - 月間カレンダー
-
-- ネイティブウィジェット - 最近・よく使う項目
-
-- その他のネイティブウィジェット
-
+- ネイティブコンポーネント - 時計
+- ネイティブコンポーネント - 月間カレンダー
+- ネイティブコンポーネント - 最近よく使う項目
+- ネイティブコンポーネント - フィルターと検索
+- その他のネイティブコンポーネント
 - 完全なキーボード操作とアクセシビリティ対応
-
 
 ## 実現済み
 
-以下の要望は実現済みです：
-
+- 一括編集
 - レイアウトロック
-
-- システムのスタートメニューを置き換える
-
+- システムのスタートメニュー置き換え
 - タイルウォールの共有
-
-- システムからのインポート元を追加
-
+- その他のシステムインポート元
 - タイルのごみ箱
-
-- exe ソフトウェアと Windows アプリのネイティブ高解像度アイコン
-
-- よく使われる Web サイトの高解像度アイコン
-
-- Microsoft Store での公開
-
+- exe アプリと Windows アプリの高解像度ネイティブアイコン
+- よく使う Web サイトの高解像度アイコン
+- Microsoft Store 公開
 - ARM64 ネイティブ対応
+- 8 言語対応
 
-- 8言語の UI（システム言語に合わせる／手動選択）
+## コミュニティとフィードバック
 
-## 交流とフィードバック
+[Discussions](https://github.com/GitRuozhi/TileWall/discussions) をクリックして、フィードバック、質問、新しいアイデアを残したり、タイルウォールの写真を投稿したりできます。
 
-[Discussions](https://github.com/GitRuozhi/TileWall/discussions) にフィードバック、問題、新しいアイデアを投稿したり、タイルウォールを紹介したりしてください。
+[気軽に交流](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) をクリックして QQ グループに参加してください。雑談も大歓迎です。
 
-[気軽に交流](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT)をクリックして QQ グループに参加できます。気軽におしゃべりしましょう。
-
-Starをひとつ、ぽちっとしてくれたらうれしいな。お願い、お願いっ！ (｡•́︿•̀｡)
+Star を付けてください、お願いします、オネガイ！ (｡•́︿•̀｡)
