@@ -35,13 +35,13 @@
 
 https://github.com/user-attachments/assets/038fa1cd-2f04-4475-9ab2-fd45a4b84c9f
 
-## **부활하라! 나의 타일이여!**
+## **되살아나라! 나의 타일이여!**
 
-**TileWall**은 Windows 11에서 Windows 10의 클래식 타일 시작 메뉴와 시작 화면의 익숙한 경험을 완벽하게 재현합니다. 타일을 클릭해 실행하고, 우클릭해 관리하고, 자유롭게 끌어 배치하는 방식까지 예전 그대로라 다시 익힐 필요가 없습니다.
+**TileWall**은 Windows 11에서 클래식 Windows 10 타일 시작 메뉴와 시작 화면의 익숙한 경험을 그대로 재현합니다. 타일을 클릭해 실행하고, 우클릭으로 관리하며, 자유롭게 드래그해 배치하는 방식까지 예전 그대로라 새로 적응할 필요가 없습니다.
 
-독립 실행형 타일 월로 시스템 메뉴와 함께 사용할 수도 있고, <kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)을 눌러 불러올 수 있습니다. 또는 시스템 시작 메뉴를 그대로 대체해 Win 키를 누르거나 시작 버튼을 클릭하면 바로 불러올 수도 있어, 사용 습관을 온전히 존중합니다.
+독립적인 타일 월로 시스템 메뉴와 함께 쓰면서 <kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)으로 불러올 수도 있고, 시스템 시작 메뉴를 대체해 Win 키나 시작 버튼으로 바로 불러올 수도 있어 사용 습관을 그대로 지켜 줍니다.
 
-Microsoft의 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows 10과 Windows 11에 맞게 조정되었고, x64 및 ARM64를 지원합니다. 오픈 소스, 무료, 가볍고 광고가 없습니다.
+Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows 10과 Windows 11(x64 / ARM64)을 지원하며, 오픈 소스, 무료, 가볍고 광고가 없습니다.
 
 - **공식 설치** — [**Microsoft Store 열기**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **설치 패키지** — [EXE 설치 패키지 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)

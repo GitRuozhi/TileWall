@@ -35,13 +35,13 @@
 
 https://github.com/user-attachments/assets/bab65f40-d8f2-4264-85ab-ded99de349f0
 
-## **Rise Again, My Tiles!**
+## **Come back to life, my tiles!**
 
-**TileWall** fully recreates the familiar experience of the classic Windows 10 tile Start menu and Start screen on Windows 11. Click tiles to launch, right-click to manage them, and drag freely to arrange your layout—just like before, with no need to readjust.
+**TileWall** faithfully recreates the familiar experience of the classic Windows 10 tiled Start menu and Start screen on Windows 11. Click a tile to launch, right-click to manage, and drag freely to arrange your layout—everything works just as before, with nothing new to learn.
 
-Use it as a standalone launch wall alongside the system menu and bring it up with <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1), or replace the system Start menu directly and summon TileWall with one press of the Win key or a click on the Start button. It fully respects the way you like to work.
+Use it as a standalone tile wall alongside the system menu and summon it with <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1), or replace the system Start menu so the Win key or Start button opens TileWall in one click. Either way, it follows your habits.
 
-Built on Microsoft's native WinUI 3 architecture, adapted for Windows 10 and Windows 11, with support for x64 and ARM64. Open source, free, lightweight, and ad-free.
+Built on Microsoft's native WinUI 3 framework for Windows 10 and Windows 11, with support for x64 and ARM64. Open source, free, lightweight, and ad-free.
 
 - **Official installation** — [**Open Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Installer** — [Download the EXE installer](https://github.com/GitRuozhi/TileWall/releases/latest)

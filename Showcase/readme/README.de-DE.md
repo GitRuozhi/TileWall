@@ -35,13 +35,13 @@
 
 https://github.com/user-attachments/assets/1ea64b8a-82db-4d76-9d7e-e8d279c6b613
 
-## **Meine Kacheln, erwacht wieder zum Leben!**
+## **Erwacht wieder zum Leben, meine Kacheln!**
 
-**TileWall** bringt das vertraute Erlebnis des klassischen kachelbasierten Startmenüs und Startbildschirms von Windows 10 vollständig auf Windows 11 zurück. Kacheln anklicken zum Starten, per Rechtsklick verwalten und frei per Drag-and-drop anordnen – genau wie früher, ohne Umgewöhnung.
+**TileWall** bringt das vertraute Erlebnis des klassischen Windows-10-Startmenüs mit Kacheln und des Startbildschirms vollständig zurück auf Windows 11. Kacheln per Klick starten, per Rechtsklick verwalten und frei per Drag-and-drop anordnen – genau wie früher, ohne Umgewöhnung.
 
-Du kannst TileWall als eigenständige Startwand neben dem Systemmenü verwenden und mit <kbd>Win</kbd> + <kbd>&#96;</kbd> (der Taste links neben der 1) aufrufen oder direkt das Systemstartmenü ersetzen. Ein Druck auf die Win-Taste oder ein Klick auf die Startschaltfläche genügt, um TileWall aufzurufen – ganz nach deinen Gewohnheiten.
+Nutze TileWall als eigenständige Kachelwand neben dem Systemmenü über <kbd>Win</kbd> + <kbd>&#96;</kbd> (links neben der 1) oder ersetze direkt das Systemstartmenü, um es per Win-Taste oder Start-Button aufzurufen – ganz nach deinen Gewohnheiten.
 
-Auf Basis von Microsofts nativer WinUI-3-Architektur entwickelt, für Windows 10 und Windows 11 angepasst und mit Unterstützung für x64 und ARM64. Quelloffen, kostenlos, schlank und werbefrei.
+Entwickelt auf Basis von Microsofts nativer WinUI-3-Architektur für Windows 10 und Windows 11 (x64 und ARM64). Open Source, kostenlos, schlank und werbefrei.
 
 - **Offizielle Installation** — [**Microsoft Store öffnen**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Installationspaket** — [EXE-Installationspaket herunterladen](https://github.com/GitRuozhi/TileWall/releases/latest)

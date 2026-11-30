@@ -37,16 +37,16 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 
 ## **復活吧！我的動態磚！**
 
-**TileWall** 在 Windows 11 上完整重現了 Windows 10 經典磁貼開始功能表與開始畫面的熟悉體驗。點擊磁貼啟動、右鍵管理、自由拖曳排版，都和以前一樣，無需重新適應。
+**TileWall** 在 Windows 11 上完整重現了 Windows 10 經典動態磚開始功能表與開始畫面的熟悉體驗。點擊動態磚啟動、右鍵管理、自由拖曳排版，都和從前一樣，無需重新適應。
 
-你可以把它當作獨立啟動牆，與系統功能表並存，按 <kbd>Win</kbd> + <kbd>&#96;</kbd>（數字 1 左側）叫出。也可以直接取代系統開始功能表，按 Win 鍵或點擊開始按鈕，一鍵叫出，照自己的習慣使用。
+既可以讓它作為獨立啟動牆與系統功能表並存，按 <kbd>Win</kbd> + <kbd>&#96;</kbd>（數字 1 左側）叫出，也可以直接取代系統開始功能表，按 Win 鍵或點擊開始按鈕一鍵喚起，完全尊重你的使用習慣。
 
-以 Microsoft 原生 WinUI 3 架構打造，支援 Windows 10 與 Windows 11，提供 x64 和 ARM64 版本。開放原始碼、免費、輕巧、無廣告。
+基於 Microsoft 原生 WinUI 3 架構打造，支援 Windows 10 與 Windows 11，提供 x64 與 ARM64 版本，開源、免費、輕巧、無廣告。
 
-- [**從 Microsoft Store 安裝官方版本**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- [下載 **EXE 安裝程式**](https://github.com/GitRuozhi/TileWall/releases/latest)
-- [下載 **可攜版 ZIP**](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **資料位置**為 `%LOCALAPPDATA%\TileWall`。
+- **官方安裝**：[**從 Microsoft Store 安裝官方版本**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **安裝程式**：[下載 EXE 安裝程式](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **可攜版 ZIP**：[下載可攜版 ZIP](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **資料位置**：`%LOCALAPPDATA%\TileWall`
 
 ## 預覽
 

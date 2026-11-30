@@ -35,13 +35,13 @@
 
 https://github.com/user-attachments/assets/179e51ce-5066-47ad-a813-e9809004cce9
 
-## **Ressuscitez, mes vignettes !**
+## **Revenez à la vie, mes vignettes !**
 
-**TileWall** reproduit intégralement sous Windows 11 l’expérience familière du menu Démarrer à vignettes et de l’écran d’accueil classiques de Windows 10. Cliquez sur une vignette pour la lancer, faites un clic droit pour la gérer et faites-la glisser librement pour organiser votre disposition, comme avant, sans période d’adaptation.
+**TileWall** recrée intégralement sous Windows 11 l'expérience familière du menu Démarrer à vignettes et de l'écran d'accueil classiques de Windows 10. Cliquez sur une vignette pour la lancer, faites un clic droit pour la gérer et glissez-déposez librement pour organiser votre mur : tout est comme avant, sans rien avoir à réapprendre.
 
-Vous pouvez soit l’utiliser comme un mur de vignettes autonome, qui coexiste avec le menu système et que vous ouvrez avec <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1), soit remplacer directement le menu Démarrer du système et l’ouvrir d’un geste avec la touche Win ou un clic sur le bouton Démarrer, dans le plein respect de vos habitudes.
+Utilisez-le comme un mur de vignettes autonome aux côtés du menu système avec <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1), ou remplacez directement le menu Démarrer du système pour l'ouvrir d'un geste avec la touche Win ou le bouton Démarrer, dans le respect de vos habitudes.
 
-Conçu sur l’architecture native WinUI 3 de Microsoft, compatible avec Windows 10 et Windows 11, ainsi qu’avec x64 et ARM64, open source, gratuit, léger et sans publicité.
+Conçu sur l'architecture native WinUI 3 de Microsoft pour Windows 10 et Windows 11 (x64 et ARM64), open source, gratuit, léger et sans publicité.
 
 - **Installation officielle** — [**Ouvrir le Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Package d’installation** — [Télécharger le package d’installation EXE](https://github.com/GitRuozhi/TileWall/releases/latest)

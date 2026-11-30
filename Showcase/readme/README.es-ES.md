@@ -35,13 +35,13 @@
 
 https://github.com/user-attachments/assets/da1f8259-6876-4211-ba44-313864f5116e
 
-## **¡Resucitad, mis mosaicos!**
+## **¡Vuelvan a la vida, mis mosaicos!**
 
-**TileWall** recrea por completo en Windows 11 la experiencia familiar del clásico menú Inicio con mosaicos y la pantalla Inicio de Windows 10. Haz clic en un mosaico para abrirlo, haz clic con el botón derecho para administrarlo y arrástralo libremente para organizar la disposición, igual que antes y sin tener que volver a acostumbrarte.
+**TileWall** recrea por completo en Windows 11 la experiencia familiar del clásico menú Inicio con mosaicos y la pantalla Inicio de Windows 10. Haz clic para abrir, clic derecho para administrar y arrastra libremente para organizar tu muro: todo funciona como antes, sin necesidad de volver a adaptarte.
 
-Puedes usarlo como un muro de mosaicos independiente que convive con el menú del sistema y abrirlo con <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1), o sustituir directamente el menú Inicio del sistema y abrirlo al instante con la tecla Win o haciendo clic en el botón Inicio, respetando por completo tus hábitos de uso.
+Puedes usarlo como un muro de mosaicos independiente junto al menú del sistema con <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1), o sustituir directamente el menú Inicio del sistema para abrirlo al instante con la tecla Win o el botón Inicio, respetando por completo tus hábitos de uso.
 
-Creado sobre la arquitectura nativa WinUI 3 de Microsoft, compatible con Windows 10 y Windows 11, así como con x64 y ARM64. Es de código abierto, gratuito, ligero y sin anuncios.
+Creado sobre la arquitectura nativa WinUI 3 de Microsoft para Windows 10 y Windows 11 (x64 y ARM64). De código abierto, gratuito, ligero y sin anuncios.
 
 - **Instalación oficial** — [**Abrir Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Paquete de instalación** — [Descargar el instalador EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
