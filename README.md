@@ -43,14 +43,14 @@ Use it as a standalone tile wall alongside the system menu and summon it with <k
 
 Built on Microsoft's native WinUI 3 framework for Windows 10 and Windows 11, with support for x64 and ARM64. Open source, free, lightweight, and ad-free.
 
-- **Official installation** — [**Open Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **Installer** — [Download the EXE installer](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Portable archive** — [Download the portable archive](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Data location** — `%LOCALAPPDATA%\TileWall`
+- **Official installation**：[**Open Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **Installer**：[Download the EXE installer](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Portable archive**：[Download the portable archive](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Data location**：`%LOCALAPPDATA%\TileWall`
 
 ## Preview
 
-Bring up and drag to adjust
+Bring up and drag to adjust：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.webp">
@@ -59,16 +59,16 @@ Bring up and drag to adjust
 </p>
 <p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.gif">GIF</a> versions separately.</sub></p>
 
-Collage editing
+Puzzle editing：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.gif" width="476" alt="Collage editing">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.gif" width="476" alt="Puzzle editing">
   </picture>
 </p>
 <p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.gif">GIF</a> versions separately.</sub></p>
 
-Free dragging
+Free dragging：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.webp">
@@ -77,7 +77,7 @@ Free dragging
 </p>
 <p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.gif">GIF</a> versions separately.</sub></p>
 
-Import
+Import：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.webp">
@@ -86,7 +86,7 @@ Import
 </p>
 <p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.gif">GIF</a> versions separately.</sub></p>
 
-Add via right-click
+Add via right-click：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-en-US.webp">
@@ -97,46 +97,46 @@ Add via right-click
 
 ## Opening TileWall & Taking Over Start
 
-- **Show with a shortcut** — Press <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1) to bring up the tile wall without interfering with the native system menu.
-- **Auto-hide** — Automatically hides when you press <kbd>ESC</kbd>, launch a target, or click outside and lose focus.
-- **Take over the Start button** — In **Settings**, turn on **Capture taskbar Win buttons**. Clicking the taskbar Start button will then bring up the tile wall.
-- **Replace the keyboard Win key** — In **Settings**, turn on **Replace keyboard Win keys** to bring up the tile wall directly with the <kbd>Win</kbd> key. The native system Start menu is redirected to <kbd>Win</kbd> + <kbd>&#96;</kbd>.
-- **Always-visible desktop mode** — In **Settings**, turn off **Always on top** and turn on **Stay visible** to let TileWall stay on the desktop like a regular window.
+- **Show with a shortcut**：Press <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1) to bring up the tile wall without interfering with the native system menu.
+- **Auto-hide**：Automatically hides when you press <kbd>ESC</kbd>, launch a target, or click outside and lose focus.
+- **Take over the Start button**：In **Settings**, turn on **Capture taskbar Win buttons**. Clicking the taskbar Start button will then bring up the tile wall.
+- **Replace the keyboard Win key**：In **Settings**, turn on **Replace keyboard Win keys** to bring up the tile wall directly with the <kbd>Win</kbd> key. The native system Start menu is redirected to <kbd>Win</kbd> + <kbd>&#96;</kbd>.
+- **Always-visible desktop mode**：In **Settings**, turn off **Always on top** and turn on **Stay visible** to let TileWall stay on the desktop like a regular window.
 
 ## Tiles & Launching
 
-- **Versatile quick launch** — Supports launching app shortcuts, files, folders, web links, and registered app protocol links (such as `steam://`).
-- **Multiple ways to add** — Add from the **wall's right-click menu**, **File Explorer's classic context menu**, or the **new Windows 11 context menu**, or simply drag objects onto the wall.
-- **Bulk import from multiple sources** — On the **Import page**, import items in bulk from the Start screen, Start menu, desktop, installed apps, and system features, with automatic filtering, group recognition, and manual filtering.
-- **Export & share** — On the **Import page**, export the current tile wall as a ZIP share file or import a saved ZIP configuration at any time.
-- **Tile recycle bin** — Unpinned tiles go to the recycle bin, where you can restore them at any time from **Import page - Recycle Bin**.
+- **Versatile quick launch**：Supports launching app shortcuts, files, folders, web links, and registered app protocol links (such as `steam://`).
+- **Multiple ways to add**：Add from the **wall's right-click menu**, **File Explorer's classic context menu**, or the **new Windows 11 context menu**, or simply drag objects onto the wall.
+- **Bulk import from multiple sources**：On the **Import page**, import items in bulk from the Start screen, Start menu, desktop, installed apps, and system features, with automatic filtering, group recognition, and manual filtering.
+- **Export & share**：On the **Import page**, export the current tile wall as a ZIP share file or import a saved ZIP configuration at any time.
+- **Tile recycle bin**：Unpinned tiles go to the recycle bin, where you can restore them at any time from **Import page - Recycle Bin**.
 
-## Tile Editing & Collages
+## Tile Editing & Puzzles
 
-- **Visual collage editing** — On the preview grid lines in the **Collage editor**, left-click to split and right-click to merge. Zoom with the mouse wheel. Create large image collages without external image-cropping software.
-- **High-resolution icon extraction** — When creating or editing a tile, choose **Automatic icon** for the foreground to automatically extract native high-resolution icons from programs, shortcuts, and app packages. Common websites have an offline icon fallback.
-- **Image tiles** — When adding or editing a tile, select a single image file as the target. It is automatically recognized and enabled as an image tile.
-- **Dynamic photo album slideshow** — When adding or editing a tile, select a folder as the target to automatically create a slideshow tile. Changes to the images in the folder are synced automatically.
-- **Custom appearance** — Any regular tile, whether it links to a local file or a web address, can be customized on the edit page to use an image or a slideshow album.
-- **Bulk editing** — Right-click a **group title** and choose **Batch edit** to change the properties and appearance of multiple tiles at once.
+- **Visual puzzle editing**：On the preview grid lines in the **Puzzle editor**, left-click to split and right-click to merge. Zoom with the mouse wheel. Create large image collages without external image-cropping software.
+- **High-resolution icon extraction**：When creating or editing a tile, choose **Automatic icon** for the foreground to automatically extract native high-resolution icons from programs, shortcuts, and app packages. Common websites have an offline icon fallback.
+- **Image tiles**：When adding or editing a tile, select a single image file as the target. It is automatically recognized and enabled as an image tile.
+- **Dynamic photo album slideshow**：When adding or editing a tile, select a folder as the target to automatically create a slideshow tile. Changes to the images in the folder are synced automatically.
+- **Custom appearance**：Any regular tile, whether it links to a local file or a web address, can be customized on the edit page to use an image or a slideshow album.
+- **Bulk editing**：Right-click a **group title** and choose **Batch edit** to change the properties and appearance of multiple tiles at once.
 
 ## Layout & Arrangement
 
-- **Drag-to-shift layout** — Drag a single tile or an entire group to freely change its position. Surrounding elements automatically shift.
-- **Edge resizing & full screen** — Drag the edge of the wall to resize it. Drag it to the edge of the screen to enter full-screen mode, then drag it back to restore window mode.
-- **Four-corner anchoring** — In **Settings**, choose any of the four desktop corners as the anchor (lower left by default).
-- **Layout lock** — Turn on **Lock layout** in **Settings** to fix the wall size and group positions so dragging tiles no longer shifts other tiles.
+- **Drag-to-shift layout**：Drag a single tile or an entire group to freely change its position. Surrounding elements automatically shift.
+- **Edge resizing & full screen**：Drag the edge of the wall to resize it. Drag it to the edge of the screen to enter full-screen mode, then drag it back to restore window mode.
+- **Four-corner anchoring**：In **Settings**, choose any of the four desktop corners as the anchor (lower left by default).
+- **Layout lock**：Turn on **Lock layout** in **Settings** to fix the wall size and group positions so dragging tiles no longer shifts other tiles.
 
 ## Appearance & Settings
 
-- **Eight languages** — In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, and Spanish. The default follows the system language.
-- **Light and dark themes** — In **Settings**, switch between light and dark mode.
-- **Two visual styles** — In **Settings**, switch between **Windows 10 style** (a classic, crisp look with right angles) and **Windows 11 style** (modern rounded corners that blend with the system's visual design).
-- **Custom backgrounds** — In **Settings**, choose acrylic, Mica, or a custom image background and freely adjust its opacity.
-- **Checkerboard grid** — In **Settings**, turn on a checkerboard grid to help align and arrange tiles.
-- **Menu-style Start** — Turn on **Start menu list** in **Settings** to display the app list and tile wall side by side, sharing the same set of shortcuts.
-- **Default tile appearance** — In **Settings**, set a preset default style for new tiles so you don't have to adjust each one manually.
-- **Simplified right-click menu** — In **Settings**, customize which items appear in the right-click menu and hide features you don't need.
+- **Eight languages**：In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, and Spanish. The default follows the system language.
+- **Light and dark themes**：In **Settings**, switch between light and dark mode.
+- **Two visual styles**：In **Settings**, switch between **Windows 10 style** (a classic, crisp look with right angles) and **Windows 11 style** (modern rounded corners that blend with the system's visual design).
+- **Custom backgrounds**：In **Settings**, choose acrylic, Mica, or a custom image background and freely adjust its opacity.
+- **Checkerboard grid**：In **Settings**, turn on a checkerboard grid to help align and arrange tiles.
+- **Menu-style Start**：Turn on **Start menu list** in **Settings** to display the app list and tile wall side by side, sharing the same set of shortcuts.
+- **Default tile appearance**：In **Settings**, set a preset default style for new tiles so you don't have to adjust each one manually.
+- **Simplified right-click menu**：In **Settings**, customize which items appear in the right-click menu and hide features you don't need.
 
 ## Planned
 

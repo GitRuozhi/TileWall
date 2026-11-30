@@ -43,14 +43,14 @@ https://github.com/user-attachments/assets/038fa1cd-2f04-4475-9ab2-fd45a4b84c9f
 
 Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows 10과 Windows 11(x64 / ARM64)을 지원하며, 오픈 소스, 무료, 가볍고 광고가 없습니다.
 
-- **공식 설치** — [**Microsoft Store 열기**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **설치 패키지** — [EXE 설치 패키지 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **포터블 압축 파일** — [포터블 압축 파일 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **데이터 위치** — `%LOCALAPPDATA%\TileWall`
+- **공식 설치**：[**Microsoft Store 열기**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **설치 패키지**：[EXE 설치 패키지 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **포터블 압축 파일**：[포터블 압축 파일 다운로드](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **데이터 위치**：`%LOCALAPPDATA%\TileWall`
 
 ## 미리 보기
 
-호출 및 드래그 조정
+호출 및 드래그 조정：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.webp">
@@ -59,16 +59,16 @@ Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows
 </p>
 <p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
 
-모자이크 편집
+퍼즐 편집：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.gif" width="476" alt="모자이크 편집">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.gif" width="476" alt="퍼즐 편집">
   </picture>
 </p>
 <p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
 
-자유롭게 드래그
+자유롭게 드래그：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.webp">
@@ -77,7 +77,7 @@ Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows
 </p>
 <p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
 
-가져오기
+가져오기：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.webp">
@@ -86,7 +86,7 @@ Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows
 </p>
 <p align="center"><sub>움직이는 이미지입니다. 재생되지 않으면 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.webp">WebP</a>와 <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-ko-KR.gif">GIF</a>를 각각 열어 보세요.</sub></p>
 
-우클릭으로 추가
+우클릭으로 추가：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-ko-KR.webp">
@@ -97,46 +97,46 @@ Microsoft 네이티브 WinUI 3 아키텍처를 기반으로 제작되어 Windows
 
 ## 호출 및 대체
 
-- **단축키로 호출** — <kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)을 누르면 타일 월이 열리며, 시스템 기본 메뉴와 서로 간섭하지 않습니다.
-- **자동으로 접기** — <kbd>ESC</kbd>를 누르거나 실행 대상을 시작하거나 바깥을 클릭해 포커스를 잃으면 자동으로 접힙니다.
-- **시작 버튼 가로채기** — **설정**에서 **작업 표시줄 Win 버튼 가로채기**를 켜면 작업 표시줄의 시작 버튼을 클릭해 타일 월을 불러올 수 있습니다.
-- **키보드 Win 키 대체** — **설정**에서 **키보드 Win 키 대체**를 켜면 <kbd>Win</kbd> 키로 타일 월을 바로 불러오고, 시스템 기본 시작 메뉴는 <kbd>Win</kbd> + <kbd>&#96;</kbd>에 재지정됩니다.
-- **바탕 화면 상시 표시 모드** — **설정**에서 **항상 위에 표시**를 끄고 **계속 표시**를 켜면 TileWall을 일반 창처럼 바탕 화면에 계속 둘 수 있습니다.
+- **단축키로 호출**：<kbd>Win</kbd> + <kbd>&#96;</kbd>(숫자 1 왼쪽 키)을 누르면 타일 월이 열리며, 시스템 기본 메뉴와 서로 간섭하지 않습니다.
+- **자동으로 접기**：<kbd>ESC</kbd>를 누르거나 실행 대상을 시작하거나 바깥을 클릭해 포커스를 잃으면 자동으로 접힙니다.
+- **시작 버튼 가로채기**：**설정**에서 **작업 표시줄 Win 버튼 가로채기**를 켜면 작업 표시줄의 시작 버튼을 클릭해 타일 월을 불러올 수 있습니다.
+- **키보드 Win 키 대체**：**설정**에서 **키보드 Win 키 대체**를 켜면 <kbd>Win</kbd> 키로 타일 월을 바로 불러오고, 시스템 기본 시작 메뉴는 <kbd>Win</kbd> + <kbd>&#96;</kbd>에 재지정됩니다.
+- **바탕 화면 상시 표시 모드**：**설정**에서 **항상 위에 표시**를 끄고 **계속 표시**를 켜면 TileWall을 일반 창처럼 바탕 화면에 계속 둘 수 있습니다.
 
 ## 타일과 실행
 
-- **무엇이든 빠르게 실행** — 앱 바로 가기, 파일, 폴더, 웹 링크 및 등록된 앱 프로토콜 링크(예: `steam://`)를 실행할 수 있습니다.
-- **다양한 추가 방법** — **타일 월에서 우클릭**, **파일 탐색기의 기존 우클릭 메뉴**, **Win11 새 우클릭 메뉴**에서 추가할 수 있으며, 항목을 타일 월로 바로 끌어다 놓을 수도 있습니다.
-- **여러 원본에서 일괄 가져오기** — **가져오기 페이지**에서 시작 화면, 시작 메뉴, 바탕 화면, 설치된 앱 및 시스템 기능을 일괄 가져올 수 있습니다. 자동 필터링, 그룹 식별 및 수동 필터링도 지원합니다.
-- **내보내기 및 공유** — **가져오기 페이지**에서 현재 타일 월을 공유용 ZIP 파일로 내보낼 수 있으며, 저장된 ZIP 설정도 언제든 가져올 수 있습니다.
-- **타일 휴지통** — 고정 해제한 타일은 휴지통으로 이동하며, 언제든 **가져오기 페이지 - 휴지통**에서 복원할 수 있습니다.
+- **무엇이든 빠르게 실행**：앱 바로 가기, 파일, 폴더, 웹 링크 및 등록된 앱 프로토콜 링크(예: `steam://`)를 실행할 수 있습니다.
+- **다양한 추가 방법**：**타일 월에서 우클릭**, **파일 탐색기의 기존 우클릭 메뉴**, **Win11 새 우클릭 메뉴**에서 추가할 수 있으며, 항목을 타일 월로 바로 끌어다 놓을 수도 있습니다.
+- **여러 원본에서 일괄 가져오기**：**가져오기 페이지**에서 시작 화면, 시작 메뉴, 바탕 화면, 설치된 앱 및 시스템 기능을 일괄 가져올 수 있습니다. 자동 필터링, 그룹 식별 및 수동 필터링도 지원합니다.
+- **내보내기 및 공유**：**가져오기 페이지**에서 현재 타일 월을 공유용 ZIP 파일로 내보낼 수 있으며, 저장된 ZIP 설정도 언제든 가져올 수 있습니다.
+- **타일 휴지통**：고정 해제한 타일은 휴지통으로 이동하며, 언제든 **가져오기 페이지 - 휴지통**에서 복원할 수 있습니다.
 
-## 타일 편집과 모자이크
+## 타일 편집과 퍼즐
 
-- **시각적 모자이크 편집** — **모자이크 편집 페이지**의 미리 보기 격자선을 왼쪽 클릭해 나누고, 오른쪽 클릭해 합칩니다. 휠로 확대/축소할 수 있어 외부 이미지 분할 프로그램 없이 큰 이미지를 타일 모자이크로 만들 수 있습니다.
-- **고해상도 아이콘 추출** — 타일을 새로 만들거나 편집할 때 전경에서 **자동 아이콘**을 선택하면 프로그램, 바로 가기 및 앱 패키지의 기본 고해상도 아이콘을 자동으로 추출합니다. 일반적인 웹사이트에는 오프라인 아이콘을 대체용으로 제공합니다.
-- **이미지 타일** — 타일을 추가하거나 편집할 때 대상으로 이미지 파일 하나를 선택하면 이미지 타일을 자동으로 감지해 활성화합니다.
-- **사진 앨범 슬라이드쇼** — 타일을 추가하거나 편집할 때 대상으로 폴더를 선택하면 슬라이드쇼 타일이 자동 생성됩니다. 폴더 안의 사진이 추가, 삭제 또는 변경되면 자동으로 동기화됩니다.
-- **모양 사용자 지정** — 일반 타일은 로컬 파일이든 네트워크 링크든, 편집 페이지에서 이미지 또는 슬라이드쇼 앨범 모양으로 사용자 지정할 수 있습니다.
-- **일괄 편집** — **그룹 제목을 우클릭**하고 **일괄 편집**을 선택하면 여러 타일의 속성과 모양을 한 번에 변경할 수 있습니다.
+- **시각적 퍼즐 편집**：**퍼즐 편집 페이지**의 미리 보기 격자선을 왼쪽 클릭해 나누고, 오른쪽 클릭해 합칩니다. 휠로 확대/축소할 수 있어 외부 이미지 분할 프로그램 없이 큰 이미지를 타일 모자이크로 만들 수 있습니다.
+- **고해상도 아이콘 추출**：타일을 새로 만들거나 편집할 때 전경에서 **자동 아이콘**을 선택하면 프로그램, 바로 가기 및 앱 패키지의 기본 고해상도 아이콘을 자동으로 추출합니다. 일반적인 웹사이트에는 오프라인 아이콘을 대체용으로 제공합니다.
+- **이미지 타일**：타일을 추가하거나 편집할 때 대상으로 이미지 파일 하나를 선택하면 이미지 타일을 자동으로 감지해 활성화합니다.
+- **사진 앨범 슬라이드쇼**：타일을 추가하거나 편집할 때 대상으로 폴더를 선택하면 슬라이드쇼 타일이 자동 생성됩니다. 폴더 안의 사진이 추가, 삭제 또는 변경되면 자동으로 동기화됩니다.
+- **모양 사용자 지정**：일반 타일은 로컬 파일이든 네트워크 링크든, 편집 페이지에서 이미지 또는 슬라이드쇼 앨범 모양으로 사용자 지정할 수 있습니다.
+- **일괄 편집**：**그룹 제목을 우클릭**하고 **일괄 편집**을 선택하면 여러 타일의 속성과 모양을 한 번에 변경할 수 있습니다.
 
 ## 레이아웃 및 배치
 
-- **끌어서 밀어내며 배치** — 타일 하나나 그룹 전체를 끌어 자유롭게 위치를 조정하면 주변 요소가 자동으로 밀려납니다.
-- **가장자리 크기 조정 및 전체 화면** — 타일 월 가장자리를 끌어 크기를 조정합니다. 화면 가장자리까지 끌면 전체 화면 모드가 되고, 안쪽으로 다시 끌면 창 모드로 돌아옵니다.
-- **네 모서리 앵커 위치 지정** — **설정**에서 바탕 화면 네 모서리 중 하나를 앵커로 선택할 수 있습니다(기본값은 왼쪽 아래).
-- **레이아웃 잠금** — **설정**에서 **배치 잠금**을 켜면 타일 월의 크기와 그룹 위치가 고정되어, 타일을 끌 때 다른 타일이 밀리지 않습니다.
+- **끌어서 밀어내며 배치**：타일 하나나 그룹 전체를 끌어 자유롭게 위치를 조정하면 주변 요소가 자동으로 밀려납니다.
+- **가장자리 크기 조정 및 전체 화면**：타일 월 가장자리를 끌어 크기를 조정합니다. 화면 가장자리까지 끌면 전체 화면 모드가 되고, 안쪽으로 다시 끌면 창 모드로 돌아옵니다.
+- **네 모서리 앵커 위치 지정**：**설정**에서 바탕 화면 네 모서리 중 하나를 앵커로 선택할 수 있습니다(기본값은 왼쪽 아래).
+- **레이아웃 잠금**：**설정**에서 **배치 잠금**을 켜면 타일 월의 크기와 그룹 위치가 고정되어, 타일을 끌 때 다른 타일이 밀리지 않습니다.
 
 ## 모양 및 설정
 
-- **8개 언어** — **설정**에서 중국어 간체, 중국어 번체, 영어, 일본어, 한국어, 독일어, 프랑스어, 스페인어를 선택할 수 있으며 기본값은 시스템 설정을 따릅니다.
-- **밝은 테마와 어두운 테마** — **설정**에서 밝은 모드와 어두운 모드를 전환할 수 있습니다.
-- **두 가지 시각 스타일** — **설정**에서 **Windows 10 스타일**(클래식한 각진 질감)과 **Windows 11 스타일**(현대적인 둥근 모서리와 시스템 시각 요소의 조화)을 전환할 수 있습니다.
-- **배경 사용자 지정** — **설정**에서 반투명 유리, 운모 및 사용자 지정 이미지 배경을 지원하며 투명도를 자유롭게 조절할 수 있습니다.
-- **체커보드 격자** — **설정**에서 체커보드 격자 표시를 켜 타일 정렬과 배치를 도울 수 있습니다.
-- **메뉴형 시작** — **설정**에서 **시작 메뉴 목록**을 켜면 앱 목록과 타일 월이 나란히 표시되고 양쪽에서 동일한 실행 항목을 공유합니다.
-- **타일 초기 모양** — **설정**에서 새 타일의 기본 스타일을 일괄 지정해 하나씩 수동으로 조정할 필요가 없습니다.
-- **우클릭 메뉴 간소화** — **설정**에서 우클릭 메뉴에 표시할 항목을 사용자 지정하고 필요하지 않은 기능을 숨길 수 있습니다.
+- **8개 언어**：**설정**에서 중국어 간체, 중국어 번체, 영어, 일본어, 한국어, 독일어, 프랑스어, 스페인어를 선택할 수 있으며 기본값은 시스템 설정을 따릅니다.
+- **밝은 테마와 어두운 테마**：**설정**에서 밝은 모드와 어두운 모드를 전환할 수 있습니다.
+- **두 가지 시각 스타일**：**설정**에서 **Windows 10 스타일**(클래식한 각진 질감)과 **Windows 11 스타일**(현대적인 둥근 모서리와 시스템 시각 요소의 조화)을 전환할 수 있습니다.
+- **배경 사용자 지정**：**설정**에서 반투명 유리, 운모 및 사용자 지정 이미지 배경을 지원하며 투명도를 자유롭게 조절할 수 있습니다.
+- **체커보드 격자**：**설정**에서 체커보드 격자 표시를 켜 타일 정렬과 배치를 도울 수 있습니다.
+- **메뉴형 시작**：**설정**에서 **시작 메뉴 목록**을 켜면 앱 목록과 타일 월이 나란히 표시되고 양쪽에서 동일한 실행 항목을 공유합니다.
+- **타일 초기 모양**：**설정**에서 새 타일의 기본 스타일을 일괄 지정해 하나씩 수동으로 조정할 필요가 없습니다.
+- **우클릭 메뉴 간소화**：**설정**에서 우클릭 메뉴에 표시할 항목을 사용자 지정하고 필요하지 않은 기능을 숨길 수 있습니다.
 
 ## 예정
 

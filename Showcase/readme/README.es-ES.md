@@ -37,20 +37,20 @@ https://github.com/user-attachments/assets/da1f8259-6876-4211-ba44-313864f5116e
 
 ## **¡Vuelvan a la vida, mis mosaicos!**
 
-**TileWall** recrea por completo en Windows 11 la experiencia familiar del clásico menú Inicio con mosaicos y la pantalla Inicio de Windows 10. Haz clic para abrir, clic derecho para administrar y arrastra libremente para organizar tu muro: todo funciona como antes, sin necesidad de volver a adaptarte.
+**TileWall** recrea por completo en Windows 11 la experiencia familiar del clásico menú Inicio con mosaicos y la pantalla Inicio de Windows 10. Haz clic en un mosaico para abrirlo, haz clic con el botón derecho para administrarlo y arrastra libremente para organizar tu muro: todo funciona como antes, sin necesidad de volver a adaptarte.
 
 Puedes usarlo como un muro de mosaicos independiente junto al menú del sistema con <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1), o sustituir directamente el menú Inicio del sistema para abrirlo al instante con la tecla Win o el botón Inicio, respetando por completo tus hábitos de uso.
 
 Creado sobre la arquitectura nativa WinUI 3 de Microsoft para Windows 10 y Windows 11 (x64 y ARM64). De código abierto, gratuito, ligero y sin anuncios.
 
-- **Instalación oficial** — [**Abrir Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **Paquete de instalación** — [Descargar el instalador EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Paquete portátil** — [Descargar el paquete portátil](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Ubicación de los datos** — `%LOCALAPPDATA%\TileWall`
+- **Instalación oficial**：[**Abrir Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **Paquete de instalación**：[Descargar el instalador EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Paquete portátil**：[Descargar el paquete portátil](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Ubicación de los datos**：`%LOCALAPPDATA%\TileWall`
 
 ## Vista previa
 
-Mostrar y ajustar mediante arrastre
+Mostrar y ajustar mediante arrastre：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.webp">
@@ -59,7 +59,7 @@ Mostrar y ajustar mediante arrastre
 </p>
 <p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-es-ES.gif">GIF</a>.</sub></p>
 
-Edición de puzles
+Edición de puzles：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.webp">
@@ -68,7 +68,7 @@ Edición de puzles
 </p>
 <p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-es-ES.gif">GIF</a>.</sub></p>
 
-Arrastrar libremente
+Arrastrar libremente：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.webp">
@@ -77,7 +77,7 @@ Arrastrar libremente
 </p>
 <p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-es-ES.gif">GIF</a>.</sub></p>
 
-Importar
+Importar：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.webp">
@@ -86,7 +86,7 @@ Importar
 </p>
 <p align="center"><sub>Esta imagen es animada. Si no se reproduce, puedes abrir por separado las versiones <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.webp">WebP</a> y <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-es-ES.gif">GIF</a>.</sub></p>
 
-Añadir con el botón derecho
+Añadir con el botón derecho：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-es-ES.webp">
@@ -97,46 +97,46 @@ Añadir con el botón derecho
 
 ## Apertura y toma de control
 
-- **Abrir con un atajo de teclado** — Pulsa <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1) para mostrar el muro de mosaicos sin interferir con el menú nativo del sistema.
-- **Ocultación automática** — se oculta al pulsar <kbd>ESC</kbd>, al iniciar un destino o al perder el foco al hacer clic fuera.
-- **Tomar el control del botón Inicio** — activa **Interceptar botones Win de la barra de tareas** en **Configuración** para mostrar el muro de mosaicos al hacer clic en el botón Inicio de la barra de tareas.
-- **Sustituir la tecla Win del teclado** — activa **Sustituir teclas Win del teclado** en **Configuración** para abrir directamente el muro de mosaicos con la tecla <kbd>Win</kbd>. El menú Inicio nativo se redirige a <kbd>Win</kbd> + <kbd>&#96;</kbd>.
-- **Modo permanente en el escritorio** — desactiva **Siempre en primer plano** y activa **Mantener visible** en **Configuración** para dejar TileWall en el escritorio como una ventana normal.
+- **Abrir con un atajo de teclado**：Pulsa <kbd>Win</kbd> + <kbd>&#96;</kbd> (a la izquierda del 1) para mostrar el muro de mosaicos sin interferir con el menú nativo del sistema.
+- **Ocultación automática**：se oculta al pulsar <kbd>ESC</kbd>, al iniciar un destino o al perder el foco al hacer clic fuera.
+- **Tomar el control del botón Inicio**：activa **Interceptar botones Win de la barra de tareas** en **Configuración** para mostrar el muro de mosaicos al hacer clic en el botón Inicio de la barra de tareas.
+- **Sustituir la tecla Win del teclado**：activa **Sustituir teclas Win del teclado** en **Configuración** para abrir directamente el muro de mosaicos con la tecla <kbd>Win</kbd>. El menú Inicio nativo se redirige a <kbd>Win</kbd> + <kbd>&#96;</kbd>.
+- **Modo permanente en el escritorio**：desactiva **Siempre en primer plano** y activa **Mantener visible** en **Configuración** para dejar TileWall en el escritorio como una ventana normal.
 
 ## Mosaicos e inicio
 
-- **Lanzamiento rápido para todo** — permite abrir accesos directos a aplicaciones, archivos, carpetas, enlaces web y enlaces a protocolos de aplicación registrados (como `steam://`).
-- **Varias formas de añadir elementos** — permite añadir elementos con el **botón derecho en el muro**, desde el **menú contextual clásico del Explorador de archivos** o el **nuevo menú contextual de Windows 11**. También puedes arrastrar los objetos directamente al muro.
-- **Importación por lotes desde varias fuentes** — desde la **página de importación**, importa en bloque desde la pantalla Inicio, el menú Inicio, el escritorio, las aplicaciones instaladas y las funciones del sistema. Admite filtrado automático, detección de grupos y filtrado manual.
-- **Exportación y uso compartido** — desde la **página de importación**, exporta el muro de mosaicos actual como un archivo ZIP para compartirlo y también puedes importar en cualquier momento una configuración ZIP guardada.
-- **Papelera de mosaicos** — los mosaicos que desancles irán a la papelera y podrás restaurarlos en cualquier momento desde **Importación - Papelera**.
+- **Lanzamiento rápido para todo**：permite abrir accesos directos a aplicaciones, archivos, carpetas, enlaces web y enlaces a protocolos de aplicación registrados (como `steam://`).
+- **Varias formas de añadir elementos**：permite añadir elementos con el **botón derecho en el muro**, desde el **menú contextual clásico del Explorador de archivos** o el **nuevo menú contextual de Windows 11**. También puedes arrastrar los objetos directamente al muro.
+- **Importación por lotes desde varias fuentes**：desde la **página de importación**, importa en bloque desde la pantalla Inicio, el menú Inicio, el escritorio, las aplicaciones instaladas y las funciones del sistema. Admite filtrado automático, detección de grupos y filtrado manual.
+- **Exportación y uso compartido**：desde la **página de importación**, exporta el muro de mosaicos actual como un archivo ZIP para compartirlo y también puedes importar en cualquier momento una configuración ZIP guardada.
+- **Papelera de mosaicos**：los mosaicos que desancles irán a la papelera y podrás restaurarlos en cualquier momento desde **Importación - Papelera**.
 
 ## Edición de mosaicos y puzles
 
-- **Edición visual de puzles** — haz clic con el botón izquierdo en las líneas de la cuadrícula de vista previa de la **página de edición de puzles** para dividir, o con el botón derecho para unir. Usa la rueda del ratón para ampliar o reducir, sin necesidad de programas externos de recorte de imágenes para crear una composición grande.
-- **Extracción de iconos de alta resolución** — al crear o editar un mosaico, elige **Icono automático** como primer plano para extraer automáticamente los iconos nativos de alta resolución de programas, accesos directos y paquetes de aplicaciones. Los sitios web más comunes ofrecen un icono sin conexión como alternativa.
-- **Mosaico de imagen** — al añadir o editar un mosaico, selecciona un único archivo de imagen como destino para que se detecte y active automáticamente el mosaico de imagen.
-- **Presentación dinámica de álbumes** — al añadir o editar un mosaico, selecciona una carpeta como destino para crear automáticamente un mosaico con presentación. Los cambios en las imágenes de la carpeta (añadir, eliminar o modificar) se sincronizan automáticamente.
-- **Aspecto personalizado** — cualquier mosaico normal, ya apunte a un archivo local o a un enlace de red, puede personalizarse en la página de edición como una imagen o un álbum en presentación.
-- **Edición por lotes** — haz clic con el botón derecho en el **título del grupo** y elige **Edición por lotes** para cambiar a la vez las propiedades y el aspecto de varios mosaicos.
+- **Edición visual de puzles**：haz clic con el botón izquierdo en las líneas de la cuadrícula de vista previa de la **página de edición de puzles** para dividir, o con el botón derecho para unir. Usa la rueda del ratón para ampliar o reducir, sin necesidad de programas externos de recorte de imágenes para crear una composición grande.
+- **Extracción de iconos de alta resolución**：al crear o editar un mosaico, elige **Icono automático** como primer plano para extraer automáticamente los iconos nativos de alta resolución de programas, accesos directos y paquetes de aplicaciones. Los sitios web más comunes ofrecen un icono sin conexión como alternativa.
+- **Mosaico de imagen**：al añadir o editar un mosaico, selecciona un único archivo de imagen como destino para que se detecte y active automáticamente el mosaico de imagen.
+- **Presentación dinámica de álbumes**：al añadir o editar un mosaico, selecciona una carpeta como destino para crear automáticamente un mosaico con presentación. Los cambios en las imágenes de la carpeta (añadir, eliminar o modificar) se sincronizan automáticamente.
+- **Aspecto personalizado**：cualquier mosaico normal, ya apunte a un archivo local o a un enlace de red, puede personalizarse en la página de edición como una imagen o un álbum en presentación.
+- **Edición por lotes**：haz clic con el botón derecho en el **título del grupo** y elige **Edición por lotes** para cambiar a la vez las propiedades y el aspecto de varios mosaicos.
 
 ## Diseño y disposición
 
-- **Disposición con empuje al arrastrar** — arrastra un mosaico o un grupo entero para cambiar libremente su posición. Los elementos cercanos se desplazan automáticamente.
-- **Ajuste del tamaño desde los bordes y pantalla completa** — arrastra los bordes del muro para cambiar su tamaño. Arrástralo hasta el borde de la pantalla para entrar en pantalla completa y hacia dentro para volver al modo de ventana.
-- **Anclaje a las cuatro esquinas** — en **Configuración**, elige cualquiera de las cuatro esquinas del escritorio como anclaje (por defecto, la inferior izquierda).
-- **Bloqueo del diseño** — activa **Bloquear distribución** en **Configuración** para fijar el tamaño del muro y la posición de los grupos. Al arrastrar un mosaico, los demás ya no se desplazarán.
+- **Disposición con empuje al arrastrar**：arrastra un mosaico o un grupo entero para cambiar libremente su posición. Los elementos cercanos se desplazan automáticamente.
+- **Ajuste del tamaño desde los bordes y pantalla completa**：arrastra los bordes del muro para cambiar su tamaño. Arrástralo hasta el borde de la pantalla para entrar en pantalla completa y hacia dentro para volver al modo de ventana.
+- **Anclaje a las cuatro esquinas**：en **Configuración**, elige cualquiera de las cuatro esquinas del escritorio como anclaje (por defecto, la inferior izquierda).
+- **Bloqueo del diseño**：activa **Bloquear distribución** en **Configuración** para fijar el tamaño del muro y la posición de los grupos. Al arrastrar un mosaico, los demás ya no se desplazarán.
 
 ## Aspecto y configuración
 
-- **Ocho idiomas** — en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés o español. De forma predeterminada, se usa el idioma del sistema.
-- **Tema claro y oscuro** — en **Configuración**, puedes cambiar entre el modo claro y el modo oscuro.
-- **Dos estilos visuales** — en **Configuración**, puedes elegir el **estilo de Windows 10** (la clásica sensación de líneas definidas y ángulos rectos) o el **estilo de Windows 11** (esquinas redondeadas modernas y una apariencia integrada con el sistema).
-- **Fondo personalizado** — en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica o una imagen personalizada, y ajustar libremente la transparencia.
-- **Cuadrícula de tablero** — en **Configuración**, puedes activar una cuadrícula de tablero para facilitar la alineación y disposición de los mosaicos.
-- **Inicio en modo menú** — activa **Lista del menú Inicio** en **Configuración** para mostrar la lista de aplicaciones junto al muro de mosaicos. Ambos comparten las mismas entradas.
-- **Aspecto inicial de los mosaicos** — en **Configuración**, define el estilo predeterminado de los mosaicos nuevos de una vez, sin tener que ajustarlos manualmente uno por uno.
-- **Menú contextual simplificado** — en **Configuración**, personaliza los elementos que aparecen en el menú contextual y oculta las funciones que no necesites.
+- **Ocho idiomas**：en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés o español. De forma predeterminada, se usa el idioma del sistema.
+- **Tema claro y oscuro**：en **Configuración**, puedes cambiar entre el modo claro y el modo oscuro.
+- **Dos estilos visuales**：en **Configuración**, puedes elegir el **estilo de Windows 10** (la clásica sensación de líneas definidas y ángulos rectos) o el **estilo de Windows 11** (esquinas redondeadas modernas y una apariencia integrada con el sistema).
+- **Fondo personalizado**：en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica o una imagen personalizada, y ajustar libremente la transparencia.
+- **Cuadrícula de tablero**：en **Configuración**, puedes activar una cuadrícula de tablero para facilitar la alineación y disposición de los mosaicos.
+- **Inicio en modo menú**：activa **Lista del menú Inicio** en **Configuración** para mostrar la lista de aplicaciones junto al muro de mosaicos. Ambos comparten las mismas entradas.
+- **Aspecto inicial de los mosaicos**：en **Configuración**, define el estilo predeterminado de los mosaicos nuevos de una vez, sin tener que ajustarlos manualmente uno por uno.
+- **Menú contextual simplificado**：en **Configuración**, personaliza los elementos que aparecen en el menú contextual y oculta las funciones que no necesites.
 
 ## Funcionalidades previstas
 

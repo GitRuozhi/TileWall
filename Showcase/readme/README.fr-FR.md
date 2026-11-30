@@ -43,14 +43,14 @@ Utilisez-le comme un mur de vignettes autonome aux côtés du menu système avec
 
 Conçu sur l'architecture native WinUI 3 de Microsoft pour Windows 10 et Windows 11 (x64 et ARM64), open source, gratuit, léger et sans publicité.
 
-- **Installation officielle** — [**Ouvrir le Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
-- **Package d’installation** — [Télécharger le package d’installation EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Archive portable** — [Télécharger l’archive portable](https://github.com/GitRuozhi/TileWall/releases/latest)
-- **Emplacement des données** — `%LOCALAPPDATA%\TileWall`
+- **Installation officielle**：[**Ouvrir le Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **Package d’installation**：[Télécharger le package d’installation EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Archive portable**：[Télécharger l’archive portable](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Emplacement des données**：`%LOCALAPPDATA%\TileWall`
 
 ## Aperçu
 
-Ouverture et réorganisation par glisser-déposer
+Ouverture et réorganisation par glisser-déposer：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.webp">
@@ -59,7 +59,7 @@ Ouverture et réorganisation par glisser-déposer
 </p>
 <p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-fr-FR.gif">GIF</a>.</sub></p>
 
-Édition de puzzle
+Édition de puzzle：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.webp">
@@ -68,7 +68,7 @@ Ouverture et réorganisation par glisser-déposer
 </p>
 <p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-fr-FR.gif">GIF</a>.</sub></p>
 
-Glisser-déposer libre
+Glisser-déposer libre：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.webp">
@@ -77,7 +77,7 @@ Glisser-déposer libre
 </p>
 <p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-fr-FR.gif">GIF</a>.</sub></p>
 
-Importation
+Importation：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.webp">
@@ -86,7 +86,7 @@ Importation
 </p>
 <p align="center"><sub>Cette image est animée. Si elle reste fixe, vous pouvez ouvrir séparément les versions <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.webp">WebP</a> et <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-fr-FR.gif">GIF</a>.</sub></p>
 
-Ajout par clic droit
+Ajout par clic droit：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-fr-FR.webp">
@@ -97,46 +97,46 @@ Ajout par clic droit
 
 ## Ouverture et prise de contrôle
 
-- **Ouverture par raccourci clavier** — Appuyez sur <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1) pour afficher le mur de vignettes, sans interférer avec le menu natif du système.
-- **Masquage automatique** — le mur se replie automatiquement lorsque vous appuyez sur <kbd>ESC</kbd>, lancez une cible ou perdez le focus en cliquant à l’extérieur.
-- **Prise en charge du bouton Démarrer** — activez **Intercepter les boutons Win de la barre des tâches** dans **Paramètres** pour afficher le mur de vignettes en cliquant sur le bouton Démarrer de la barre des tâches.
-- **Remplacement de la touche Win du clavier** — activez **Remplacer les touches Win du clavier** dans **Paramètres** pour afficher directement le mur de vignettes avec la touche <kbd>Win</kbd> . Le menu Démarrer natif est alors redirigé vers <kbd>Win</kbd> + <kbd>&#96;</kbd>.
-- **Mode permanent sur le bureau** — désactivez **Toujours au premier plan** et activez **Rester visible** dans **Paramètres** pour laisser TileWall sur le bureau comme une fenêtre ordinaire.
+- **Ouverture par raccourci clavier**：Appuyez sur <kbd>Win</kbd> + <kbd>&#96;</kbd> (à gauche du 1) pour afficher le mur de vignettes, sans interférer avec le menu natif du système.
+- **Masquage automatique**：le mur se replie automatiquement lorsque vous appuyez sur <kbd>ESC</kbd>, lancez une cible ou perdez le focus en cliquant à l’extérieur.
+- **Prise en charge du bouton Démarrer**：activez **Intercepter les boutons Win de la barre des tâches** dans **Paramètres** pour afficher le mur de vignettes en cliquant sur le bouton Démarrer de la barre des tâches.
+- **Remplacement de la touche Win du clavier**：activez **Remplacer les touches Win du clavier** dans **Paramètres** pour afficher directement le mur de vignettes avec la touche <kbd>Win</kbd> . Le menu Démarrer natif est alors redirigé vers <kbd>Win</kbd> + <kbd>&#96;</kbd>.
+- **Mode permanent sur le bureau**：désactivez **Toujours au premier plan** et activez **Rester visible** dans **Paramètres** pour laisser TileWall sur le bureau comme une fenêtre ordinaire.
 
 ## Vignettes et lancement
 
-- **Lancement rapide polyvalent** — lancez des raccourcis d’applications, des fichiers, des dossiers, des liens Web et des liens de protocoles d’application enregistrés (par exemple `steam://`).
-- **Plusieurs méthodes d’ajout** — ajoutez des éléments par **clic droit sur le mur**, dans le **menu contextuel classique de l’Explorateur de fichiers**, dans le **nouveau menu contextuel de Windows 11**, ou faites-les simplement glisser sur le mur.
-- **Importation groupée depuis plusieurs sources** — dans la **page d’importation**, importez en masse depuis l’écran d’accueil, le menu Démarrer, le bureau, les applications installées et les fonctionnalités système, avec filtrage automatique, détection des groupes et filtrage manuel.
-- **Exportation et partage** — dans la **page d’importation**, exportez le mur de vignettes actuel dans un fichier ZIP à partager, ou importez à tout moment une configuration ZIP enregistrée.
-- **Corbeille des vignettes** — les vignettes désépinglées vont dans la corbeille et peuvent être restaurées à tout moment depuis **Page d’importation - Corbeille**.
+- **Lancement rapide polyvalent**：lancez des raccourcis d’applications, des fichiers, des dossiers, des liens Web et des liens de protocoles d’application enregistrés (par exemple `steam://`).
+- **Plusieurs méthodes d’ajout**：ajoutez des éléments par **clic droit sur le mur**, dans le **menu contextuel classique de l’Explorateur de fichiers**, dans le **nouveau menu contextuel de Windows 11**, ou faites-les simplement glisser sur le mur.
+- **Importation groupée depuis plusieurs sources**：dans la **page d’importation**, importez en masse depuis l’écran d’accueil, le menu Démarrer, le bureau, les applications installées et les fonctionnalités système, avec filtrage automatique, détection des groupes et filtrage manuel.
+- **Exportation et partage**：dans la **page d’importation**, exportez le mur de vignettes actuel dans un fichier ZIP à partager, ou importez à tout moment une configuration ZIP enregistrée.
+- **Corbeille des vignettes**：les vignettes désépinglées vont dans la corbeille et peuvent être restaurées à tout moment depuis **Page d’importation - Corbeille**.
 
 ## Édition des vignettes et mosaïques
 
-- **Mosaïque visuelle** — sur les lignes de la grille d’aperçu de la **page d’édition de mosaïque**, faites un clic gauche pour découper et un clic droit pour fusionner . Le zoom à la molette permet de composer une grande image sans logiciel externe de découpe.
-- **Extraction d’icônes haute résolution** — lors de la création ou de l’édition d’une vignette, choisissez **Icône automatique** pour extraire automatiquement les icônes natives haute résolution des programmes, des raccourcis et des packages d’applications . Les sites Web courants proposent une icône hors ligne de secours.
-- **Vignette image** — lors de l’ajout ou de l’édition d’une vignette, choisissez un seul fichier image comme cible pour détecter et activer automatiquement la vignette image.
-- **Diaporama d’album dynamique** — lors de l’ajout ou de l’édition d’une vignette, choisissez un dossier comme cible pour créer automatiquement une vignette diaporama . Les ajouts, suppressions ou modifications d’images dans le dossier sont synchronisés automatiquement.
-- **Apparence personnalisée** — toute vignette ordinaire, qu’elle pointe vers un fichier local ou un lien réseau, peut être personnalisée dans la page d’édition sous forme d’image ou d’album en diaporama.
-- **Édition groupée** — faites un clic droit sur le **titre du groupe** et choisissez **Modification par lot** pour modifier simultanément les propriétés et l’apparence de plusieurs vignettes.
+- **Mosaïque visuelle**：sur les lignes de la grille d’aperçu de la **page d’édition de mosaïque**, faites un clic gauche pour découper et un clic droit pour fusionner . Le zoom à la molette permet de composer une grande image sans logiciel externe de découpe.
+- **Extraction d’icônes haute résolution**：lors de la création ou de l’édition d’une vignette, choisissez **Icône automatique** pour extraire automatiquement les icônes natives haute résolution des programmes, des raccourcis et des packages d’applications . Les sites Web courants proposent une icône hors ligne de secours.
+- **Vignette image**：lors de l’ajout ou de l’édition d’une vignette, choisissez un seul fichier image comme cible pour détecter et activer automatiquement la vignette image.
+- **Diaporama d’album dynamique**：lors de l’ajout ou de l’édition d’une vignette, choisissez un dossier comme cible pour créer automatiquement une vignette diaporama . Les ajouts, suppressions ou modifications d’images dans le dossier sont synchronisés automatiquement.
+- **Apparence personnalisée**：toute vignette ordinaire, qu’elle pointe vers un fichier local ou un lien réseau, peut être personnalisée dans la page d’édition sous forme d’image ou d’album en diaporama.
+- **Édition groupée**：faites un clic droit sur le **titre du groupe** et choisissez **Modification par lot** pour modifier simultanément les propriétés et l’apparence de plusieurs vignettes.
 
 ## Mise en page et disposition
 
-- **Réorganisation par poussée au glisser-déposer** — faites glisser une vignette seule ou un groupe entier pour ajuster librement leur position . Les éléments voisins se déplacent automatiquement.
-- **Redimensionnement par les bords et plein écran** — faites glisser les bords du mur pour ajuster sa taille . Faites-le glisser jusqu’au bord de l’écran pour passer en plein écran, puis ramenez-le vers l’intérieur pour retrouver le mode fenêtré.
-- **Positionnement par ancrage aux quatre coins** — dans **Paramètres**, choisissez l’un des quatre coins du bureau comme ancrage (en bas à gauche par défaut).
-- **Verrouillage de la disposition** — activez **Verrouiller la disposition** dans **Paramètres** pour fixer la taille du mur et la position des groupes . Les autres vignettes ne seront plus poussées lors du déplacement d’une vignette.
+- **Réorganisation par poussée au glisser-déposer**：faites glisser une vignette seule ou un groupe entier pour ajuster librement leur position . Les éléments voisins se déplacent automatiquement.
+- **Redimensionnement par les bords et plein écran**：faites glisser les bords du mur pour ajuster sa taille . Faites-le glisser jusqu’au bord de l’écran pour passer en plein écran, puis ramenez-le vers l’intérieur pour retrouver le mode fenêtré.
+- **Positionnement par ancrage aux quatre coins**：dans **Paramètres**, choisissez l’un des quatre coins du bureau comme ancrage (en bas à gauche par défaut).
+- **Verrouillage de la disposition**：activez **Verrouiller la disposition** dans **Paramètres** pour fixer la taille du mur et la position des groupes . Les autres vignettes ne seront plus poussées lors du déplacement d’une vignette.
 
 ## Apparence et paramètres
 
-- **Huit langues** — dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français ou l’espagnol . La langue suit le système par défaut.
-- **Thèmes clair et sombre** — dans **Paramètres**, passez du mode clair au mode sombre et inversement.
-- **Deux styles visuels** — dans **Paramètres**, choisissez le **style Windows 10** (finitions classiques, anguleuses et à angles droits) ou le **style Windows 11** (angles arrondis modernes et harmonie avec le visuel du système).
-- **Arrière-plan personnalisé** — dans **Paramètres**, choisissez un effet de verre dépoli, Mica ou une image personnalisée et réglez librement la transparence.
-- **Grille en damier** — dans **Paramètres**, activez l’affichage d’une grille en damier pour faciliter l’alignement et la disposition des vignettes.
-- **Démarrer en mode menu** — activez **Liste du menu Démarrer** dans **Paramètres** pour afficher la liste des applications à côté du mur de vignettes . Les deux partagent les mêmes entrées.
-- **Apparence initiale des vignettes** — dans **Paramètres**, définissez uniformément le style par défaut des nouvelles vignettes sans avoir à les ajuster une par une.
-- **Menu contextuel simplifié** — dans **Paramètres**, personnalisez les éléments du menu contextuel et masquez les fonctions inutiles.
+- **Huit langues**：dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français ou l’espagnol . La langue suit le système par défaut.
+- **Thèmes clair et sombre**：dans **Paramètres**, passez du mode clair au mode sombre et inversement.
+- **Deux styles visuels**：dans **Paramètres**, choisissez le **style Windows 10** (finitions classiques, anguleuses et à angles droits) ou le **style Windows 11** (angles arrondis modernes et harmonie avec le visuel du système).
+- **Arrière-plan personnalisé**：dans **Paramètres**, choisissez un effet de verre dépoli, Mica ou une image personnalisée et réglez librement la transparence.
+- **Grille en damier**：dans **Paramètres**, activez l’affichage d’une grille en damier pour faciliter l’alignement et la disposition des vignettes.
+- **Démarrer en mode menu**：activez **Liste du menu Démarrer** dans **Paramètres** pour afficher la liste des applications à côté du mur de vignettes . Les deux partagent les mêmes entrées.
+- **Apparence initiale des vignettes**：dans **Paramètres**, définissez uniformément le style par défaut des nouvelles vignettes sans avoir à les ajuster une par une.
+- **Menu contextuel simplifié**：dans **Paramètres**, personnalisez les éléments du menu contextuel et masquez les fonctions inutiles.
 
 ## Fonctionnalités prévues
 
