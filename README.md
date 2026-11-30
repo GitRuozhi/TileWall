@@ -16,181 +16,157 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-V1.53-0078D4?style=flat-square" alt="Version V1.53">
-  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Windows 10 and 11">
-  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 interface languages">
-  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Free">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Version V1.60">
+  <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Free">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="For Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
+  <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
+  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 languages">
 </p>
 
 <p align="center">
-  <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>Install from Microsoft Store</strong></a> ·
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest">Offline installer</a> ·
+  <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><strong>Official installation</strong></a> ·
   <a href="https://github.com/GitRuozhi/TileWall/discussions">Feedback</a> ·
   <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">Chat</a>
 </p>
 
-
-
 https://github.com/user-attachments/assets/bab65f40-d8f2-4264-85ab-ded99de349f0
 
-## **Come back to life, my tiles!**
+## **Rise Again, My Tiles!**
 
-**TileWall** faithfully recreates the classic Windows 10 tile Start menu and Start screen experience on Windows 11. Click a tile to launch, right-click to manage, and drag to rearrange — it all works exactly as before, with nothing new to learn.
+**TileWall** fully recreates the familiar experience of the classic Windows 10 tile Start menu and Start screen on Windows 11. Click tiles to launch, right-click to manage them, and drag freely to arrange your layout—just like before, with no need to readjust.
 
-Use it as a standalone launcher alongside the system menu and summon it with **Win + ~** (the key left of 1), or replace the system Start menu so the **Win** key or the Start button opens TileWall. Either way it follows your habits.
+Use it as a standalone launch wall alongside the system menu and bring it up with <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1), or replace the system Start menu directly and summon TileWall with one press of the Win key or a click on the Start button. It fully respects the way you like to work.
 
-Built on Microsoft's native WinUI 3 framework for Windows 10 and 11 on x64 and ARM64. Open source, free, lightweight, and ad-free.
+Built on Microsoft's native WinUI 3 architecture, adapted for Windows 10 and Windows 11, with support for x64 and ARM64. Open source, free, lightweight, and ad-free.
 
-Official install: [**Open Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **Official installation** — [**Open Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
+- **Installer** — [Download the EXE installer](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Portable archive** — [Download the portable archive](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **Data location** — `%LOCALAPPDATA%\TileWall`
 
-Offline installer: [Download the EXE offline installer](https://github.com/GitRuozhi/TileWall/releases/latest)
+## Preview
 
-Portable archive: [Download the portable archive](https://github.com/GitRuozhi/TileWall/releases/latest)
-
-Data location: `%LOCALAPPDATA%\TileWall`
-
-
+Bring up and drag to adjust
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="Showcase/readme/images/hero-en-US.webp">
-    <img src="Showcase/readme/images/hero-en-US.gif" width="1280" alt="Showing, resizing, and switching to full screen">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.gif" width="1280" alt="Bring up and drag to adjust">
   </picture>
 </p>
-<p align="center"><sub>This is an animated image. If it doesn't play, view the <a href="Showcase/readme/images/hero-en-US.webp">WebP</a> or <a href="Showcase/readme/images/hero-en-US.gif">GIF</a> separately.</sub></p>
+<p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-en-US.gif">GIF</a> versions separately.</sub></p>
 
-## Puzzles, pictures, and albums
-
-No more splitting and aligning pictures by hand. Do it all on one page!
-
-Set a picture as the target, and **TileWall** automatically makes it a picture tile.
-
-Set a folder containing supported pictures as the target, and **TileWall** automatically turns it into a rotating album. Add or remove pictures in the folder, and the album updates automatically, with no changes needed in the editor.
-
-You can also customize an ordinary shortcut tile with a picture or an album.
-
-In puzzle mode, left- or right-click the internal grid lines in the preview to split or merge sections. Scroll the mouse wheel to quickly adjust the image zoom.
-
+Collage editing
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="Showcase/readme/images/puzzle-edit-en-US.webp">
-    <img src="Showcase/readme/images/puzzle-edit-en-US.gif" width="476" alt="Splitting, merging, and zooming a puzzle">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.gif" width="476" alt="Collage editing">
   </picture>
 </p>
-<p align="center"><sub>This is an animated image. If it doesn't play, view the <a href="Showcase/readme/images/puzzle-edit-en-US.webp">WebP</a> or <a href="Showcase/readme/images/puzzle-edit-en-US.gif">GIF</a> separately.</sub></p>
+<p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-en-US.gif">GIF</a> versions separately.</sub></p>
 
-## Recreate the Windows 10 Start menu experience
-
-Press <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1, without Shift), and the tile wall appears. By default, it hides after you successfully launch an item or move focus elsewhere.
-
-Want it to stay on your desktop like a regular app? Turn off Always on top and turn on Stay visible.
-
-Drag tiles to rearrange them, or drag a group title to move the whole group. Arrange the wall to suit the way you work.
-
-Drag the wall's edges to resize the window, or switch between full-screen and windowed modes in Settings. In full screen, drag a resizable edge or corner inward to return to windowed mode.
-
-All four desktop corners can be anchors, giving you more freedom than the native Start menu.
-
-Once you're happy with your layout, turn on **Lock layout** in Settings to keep the wall's visible size, anchor, and group positions fixed. Individual tiles can still move into empty space in existing groups where they fit, without pushing other content aside. The lock stays on after a restart.
-
-You can also enable **Replace system Start (experimental)** in Settings to open TileWall with the Windows key or a click on the Start button. Turn the option off whenever you want the Windows key and Start button to open the native Start menu again.
-
+Free dragging
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="Showcase/readme/images/wall-drag-en-US.webp">
-    <img src="Showcase/readme/images/wall-drag-en-US.gif" width="1012" alt="Moving tiles and groups">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.gif" width="1012" alt="Free dragging">
   </picture>
 </p>
-<p align="center"><sub>This is an animated image. If it doesn't play, view the <a href="Showcase/readme/images/wall-drag-en-US.webp">WebP</a> or <a href="Showcase/readme/images/wall-drag-en-US.gif">GIF</a> separately.</sub></p>
+<p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-en-US.gif">GIF</a> versions separately.</sub></p>
 
-## More features
-
-Tiles can open files, folders, shortcuts, and websites, as well as app protocol links registered with Windows, such as Steam links.
-
-Put your programs, folders, files, and websites on one wall to make your own all-in-one launchpad.
-
-Create tiles from the wall's right-click menu or use the classic File Explorer context menu.
-
-Automatic icons can use native high-resolution resources from programs, shortcuts, and app packages, selecting a suitable size for display. Offline icons for popular websites are included too. Prefer your own look? You can always choose a picture yourself.
-
-Want to set things up quickly? The import page can add tiles in batches from the Start menu, desktop, installed apps, Windows system features, and wall files. Search the list, let TileWall filter and group items for you, and skip adding them one at a time.
-
-Export selected tiles, puzzles, and albums as a ZIP share file, or import a tile wall shared by someone else.
-
-Unpinned tiles go to TileWall's Recycle Bin. Restore them whenever you need them from Import and export → Recycle Bin.
-
-If you miss the Start menu too, turn on **Start menu list** in Settings. The list and tiles appear side by side, giving you access to the same launchable items.
-
+Import
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="Showcase/readme/images/start-import-en-US.webp">
-    <img src="Showcase/readme/images/start-import-en-US.gif" width="1012" alt="Selecting items in a batch and viewing the import result">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.gif" width="1012" alt="Import">
   </picture>
 </p>
-<p align="center"><sub>This is an animated image. If it doesn't play, view the <a href="Showcase/readme/images/start-import-en-US.webp">WebP</a> or <a href="Showcase/readme/images/start-import-en-US.gif">GIF</a> separately.</sub></p>
+<p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-en-US.gif">GIF</a> versions separately.</sub></p>
 
-In File Explorer, right-click any file and choose “Add to TileWall” to create a tile.
-
+Add via right-click
 <p align="center">
   <picture>
-    <source type="image/webp" srcset="Showcase/readme/images/desktop-add-en-US.webp">
-    <img src="Showcase/readme/images/desktop-add-en-US.gif" width="1280" alt="Add a tile from the File Explorer context menu">
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-en-US.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-en-US.gif" width="1280" alt="Add via right-click">
   </picture>
 </p>
-<p align="center"><sub>This is an animated image. If it doesn't play, view the <a href="Showcase/readme/images/desktop-add-en-US.webp">WebP</a> or <a href="Showcase/readme/images/desktop-add-en-US.gif">GIF</a> separately.</sub></p>
+<p align="center"><sub>This is an animated image. If it does not play, open the <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-en-US.webp">WebP</a> and <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-en-US.gif">GIF</a> versions separately.</sub></p>
 
+## Opening TileWall & Taking Over Start
 
-## Coming soon
+- **Show with a shortcut** — Press <kbd>Win</kbd> + <kbd>&#96;</kbd> (the key to the left of 1) to bring up the tile wall without interfering with the native system menu.
+- **Auto-hide** — Automatically hides when you press <kbd>ESC</kbd>, launch a target, or click outside and lose focus.
+- **Take over the Start button** — In **Settings**, turn on **Capture taskbar Win buttons**. Clicking the taskbar Start button will then bring up the tile wall.
+- **Replace the keyboard Win key** — In **Settings**, turn on **Replace keyboard Win keys** to bring up the tile wall directly with the <kbd>Win</kbd> key. The native system Start menu is redirected to <kbd>Win</kbd> + <kbd>&#96;</kbd>.
+- **Always-visible desktop mode** — In **Settings**, turn off **Always on top** and turn on **Stay visible** to let TileWall stay on the desktop like a regular window.
 
-These features are being planned or explored. Stay tuned:
+## Tiles & Launching
 
-- Bulk editing
+- **Versatile quick launch** — Supports launching app shortcuts, files, folders, web links, and registered app protocol links (such as `steam://`).
+- **Multiple ways to add** — Add from the **wall's right-click menu**, **File Explorer's classic context menu**, or the **new Windows 11 context menu**, or simply drag objects onto the wall.
+- **Bulk import from multiple sources** — On the **Import page**, import items in bulk from the Start screen, Start menu, desktop, installed apps, and system features, with automatic filtering, group recognition, and manual filtering.
+- **Export & share** — On the **Import page**, export the current tile wall as a ZIP share file or import a saved ZIP configuration at any time.
+- **Tile recycle bin** — Unpinned tiles go to the recycle bin, where you can restore them at any time from **Import page - Recycle Bin**.
 
+## Tile Editing & Collages
+
+- **Visual collage editing** — On the preview grid lines in the **Collage editor**, left-click to split and right-click to merge. Zoom with the mouse wheel. Create large image collages without external image-cropping software.
+- **High-resolution icon extraction** — When creating or editing a tile, choose **Automatic icon** for the foreground to automatically extract native high-resolution icons from programs, shortcuts, and app packages. Common websites have an offline icon fallback.
+- **Image tiles** — When adding or editing a tile, select a single image file as the target. It is automatically recognized and enabled as an image tile.
+- **Dynamic photo album slideshow** — When adding or editing a tile, select a folder as the target to automatically create a slideshow tile. Changes to the images in the folder are synced automatically.
+- **Custom appearance** — Any regular tile, whether it links to a local file or a web address, can be customized on the edit page to use an image or a slideshow album.
+- **Bulk editing** — Right-click a **group title** and choose **Batch edit** to change the properties and appearance of multiple tiles at once.
+
+## Layout & Arrangement
+
+- **Drag-to-shift layout** — Drag a single tile or an entire group to freely change its position. Surrounding elements automatically shift.
+- **Edge resizing & full screen** — Drag the edge of the wall to resize it. Drag it to the edge of the screen to enter full-screen mode, then drag it back to restore window mode.
+- **Four-corner anchoring** — In **Settings**, choose any of the four desktop corners as the anchor (lower left by default).
+- **Layout lock** — Turn on **Lock layout** in **Settings** to fix the wall size and group positions so dragging tiles no longer shifts other tiles.
+
+## Appearance & Settings
+
+- **Eight languages** — In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, and Spanish. The default follows the system language.
+- **Light and dark themes** — In **Settings**, switch between light and dark mode.
+- **Two visual styles** — In **Settings**, switch between **Windows 10 style** (a classic, crisp look with right angles) and **Windows 11 style** (modern rounded corners that blend with the system's visual design).
+- **Custom backgrounds** — In **Settings**, choose acrylic, Mica, or a custom image background and freely adjust its opacity.
+- **Checkerboard grid** — In **Settings**, turn on a checkerboard grid to help align and arrange tiles.
+- **Menu-style Start** — Turn on **Start menu list** in **Settings** to display the app list and tile wall side by side, sharing the same set of shortcuts.
+- **Default tile appearance** — In **Settings**, set a preset default style for new tiles so you don't have to adjust each one manually.
+- **Simplified right-click menu** — In **Settings**, customize which items appear in the right-click menu and hide features you don't need.
+
+## Planned
+
+- Live tiles
 - Multi-monitor support
-
 - Native widget - Clock
-
 - Native widget - Monthly calendar
-
-- Native widget - Recent and frequent items
-
-- Other native widgets
-
-- Full keyboard navigation and accessibility support
-
+- Native widget - Recently and frequently used
+- Native widget - Filtering and search
+- More native widgets
+- Full keyboard operation and accessibility support
 
 ## Delivered
 
-These requests have been delivered:
-
+- Bulk editing
 - Layout lock
-
-- System Start replacement
-
+- Replace the system Start menu
 - Tile wall sharing
-
 - More system import sources
-
-- Tile Recycle Bin
-
-- Native high-resolution icons for EXE programs and Windows apps
-
+- Tile recycle bin
+- Native high-resolution icons for EXE software and Windows apps
 - High-resolution icons for popular websites
-
-- Available on the Microsoft Store
-
+- Listed in the Microsoft Store
 - Native ARM64 support
+- Eight languages
 
-- Eight interface languages, with system-language detection or manual selection
+## Discussion & Feedback
 
-## Chat and feedback
+Click [Discussions](https://github.com/GitRuozhi/TileWall/discussions) to leave feedback, questions, new ideas, or show off your tile wall.
 
-Visit [Discussions](https://github.com/GitRuozhi/TileWall/discussions) to share feedback, report problems, suggest ideas, or show off your tile wall.
+Click [Chat with us](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) to join the QQ group. Everyone is welcome to chat and shoot the breeze.
 
-Click [Join the chat](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT) to join the QQ group. Come chat and hang out!
-
-Could you leave me a little Star? Pretty, pretty please! (｡•́︿•̀｡)
+Please leave a Star—onegai! (｡•́︿•̀｡)
