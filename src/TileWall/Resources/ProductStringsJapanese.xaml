@@ -189,6 +189,7 @@
   <x:String x:Key="Wall.Import">インポートとエクスポート</x:String>
   <x:String x:Key="Wall.Settings">設定</x:String>
   <x:String x:Key="Wall.Exit">TileWall を終了</x:String>
+  <x:String x:Key="Wall.EditSourceTile">元のタイルを編集</x:String>
   <x:String x:Key="Wall.Edit">編集</x:String>
   <x:String x:Key="Wall.Remove">ピン留めを外す</x:String>
   <x:String x:Key="Wall.Admin">管理者として実行</x:String>
@@ -501,6 +502,7 @@
   <x:String x:Key="MenuStart.Expand">グループを展開</x:String>
   <x:String x:Key="MenuStart.Collapse">グループを折りたたむ</x:String>
   <x:String x:Key="MenuStart.Unnamed">- 名前のないグループ {0:00} -</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">最近使った項目はまだありません。</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">画面にすべての内容が収まりません。レイアウトは保持されています。縦横にスクロールして表示できます。</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">画面が変わりました。現在の調整は未保存です。{0} 秒間安定するとレイアウトを保存します。</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">画面に合わせたレイアウトを保存しました（{0} 列 × {1} 行）。</x:String>
@@ -611,6 +613,7 @@
   <x:String x:Key="Recycle.Continue">続行</x:String>
   <x:String x:Key="Recycle.UnpinBatch">今回ピン留めを外す項目:</x:String>
   <x:String x:Key="Import.PreparingImages">アイコンを準備中… 検証済みの選択項目は今すぐ追加できます。</x:String>
+  <x:String x:Key="Import.Group.WindowsApps">Windows アプリ</x:String>
   <x:String x:Key="Import.Filter">フィルター</x:String>
   <x:String x:Key="Import.Filter.Placeholder">名前を入力</x:String>
   <x:String x:Key="Import.Option.SystemGroups">システム機能は既に種類別にグループ化されています。</x:String>
@@ -921,17 +924,25 @@
     <x:String x:Key="Wall.CaptureRead">デスクトップの画像を読み取れませんでした。</x:String>
     <x:String x:Key="Wall.CaptureCrop">各ディスプレイの背景を切り出せませんでした。</x:String>
     <x:String x:Key="Wall.CapturePresentation">擬似アクリル背景を準備できませんでした。</x:String>
-    <x:String x:Key="Search.Input">入力してタイルを絞り込み、Enter キーで Windows 検索を開きます。</x:String>
+    <x:String x:Key="Search.Input">タイルを絞り込み、Enter キーで検索画面を開きます。</x:String>
     <x:String x:Key="Search.DragHandle">ドラッグして絞り込みと検索を移動</x:String>
     <x:String x:Key="Search.Component">絞り込みと検索</x:String>
     <x:String x:Key="Search.Compact">狭い</x:String>
     <x:String x:Key="Search.FullWidth">広い</x:String>
     <x:String x:Key="Search.Duplicate">このウォールには絞り込みと検索のコンポーネントが既にあります。</x:String>
     <x:String x:Key="Search.Failed">Windows 検索にキーワードを渡せませんでした。</x:String>
+    <x:String x:Key="Search.OpenFailed">Windows 検索を開けませんでした。</x:String>
     <x:String x:Key="Clock.Night">深夜</x:String>
     <x:String x:Key="Clock.EarlyMorning">早朝</x:String>
     <x:String x:Key="Clock.Morning">午前</x:String>
     <x:String x:Key="Clock.Midday">正午</x:String>
     <x:String x:Key="Clock.Afternoon">午後</x:String>
     <x:String x:Key="Clock.Evening">夜</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">最近使った項目</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">最近使った項目のグループを削除</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">最近使った項目</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">更新プログラムを自動で確認する</x:String>
+    <x:String x:Key="Update.Available">新しいバージョンが見つかりました！</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store を開く</x:String>
+    <x:String x:Key="Update.ViewRelease">新しいバージョンを表示</x:String>
 </ResourceDictionary>

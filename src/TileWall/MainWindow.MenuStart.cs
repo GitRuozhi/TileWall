@@ -22,7 +22,8 @@ public sealed partial class MainWindow
         try { expansion = _menuStateStore.Read(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { AppLog.Warn("MenuStart", $"UI preference could not be read: {ex.GetType().Name}"); }
-        _menuStart = new MenuStartView(Surface, _images, LaunchMember, () => Scale,
+        _menuStart = new MenuStartView(Surface, _images, LaunchMember,
+            () => OpenSearchFromMenu(ShowTransientStatus), () => Scale,
             () => !_windowClosing && !ShutdownStarted, expansion, SaveMenuExpansion);
         WallRoot.Children.Insert(1, _menuStart.Element);
         _puzzles.FrameChanged += UpdateMenuFrames;

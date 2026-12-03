@@ -30,8 +30,11 @@ public sealed partial class MainWindow
         if (original.Generation != snapshot.Generation) throw new ImportSourceChangedException("The export source changed.");
 
         var projection = snapshot.Content.ToDocument();
-        var geometry = WallLayoutEngine.Measure(projection, _metrics);
-        var groups = projection.Lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
+        var lanes = snapshot.Content.HasRecentlyUsedGroup
+            ? WallSurface.AppendRecentlyUsedPreviewGroup(projection.Lanes) : projection.Lanes;
+        var geometry = snapshot.Content.HasRecentlyUsedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics)
+            : WallLayoutEngine.Measure(projection, _metrics);
+        var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var projectedMembers = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);
         var externalFrames = new Dictionary<string, PuzzleFrame>(StringComparer.Ordinal);
         foreach (var member in original.EnumerateAllMembers())
@@ -69,7 +72,7 @@ public sealed partial class MainWindow
         foreach (var group in geometry.Groups)
         {
             var titleBounds = WallGroupVisualFactory.TitleControlBounds(group.TitleBounds, _metrics.TitleInteractionHeight);
-            var title = WallGroupVisualFactory.Label(groups[group.GroupId].Title, titleBounds.Width);
+            var title = WallGroupVisualFactory.Label(WallSurface.GroupTitle(groups[group.GroupId]), titleBounds.Width);
             title.Height = titleBounds.Height;
             title.Padding = new Thickness(5, 0, 0, 0);
             Place(title, titleBounds);

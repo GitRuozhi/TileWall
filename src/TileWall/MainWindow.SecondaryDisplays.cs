@@ -64,6 +64,7 @@ public sealed partial class MainWindow
             wall = new SecondaryWallWindow(display, _snapshotSlot, TrackAppearanceWork, _runtimeScope.IsTest,
                 _images, _menuStart.ExpandedGroups);
             _secondaryWalls.Add(id, wall);
+            wall.Surface.ReadRecentItems = () => _recentItems;
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
             wall.Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
@@ -72,6 +73,7 @@ public sealed partial class MainWindow
             wall.Surface.ReadCommittedMenuSettings = () => Settings;
             wall.Surface.MemberInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
             wall.MenuEntryInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
+            wall.MenuSearchInvoked += () => OpenSearchFromMenu(wall.ShowStatus);
             wall.Surface.MemberAdminRequested += member => LaunchMember(member, elevated: true, reportFailure: wall.ShowStatus);
             wall.Surface.SearchQueryChanged += UpdateSearchQuery;
             wall.Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, wall.ShowStatus);

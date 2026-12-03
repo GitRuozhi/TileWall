@@ -17,6 +17,14 @@ public sealed record WallDocument
     [JsonIgnore]
     internal UserDataFormatMetadata? StorageMetadata { get; init; }
 
+    [JsonIgnore]
+    internal IReadOnlyList<RecentUsageEntry> RecentUsage { get; init; } = [];
+
+    [JsonIgnore]
+    internal IReadOnlyList<RecentSeed> RecentSeeds { get; init; } = [];
+
+    internal const int RecentSeedLimit = WallLayoutEngine.CellsPerLane * RecentUsageRules.GroupRows;
+
     public const int CurrentSchemaVersion = 6;
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
     public long Generation { get; init; }
@@ -33,6 +41,9 @@ public sealed record WallDocument
     /// <summary>All formally owned members, including retained unpinned content.</summary>
     public IEnumerable<WallMember> EnumerateAllMembers() =>
         Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members).Concat(InactiveMembers);
+
+    internal IEnumerable<WallMember> EnumerateOwnedMembers() =>
+        EnumerateAllMembers().Concat(RecentSeeds.Select(seed => seed.Source));
 
     public static WallDocument Empty(int columns, int rows) => new()
     {
@@ -58,6 +69,10 @@ public sealed record StartGroup
 
     public required string Id { get; init; }
     public string? Title { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public StartGroupKind Kind { get; init; }
+    [JsonIgnore]
+    public bool IsRecentlyUsed => Kind == StartGroupKind.RecentlyUsed;
     public required IReadOnlyList<WallMember> Members { get; init; }
     /// <summary>Retains the group footprint after locked moves, including an empty source group.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -65,6 +80,8 @@ public sealed record StartGroup
     public ImportSourceMetadata? ImportSource { get; init; }
     public bool UserClaimed { get; init; }
 }
+
+public enum StartGroupKind { Standard, RecentlyUsed }
 
 public enum AnchorCorner { BottomLeft, BottomRight, TopLeft, TopRight }
 public enum WallLanguageMode
@@ -124,6 +141,7 @@ public sealed record WallSettings
     public bool RedirectTaskbarStartButton { get; init; }
     public bool ActivateTaskbar { get; init; } = true;
     public bool RunAtLogin { get; init; }
+    public bool AutoCheckForUpdates { get; init; } = true;
 }
 
 public enum ManagedEntryKind { Lnk, Url }

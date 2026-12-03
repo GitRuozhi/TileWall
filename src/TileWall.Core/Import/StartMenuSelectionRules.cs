@@ -23,17 +23,6 @@ public static partial class StartMenuSelectionRules
         "msra.exe", "dvdplay.exe", "wmplayer.exe", "documentscan.exe", "sigverif.exe", "verifier.exe",
         "mip.exe", "sapisvr.exe", "iexplore.exe", "xpsrchvw.exe",
     };
-    private static readonly string[] BuiltInPackages =
-    [
-        "Microsoft.WindowsCalculator_", "Microsoft.WindowsNotepad_", "Microsoft.Paint_", "Microsoft.ScreenSketch_",
-        "Microsoft.Windows.Photos_", "Microsoft.WindowsCamera_", "Microsoft.WindowsSoundRecorder_",
-        "Microsoft.WindowsAlarms_", "Microsoft.WindowsMaps_", "Microsoft.MicrosoftStickyNotes_",
-        "Microsoft.WindowsTerminal_", "Microsoft.WindowsStore_", "Microsoft.WindowsFeedbackHub_",
-        "Microsoft.GetHelp_", "Microsoft.Getstarted_", "Microsoft.People_", "Microsoft.YourPhone_",
-        "Microsoft.MicrosoftSolitaireCollection_", "Microsoft.Xbox", "Microsoft.ZuneMusic_", "Microsoft.ZuneVideo_",
-        "microsoft.windowscommunicationsapps_", "Microsoft.BingWeather_", "Microsoft.BingNews_",
-        "Microsoft.Todos_", "Microsoft.OutlookForWindows_", "Microsoft.Windows.DevHome_", "Microsoft.PowerAutomateDesktop_",
-    ];
     private static readonly string[] BuiltInShellIds =
     [
         "{20D04FE0-3AEA-1069-A2D8-08002B30309D}", // Computer
@@ -93,7 +82,6 @@ public static partial class StartMenuSelectionRules
             (isSystemPath && consoleHost && string.IsNullOrWhiteSpace(args)) ||
             (isSystemPath && fileName.Equals("mmc.exe", StringComparison.OrdinalIgnoreCase) &&
                 (string.IsNullOrWhiteSpace(args) || (args.Contains(systemRoot + "\\", StringComparison.OrdinalIgnoreCase) && args.Contains(".msc", StringComparison.OrdinalIgnoreCase)))) ||
-            BuiltInPackages.Any(package => (target + " " + args).Contains(package, StringComparison.OrdinalIgnoreCase)) ||
             target.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase) ||
             target.StartsWith("windowsdefender:", StringComparison.OrdinalIgnoreCase) ||
             (fileName.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase) &&

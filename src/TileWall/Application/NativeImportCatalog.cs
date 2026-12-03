@@ -66,7 +66,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
     private readonly Dictionary<ImportPageSourceKind, bool> _refreshing = [];
     private readonly Dictionary<ImportPageSourceKind, int> _refreshRequests = [];
     private readonly Dictionary<ImportPageSourceKind, string?> _errors = [];
-    private const int CacheVersion = 4, SystemCatalogVersion = 4, AppsCatalogVersion = 4, OtherNativeCatalogVersion = 1;
+    private const int CacheVersion = 4, SystemCatalogVersion = 4, AppsCatalogVersion = 6, OtherNativeCatalogVersion = 2;
     private readonly Dictionary<ImportPageSourceKind, SemaphoreSlim> _refreshGates = [];
     private readonly Dictionary<ImportPageSourceKind, (IReadOnlyList<NativeImportEntry> Entries, ImportPageSource Source)> _projections = [];
 

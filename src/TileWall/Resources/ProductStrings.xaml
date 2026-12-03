@@ -192,6 +192,7 @@
     <x:String x:Key="Wall.Import">导入和导出</x:String>
     <x:String x:Key="Wall.Settings">设置</x:String>
     <x:String x:Key="Wall.Exit">退出 TileWall</x:String>
+    <x:String x:Key="Wall.EditSourceTile">编辑原磁贴</x:String>
     <x:String x:Key="Wall.Edit">编辑</x:String>
     <x:String x:Key="Wall.Remove">取消固定</x:String>
     <x:String x:Key="Wall.Admin">以管理员身份打开</x:String>
@@ -500,6 +501,7 @@
     <x:String x:Key="MenuStart.Expand">展开分组</x:String>
     <x:String x:Key="MenuStart.Collapse">收起分组</x:String>
     <x:String x:Key="MenuStart.Unnamed">- 未命名组{0:00} -</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">还没有最近常用项。</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">当前屏幕容纳不下全部内容，已保留原布局，可向两个方向滚动。</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">屏幕已变化，当前调整尚未保存。稳定{0}秒后保存布局。</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">已适应屏幕变化，布局已保存（{0}栏 × {1}行）。</x:String>
@@ -610,6 +612,7 @@
     <x:String x:Key="Recycle.Continue">继续</x:String>
     <x:String x:Key="Recycle.UnpinBatch">本次取消固定的内容：</x:String>
     <x:String x:Key="Import.PreparingImages">正在准备图标…已核验的选中项目可直接添加。</x:String>
+    <x:String x:Key="Import.Group.WindowsApps">Windows 应用</x:String>
     <x:String x:Key="Import.Filter">筛选</x:String>
     <x:String x:Key="Import.Filter.Placeholder">输入名称</x:String>
     <x:String x:Key="Import.Option.SystemGroups">系统功能已按系统类别分组。</x:String>
@@ -918,17 +921,25 @@
     <x:String x:Key="Wall.CaptureRead">无法读取桌面画面。</x:String>
     <x:String x:Key="Wall.CaptureCrop">无法裁切各屏背景。</x:String>
     <x:String x:Key="Wall.CapturePresentation">无法准备模拟毛玻璃背景。</x:String>
-    <x:String x:Key="Search.Input">输入以筛选磁贴，回车进入 Windows 搜索。</x:String>
+    <x:String x:Key="Search.Input">筛选磁贴，回车进入搜索页。</x:String>
     <x:String x:Key="Search.DragHandle">按住拖动「筛选与搜索」</x:String>
     <x:String x:Key="Search.Component">筛选与搜索</x:String>
     <x:String x:Key="Search.Compact">窄</x:String>
     <x:String x:Key="Search.FullWidth">宽</x:String>
     <x:String x:Key="Search.Duplicate">此墙已有「筛选与搜索」组件。</x:String>
     <x:String x:Key="Search.Failed">无法将关键词交给 Windows Search。</x:String>
+    <x:String x:Key="Search.OpenFailed">无法打开 Windows 搜索。</x:String>
     <x:String x:Key="Clock.Night">半夜</x:String>
     <x:String x:Key="Clock.EarlyMorning">早上</x:String>
     <x:String x:Key="Clock.Morning">上午</x:String>
     <x:String x:Key="Clock.Midday">中午</x:String>
     <x:String x:Key="Clock.Afternoon">下午</x:String>
     <x:String x:Key="Clock.Evening">晚上</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">最近常用</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">移除最近常用组</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">最近常用</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">自动检查更新</x:String>
+    <x:String x:Key="Update.Available">发现新版本！</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">打开 Microsoft Store</x:String>
+    <x:String x:Key="Update.ViewRelease">查看新版</x:String>
 </ResourceDictionary>

@@ -1,4 +1,3 @@
-using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -82,10 +81,10 @@ public sealed partial class WallStore
                 {
                     AuditRecoveryMaterials();
                     blockedDuring = WallOpenBlockReason.ReferencedAssets;
-                    var launchCommands = CheckActiveEntries(document!);
+                    var launchFacts = CheckActiveEntries(document!);
                     TryReclaimUnreferencedResources();
                     return OpenResult(WallOpenStatus.Loaded, document) with
-                    { ManifestSha256 = manifestSha256, LaunchCommands = launchCommands };
+                    { ManifestSha256 = manifestSha256, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
                 }
                 if (!UserDataManifest.IsSupportedFormatVersion(previous.Schema) || !TryReadDocument(_paths.Previous, out var prior, out _))
                     return OpenResult(WallOpenStatus.CorruptBlocked, null, $"Invalid primary: {error}");
@@ -118,14 +117,14 @@ public sealed partial class WallStore
         string? temp = null, stage = null;
         PreparedUserDataSnapshot? snapshot = null;
         var ownsSnapshot = false;
-        var launchCommands = FrozenDictionary<string, string>.Empty;
+        var launchFacts = ActiveLaunchFacts.Empty;
         try
         {
             if (initial.Generation != 0 || Validate(initial).Count > 0)
                 return OpenResult(WallOpenStatus.CorruptBlocked, null, "Initial document is invalid or generation is not zero.");
             var status = Open();
             if (status.Status != WallOpenStatus.Fresh) return status;
-            launchCommands = CheckActiveEntries(initial);
+            launchFacts = CheckActiveEntries(initial);
             _files.CreateDirectory(_paths.Root);
             temp = _paths.Under("state.init.tmp");
             snapshot = UserDataSnapshotJson.Prepare(initial);
@@ -140,16 +139,16 @@ public sealed partial class WallStore
             _files.Move(temp, _paths.Config, overwrite: false);
             try { _files.DeleteDirectory(stage); }
             catch (Exception cleanup) when (IsStorageError(cleanup))
-            { return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; staging cleanup remains: " + cleanup.Message) with { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchCommands }; }
+            { return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; staging cleanup remains: " + cleanup.Message) with { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities }; }
             return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes)) with
-            { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchCommands };
+            { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
         }
         catch (Exception ex) when (IsStorageError(ex))
         {
             // A replace implementation may report failure after having installed the new manifest.
             if (snapshot is not null && TryConfigHash() == Hash(snapshot.ManifestBytes))
                 return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; cleanup remains: " + ex.Message) with
-                { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchCommands };
+                { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
             try
             {
                 if (_files.Exists(_paths.Config)) return OpenResult(WallOpenStatus.RecoveryBlocked, null, ex.Message, OpenBlockReason(ex, WallOpenBlockReason.RecoveryMaterials));
@@ -203,11 +202,14 @@ public sealed partial class WallStore
                         ? null : old.GetValueOrDefault(changed.MemberId)?.Entry;
             var sanitizedCandidate = ReplaceEntries(candidate, provisional);
             var errors = Validate(sanitizedCandidate).ToList();
+            if (errors.Count == 0 && ChangesRecentlyUsedGroupKind(current, sanitizedCandidate))
+                errors.Add("RECENTLY_USED_GROUP_STRUCTURE");
             if (current.Generation == long.MaxValue || candidate.Generation != current.Generation + 1)
                 errors.Add("GENERATION");
             if (errors.Count != 0) return new WallPlanResult(null, errors);
 
             var next = Members(candidate);
+            var recentSeedIds = candidate.RecentSeeds.Select(seed => seed.Source.Id).ToHashSet(StringComparer.Ordinal);
             var byId = changes.GroupBy(c => c.MemberId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
             var planned = new Dictionary<string, ManagedEntryReference?>(StringComparer.Ordinal);
             foreach (var (id, ops) in byId)
@@ -254,7 +256,7 @@ public sealed partial class WallStore
                         RequireLinkArguments(overrideCopy.Arguments);
                     }
                     if (replacement is EntryChange.CreateLink newLink) RequireLinkArguments(newLink.Arguments);
-                    var title = MemberPresentationRules.ResolveTitle(after);
+                    var title = recentSeedIds.Contains(id) ? "entry" : MemberPresentationRules.ResolveTitle(after);
                     var name = string.IsNullOrEmpty(title) ? "entry" : ValidName(title);
                     entry = new ManagedEntryReference(id, $"Objects/{id}/{name}.{(kind == ManagedEntryKind.Lnk ? "lnk" : "url")}", kind);
                 }
@@ -347,12 +349,25 @@ public sealed partial class WallStore
                 if (!CurrentMatchesDisk(current, request.ExpectedGeneration, out expectedHash, out storedCurrent,
                     request.PreserveStoredRecycleBin, request.ExpectedManifestSha256))
                     return CommitResult(WallCommitStatus.Rejected, null, "Current generation or config bytes differ from disk.");
+            current = storedCurrent!;
+            var seedIds = current.RecentSeeds.Select(seed => seed.Source.Id).ToHashSet(StringComparer.Ordinal);
+            if (request.InitializeRecentSeeds)
+            {
+                if (current.Generation != 0 || seedIds.Count != 0 || current.RecentUsage.Count != 0 ||
+                    current.EnumerateAllMembers().Any() || !HasValidRecentSeedChanges(request))
+                    return CommitResult(WallCommitStatus.Rejected, null, "Invalid recently added initialization.");
+            }
+            else
+            {
+                if (request.EntryChanges.Any(change => change is not null && seedIds.Contains(change.MemberId)))
+                    return CommitResult(WallCommitStatus.Rejected, null, "Recently added entries are managed by recent activity.");
+                request = request with { Proposed = request.Proposed with { RecentSeeds = current.RecentSeeds } };
+            }
             if (request.PreserveStoredRecycleBin)
             {
                 if (request.RecycleBin is { } recycle &&
                     (recycle.Generation != current.Generation || recycle.ManifestSha256 != expectedHash))
                     return CommitResult(WallCommitStatus.Rejected, null, "Recycle-bin observation changed before commit.");
-                current = storedCurrent!;
                 var proposed = request.Proposed with
                 {
                     InactiveMembers = request.ClearRecycleBin ? [] : request.RecycleBin?.Members ?? current.InactiveMembers,
@@ -364,6 +379,27 @@ public sealed partial class WallStore
                     !retainedIds.Contains(member.Id) && !changedIds.Contains(member.Id))
                     .Select(member => (EntryChange)new EntryChange.Remove(member.Id));
                 request = request with { Proposed = proposed, EntryChanges = request.EntryChanges.Concat(removedEntries).ToArray() };
+            }
+            if (request.RecentUsage is { CleanExpired: true } usage &&
+                current.RecentSeeds.Any(seed => !RecentUsageRules.ShouldKeepSeed(
+                    seed, [], ActiveLaunchFacts.Empty.Identities, usage.Now)))
+            {
+                var identities = CheckActiveEntries(current, verifyMediaContents: false).Identities;
+                var activity = RecentUsageRules.Update(current.RecentUsage, identities,
+                    usage.Launches ?? [], fixedMemberId: null, usage.Now, cleanExpired: true);
+                var retained = current.RecentSeeds.Where(seed =>
+                    RecentUsageRules.ShouldKeepSeed(seed, activity, identities, usage.Now)).ToArray();
+                if (retained.Length != current.RecentSeeds.Count)
+                {
+                    var retainedIds = retained.Select(seed => seed.Source.Id).ToHashSet(StringComparer.Ordinal);
+                    var removed = seedIds.Where(id => !retainedIds.Contains(id))
+                        .Select(id => (EntryChange)new EntryChange.Remove(id));
+                    request = request with
+                    {
+                        Proposed = request.Proposed with { RecentSeeds = retained },
+                        EntryChanges = request.EntryChanges.Concat(removed).ToArray(),
+                    };
+                }
             }
             request = request with { Proposed = ForwardDataCompatibility.Merge(storedCurrent!, request.Proposed) };
             WallPlanResult plan;
@@ -387,7 +423,7 @@ public sealed partial class WallStore
             }
             var committed = CommitCore(current, plan.Request.Proposed, plan.Request.EntryChanges,
                 expectedHash, timings, plan.Request.MediaAssets, plan.Request.ExpectedEntrySha256,
-                plan.Request.ManagedGalleries, deferResourceReclamation);
+                plan.Request.ManagedGalleries, deferResourceReclamation, request.RecentUsage);
             return request.PreserveStoredRecycleBin && committed.CommittedDocument is { } document
                 ? committed with { CommittedDocument = document.ActiveView() } : committed;
         }
@@ -399,6 +435,24 @@ public sealed partial class WallStore
         {
             return CommitResult(WallCommitStatus.RecoveryBlocked, null, ex.Message);
         }
+    }
+
+    private bool HasValidRecentSeedChanges(WallCommitRequest request)
+    {
+        if (request.Proposed.RecentSeeds is not { Count: > 0 and <= WallDocument.RecentSeedLimit } seeds ||
+            seeds.Any(seed => seed?.Source is null || seed.Source.Entry is not null))
+            return false;
+        var changes = request.EntryChanges.ToLookup(change => change?.MemberId, StringComparer.Ordinal);
+        return seeds.All(seed => changes[seed.Source.Id].ToArray() switch
+        {
+            [EntryChange.CreateShellLink { NativeTarget: not null }] => true,
+            [EntryChange.CopyShortcut { Arguments: null } copy] =>
+                ValidHash(copy.ExpectedSourceSha256) && Path.GetExtension(copy.SourcePath).Equals(".lnk", StringComparison.OrdinalIgnoreCase),
+            [EntryChange.CreateLink { Arguments: null } link] =>
+                Path.IsPathFullyQualified(link.TargetPath) &&
+                _files.GetPathInfo(link.TargetPath) is { Exists: true, IsDirectory: false },
+            _ => false,
+        });
     }
 
     /// <summary>
@@ -437,7 +491,8 @@ public sealed partial class WallStore
         string expectedDiskHash, WallCommitTimings? timings = null,
         IReadOnlyList<PreparedMediaAsset>? mediaAssets = null,
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
-        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool deferResourceReclamation = false)
+        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool deferResourceReclamation = false,
+        RecentUsageChange? recentUsage = null)
     {
         using var total = timings?.Measure("store.transactionTotal");
         var commitId = Guid.NewGuid().ToString("N");
@@ -455,18 +510,12 @@ public sealed partial class WallStore
         { return CommitResult(WallCommitStatus.RecoveryBlocked, null, ex.Message); }
         catch (Exception ex) when (IsStorageError(ex))
         { return CommitResult(WallCommitStatus.Rejected, null, ex.Message); }
-        byte[] oldBytes, newBytes;
-        PreparedUserDataSnapshot snapshot;
-        WallDocument committedDocument;
+        byte[] oldBytes;
         using (timings?.Measure("store.prepareConfig"))
         {
             oldBytes = _files.ReadAllBytes(_paths.Config);
             if (Hash(oldBytes) != expectedDiskHash)
                 return CommitResult(WallCommitStatus.Rejected, null, "Config changed during commit preflight.");
-            snapshot = UserDataSnapshotJson.Prepare(proposed);
-            newBytes = snapshot.ManifestBytes;
-            // Publish the representation actually written, including upgraded envelope versions.
-            committedDocument = WallJson.Freeze(proposed with { StorageMetadata = snapshot.WrittenMetadata });
         }
         var old = Members(current);
         var next = Members(proposed);
@@ -494,17 +543,29 @@ public sealed partial class WallStore
         List<WallObservedEntry> observed;
         using (timings?.Measure("store.entryObservation")) observed = ObserveUnchanged(current, ops, ActiveMemberIds(proposed), expectedEntrySha256);
         var journal = new WallJournal(WallDocument.CurrentSchemaVersion, commitId, current.Generation, proposed.Generation,
-            Hash(oldBytes), Hash(newBytes), false, ops, observed, media, galleries);
+            Hash(oldBytes), string.Empty, false, ops, observed, media, galleries);
         using (timings?.Measure("store.guardCommitPaths"))
         {
             GuardCommitPaths(journal);
             _paths.Guard(stageDir);
             _paths.Guard(materialDir);
         }
+        var fixedMemberId = recentUsage?.FixedMemberId is { } fixedId && !old.ContainsKey(fixedId) ? fixedId : null;
+        var now = recentUsage?.Now ?? DateTimeOffset.UtcNow;
+        ActiveLaunchFacts? launchFacts = null;
+        IReadOnlyList<RecentUsageEntry>? activity = null;
+        if (recentUsage is { ActivityOnly: true })
+        {
+            launchFacts = GroupLaunchFacts(proposed, journal);
+            activity = RecentUsageRules.Update(current.RecentUsage, launchFacts.Identities,
+                recentUsage.Launches ?? [], fixedMemberId, now, recentUsage.CleanExpired);
+            if (ReferenceEquals(activity, current.RecentUsage) && ops.Count == 0)
+                return CommitResult(WallCommitStatus.Rejected, null);
+        }
+        WallDocument? committedDocument = null;
         InstallTransactionResult installed;
-        var launchCommands = FrozenDictionary<string, string>.Empty;
         using (timings?.Measure("store.transactionWrite"))
-            installed = ExecuteInstallTransaction(journal, snapshot, oldBytes, null, () =>
+            installed = ExecuteInstallTransaction(journal, oldBytes, null, () =>
             {
                 for (var i = 0; i < ops.Count; i++)
                 {
@@ -521,7 +582,20 @@ public sealed partial class WallStore
                 using (timings?.Measure("store.media.stage"))
                     StageMedia(journal, mediaAssets ?? []);
                 StageGalleries(journal, managedGalleries ?? []);
-                launchCommands = GroupLaunchCommands(proposed, journal);
+                launchFacts ??= GroupLaunchFacts(proposed, journal);
+            }, () =>
+            {
+                using var prepare = timings?.Measure("store.prepareConfig");
+                activity ??= current.RecentUsage.Count > 0 || recentUsage is not null
+                    ? RecentUsageRules.Update(current.RecentUsage, launchFacts!.Identities,
+                        recentUsage?.Launches ?? [], fixedMemberId, now, recentUsage?.CleanExpired == true)
+                    : current.RecentUsage;
+                proposed = proposed with { RecentUsage = activity };
+                var snapshot = UserDataSnapshotJson.Prepare(proposed);
+                journal = journal with { NewHash = Hash(snapshot.ManifestBytes) };
+                // Publish the representation actually written, including upgraded envelope versions.
+                committedDocument = WallJson.Freeze(proposed with { StorageMetadata = snapshot.WrittenMetadata });
+                return snapshot;
             }, () =>
             {
                 foreach (var op in ops.Where(o => o.OldPath is not null))
@@ -541,13 +615,13 @@ public sealed partial class WallStore
         if (installed.Error is not null)
             return FinishFailedInstall(installed, commitId, stageDir, materialDir, journal, timings,
                 () => CommitResult(WallCommitStatus.CommittedNeedsCleanup, committedDocument, installed.Error.Message) with
-                { ManifestSha256 = journal.NewHash, LaunchCommands = launchCommands });
+                { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities });
         WallCommitStatus cleanupStatus;
         using (timings?.Measure("store.transactionCleanup"))
             cleanupStatus = CleanupAfterCommit(journal, deferResourceReclamation, timings);
         return CommitResult(cleanupStatus, committedDocument,
             cleanupStatus == WallCommitStatus.CommittedNeedsCleanup ? "Committed; cleanup needs attention." : null) with
-        { ManifestSha256 = journal.NewHash, LaunchCommands = launchCommands };
+        { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities };
     }
 
     private readonly record struct InstallTransactionResult(bool IntentPublished, bool Committed, bool Blocked, Exception? Error);
@@ -556,8 +630,8 @@ public sealed partial class WallStore
     /// Shared staging, intent, install and config replacement. Callers supply entry bytes and which
     /// previous document to publish. The config Move is the commit point.
     /// </summary>
-    private InstallTransactionResult ExecuteInstallTransaction(WallJournal journal, PreparedUserDataSnapshot snapshot,
-        byte[] previousBytes, byte[]? corruptDiagnostic, Action stageEntries, Action backupEntries,
+    private InstallTransactionResult ExecuteInstallTransaction(WallJournal journal,
+        byte[] previousBytes, byte[]? corruptDiagnostic, Action stageEntries, Func<PreparedUserDataSnapshot> prepareSnapshot, Action backupEntries,
         WallCommitTimings? timings = null, Action? beforeIntent = null)
     {
         var intentPublished = false;
@@ -573,10 +647,12 @@ public sealed partial class WallStore
             _files.CreateDirectory(_paths.Under("Recovery"));
             _files.CreateDirectory(_paths.RecoveryEntries);
             _files.CreateDirectory(materialDir);
+            stageEntries();
+            var snapshot = prepareSnapshot();
+            journal = journal with { NewHash = Hash(snapshot.ManifestBytes) };
             var configTemp = _paths.Under("Staging", journal.CommitId, "state.tmp");
             _files.WriteAllBytes(configTemp, snapshot.ManifestBytes);
             StageSnapshot(snapshot, stageDir);
-            stageEntries();
             var journalTemp = _paths.Under("Staging", journal.CommitId, "commit.tmp");
             _files.WriteAllBytes(journalTemp, JsonSerializer.SerializeToUtf8Bytes(journal, JournalJson));
             _files.Move(journalTemp, _paths.Under("Staging", journal.CommitId, JournalName), false);
@@ -1029,7 +1105,8 @@ public sealed partial class WallStore
         try
         {
             var manifest = UserDataSnapshotJson.ReadManifest(_files.ReadAllBytes(_paths.Previous));
-            foreach (var (name, maximum) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion), ("wall.json", 1), ("recycle-bin.json", 1) })
+            foreach (var (name, maximum) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion),
+                         ("wall.json", UserDataSnapshotJson.CurrentWallEnvelopeVersion), ("recycle-bin.json", 1) })
                 UserDataSnapshotJson.CheckSupportedEnvelopeVersion(
                     _files.ReadAllBytes(_paths.Under("Snapshots", manifest.SnapshotId, name)), maximum);
         }
@@ -1257,11 +1334,10 @@ public sealed partial class WallStore
             PlanMedia(commitId, previous, recovered, []), PlanGalleries(commitId, previous, recovered, []));
         var stageDir = _paths.Under("Staging", commitId);
         var materialDir = _paths.Under("Recovery", "Entries", commitId);
-        var activeLinks = previous.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
-            .Where(member => member.Entry?.Kind == ManagedEntryKind.Lnk).Select(member => member.Id)
-            .ToHashSet(StringComparer.Ordinal);
-        var launchCommands = FrozenDictionary<string, string>.Empty;
-        var installed = ExecuteInstallTransaction(journal, snapshot, previousBytes, oldBytes, () =>
+        var activeEntries = previous.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+            .Where(member => member.Entry is not null).ToDictionary(member => member.Id, member => member.Entry!.Kind, StringComparer.Ordinal);
+        var launchFacts = ActiveLaunchFacts.Empty;
+        var installed = ExecuteInstallTransaction(journal, previousBytes, oldBytes, () =>
         {
             for (var index = 0; index < entries.Count; index++)
             {
@@ -1269,15 +1345,15 @@ public sealed partial class WallStore
                 if (entry.PreviousBytes is not { } bytes) continue;
                 var staged = StageEntryPath(commitId, entry.MemberId);
                 _files.WriteAllBytes(staged, bytes);
-                if (!activeLinks.Contains(entry.MemberId)) continue;
+                if (!activeEntries.TryGetValue(entry.MemberId, out var kind)) continue;
                 // Recovery has already admitted the backup by journal fingerprint.
                 // With no cached command, observe the staged link for presentation only.
                 var hash = operations[index].NewHash!;
-                try { ObserveIdentity(ManagedEntryKind.Lnk, staged, bytes, hash); }
+                try { ObserveIdentity(kind, staged, bytes, hash); }
                 catch (Exception ex) when (IsStorageError(ex)) { }
             }
-            launchCommands = GroupLaunchCommands(recovered, journal, validateIdentities: false);
-        }, () =>
+            launchFacts = GroupLaunchFacts(recovered, journal, validateIdentities: false);
+        }, () => snapshot, () =>
         {
             foreach (var entry in entries.Where(e => e.CurrentBytes is not null))
             {
@@ -1294,12 +1370,12 @@ public sealed partial class WallStore
             var cleanup = CleanupAfterCommit(journal);
             return OpenResult(WallOpenStatus.RecoveredPrevious, committedDocument,
                 cleanup == WallCommitStatus.CommittedNeedsCleanup ? "Recovered; cleanup remains." : null) with
-            { ManifestSha256 = journal.NewHash, LaunchCommands = launchCommands };
+            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
         }
         if (installed.Committed)
             return OpenResult(WallOpenStatus.RecoveredPrevious, committedDocument,
                 $"Recovered; cleanup remains: {installed.Error.Message}") with
-            { ManifestSha256 = journal.NewHash, LaunchCommands = launchCommands };
+            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
         if (!installed.Blocked)
         {
             try
@@ -1325,7 +1401,7 @@ public sealed partial class WallStore
     private sealed record RecoveryEntry(string MemberId, string? CurrentPath, string? PreviousPath,
         byte[]? CurrentBytes, byte[]? PreviousBytes);
 
-    private FrozenDictionary<string, string> CheckActiveEntries(WallDocument document, bool verifyMediaContents = true, bool observeIdentities = true,
+    private ActiveLaunchFacts CheckActiveEntries(WallDocument document, bool verifyMediaContents = true, bool observeIdentities = true,
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null)
     {
         var identityHashes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1348,10 +1424,10 @@ public sealed partial class WallStore
                 identityHashes[member.Id] = hash;
             }
         }
-        var launchCommands = observeIdentities ? GroupLaunchCommands(document, identityHashes) : FrozenDictionary<string, string>.Empty;
+        var launchFacts = observeIdentities ? GroupLaunchFacts(document, identityHashes) : ActiveLaunchFacts.Empty;
         CheckGalleryReferences(document);
         CheckMediaReferences(document, verifyMediaContents);
-        return launchCommands;
+        return launchFacts;
     }
 
     /// <summary>
@@ -1519,7 +1595,7 @@ public sealed partial class WallStore
             if (issues.Count == 0) { error = ""; return true; }
             var metadata = document.StorageMetadata;
             if (metadata is not null && (metadata.ManifestVersion > UserDataManifest.CurrentFormatVersion ||
-                metadata.SettingsVersion > UserDataManifest.CurrentFormatVersion || metadata.WallVersion > 1 ||
+                metadata.SettingsVersion > UserDataManifest.CurrentFormatVersion || metadata.WallVersion > UserDataSnapshotJson.CurrentWallEnvelopeVersion ||
                 metadata.RecycleBinVersion > 1) || ForwardDataCompatibility.HasUnknownData(document))
                 throw new UnsupportedSnapshotStructureException("Snapshot structure cannot be interpreted: " + string.Join("; ", issues));
             error = string.Join("; ", issues);
@@ -1565,6 +1641,11 @@ public sealed partial class WallStore
         {
             if (member.Entry is not null && !WallStoragePaths.ValidEntry(member.Entry)) errors.Add("ENTRY_PATH");
         }
+        foreach (var seed in document.RecentSeeds)
+        {
+            if (seed.Source.Entry is { } entry && (!WallStoragePaths.ValidEntry(entry) || entry.Kind != ManagedEntryKind.Lnk))
+                errors.Add("RECENT_SEED_ENTRY");
+        }
         errors.AddRange(ValidateMediaReferences(document));
         errors.AddRange(ValidateGalleryReferences(document));
         if (document.Settings.ExpandColumns && document.Lanes[^1].Groups.Count != 0)
@@ -1577,8 +1658,22 @@ public sealed partial class WallStore
         document.InactiveMembers.All(m => m is not null) && document.Lanes.All(l => l?.Groups is not null &&
             l.Groups.All(g => g?.Members is not null && g.Members.All(m => m is not null)));
 
+    private static bool ChangesRecentlyUsedGroupKind(WallDocument current, WallDocument candidate)
+    {
+        var before = current.Lanes.SelectMany(lane => lane.Groups);
+        var after = candidate.Lanes.SelectMany(lane => lane.Groups);
+        return ChangesKind(before, after) || ChangesKind(after, before);
+
+        static bool ChangesKind(IEnumerable<StartGroup> one, IEnumerable<StartGroup> other)
+        {
+            var marker = one.FirstOrDefault(group => group.IsRecentlyUsed);
+            return marker is not null && other.Any(group => !group.IsRecentlyUsed &&
+                string.Equals(group.Id, marker.Id, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     private static Dictionary<string, WallMember> Members(WallDocument document) =>
-        document.EnumerateAllMembers().ToDictionary(m => m.Id, StringComparer.Ordinal);
+        document.EnumerateOwnedMembers().ToDictionary(m => m.Id, StringComparer.Ordinal);
 
     private static WallDocument ReplaceEntries(WallDocument document,
         Dictionary<string, ManagedEntryReference?> planned) => document with
@@ -1600,7 +1695,9 @@ public sealed partial class WallStore
             }).ToArray()
         }).ToArray(),
         InactiveMembers = document.InactiveMembers.Select(m => planned.TryGetValue(m.Id, out var entry)
-            ? m with { Entry = entry } : m).ToArray()
+            ? m with { Entry = entry } : m).ToArray(),
+        RecentSeeds = document.RecentSeeds.Select(seed => planned.TryGetValue(seed.Source.Id, out var entry)
+            ? seed with { Source = seed.Source with { Entry = entry } } : seed).ToArray(),
     };
 
     private void GuardCommitPaths(WallJournal journal)
@@ -1769,6 +1866,10 @@ public sealed partial class WallStore
     private static bool ValidCommitId(string? id) => id is { Length: 32 } && id.All(Uri.IsHexDigit);
     private static bool DocumentEqual(WallDocument a, WallDocument b) =>
         WallJson.Serialize(a).AsSpan().SequenceEqual(WallJson.Serialize(b)) &&
+        a.RecentSeeds.Count == b.RecentSeeds.Count &&
+        (a.RecentSeeds.Count == 0 ||
+            JsonSerializer.SerializeToUtf8Bytes(a.RecentSeeds, UserDataSnapshotJson.Options).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(b.RecentSeeds, UserDataSnapshotJson.Options))) &&
         ForwardDataCompatibility.MetadataEqual(a.StorageMetadata, b.StorageMetadata);
     private static bool IsStorageError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or

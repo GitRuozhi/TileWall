@@ -189,6 +189,7 @@
     <x:String x:Key="Wall.Import">Import and export</x:String>
   <x:String x:Key="Wall.Settings">Settings</x:String>
   <x:String x:Key="Wall.Exit">Exit TileWall</x:String>
+  <x:String x:Key="Wall.EditSourceTile">Edit original tile</x:String>
   <x:String x:Key="Wall.Edit">Edit</x:String>
   <x:String x:Key="Wall.Remove">Unpin</x:String>
   <x:String x:Key="Wall.Admin">Run as administrator</x:String>
@@ -497,6 +498,7 @@
     <x:String x:Key="MenuStart.Expand">Expand group</x:String>
     <x:String x:Key="MenuStart.Collapse">Collapse group</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Unnamed group {0:00} -</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">No recent items yet.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">The screen cannot fit all content. Your layout is preserved; scroll in either direction to reach it.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">The screen has changed. The current adjustment is unsaved. The layout will be saved after {0} seconds of stability.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Screen adjustment saved ({0} columns × {1} rows).</x:String>
@@ -607,6 +609,7 @@
     <x:String x:Key="Recycle.Continue">Continue</x:String>
     <x:String x:Key="Recycle.UnpinBatch">Items to unpin in this operation:</x:String>
     <x:String x:Key="Import.PreparingImages">Preparing icons… Verified selections can be added now.</x:String>
+    <x:String x:Key="Import.Group.WindowsApps">Windows apps</x:String>
     <x:String x:Key="Import.Filter">Filter</x:String>
     <x:String x:Key="Import.Filter.Placeholder">Type a name</x:String>
     <x:String x:Key="Import.Option.SystemGroups">System features are already grouped by category.</x:String>
@@ -917,17 +920,25 @@
     <x:String x:Key="Wall.CaptureRead">The desktop image could not be read.</x:String>
     <x:String x:Key="Wall.CaptureCrop">The display backgrounds could not be cropped.</x:String>
     <x:String x:Key="Wall.CapturePresentation">The simulated acrylic background could not be prepared.</x:String>
-    <x:String x:Key="Search.Input">Type to filter tiles. Press Enter to open Windows Search.</x:String>
+    <x:String x:Key="Search.Input">Filter tiles. Enter opens search.</x:String>
     <x:String x:Key="Search.DragHandle">Drag to move Filter and Search</x:String>
     <x:String x:Key="Search.Component">Filter and Search</x:String>
     <x:String x:Key="Search.Compact">Narrow</x:String>
     <x:String x:Key="Search.FullWidth">Wide</x:String>
     <x:String x:Key="Search.Duplicate">This wall already has a Filter and Search component.</x:String>
     <x:String x:Key="Search.Failed">Windows Search could not receive the query.</x:String>
+    <x:String x:Key="Search.OpenFailed">Could not open Windows Search.</x:String>
     <x:String x:Key="Clock.Night">Late night</x:String>
     <x:String x:Key="Clock.EarlyMorning">Early morning</x:String>
     <x:String x:Key="Clock.Morning">Morning</x:String>
     <x:String x:Key="Clock.Midday">Midday</x:String>
     <x:String x:Key="Clock.Afternoon">Afternoon</x:String>
     <x:String x:Key="Clock.Evening">Evening</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Recently used</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Remove recently used group</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Recently used</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">Automatically check for updates</x:String>
+    <x:String x:Key="Update.Available">New version available!</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Open Microsoft Store</x:String>
+    <x:String x:Key="Update.ViewRelease">View new version</x:String>
 </ResourceDictionary>

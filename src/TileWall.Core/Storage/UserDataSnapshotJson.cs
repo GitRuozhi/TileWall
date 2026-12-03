@@ -37,6 +37,8 @@ internal sealed record UserSettingsData(int SchemaVersion, WallSettings Value)
 }
 internal sealed record UserWallData(int SchemaVersion, int Columns, int Rows, IReadOnlyList<WallLane> Lanes)
 {
+    public IReadOnlyList<RecentUsageEntry> RecentUsage { get; init; } = [];
+    public IReadOnlyList<RecentSeed> RecentSeeds { get; init; } = [];
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? ExtensionData { get; init; }
 }
@@ -54,6 +56,7 @@ internal sealed record PreparedUserDataSnapshot(UserDataManifest Manifest, byte[
 /// <summary>Only storage DTOs cross the disk boundary; the runtime wall remains a joint view.</summary>
 internal static class UserDataSnapshotJson
 {
+    internal const int CurrentWallEnvelopeVersion = 3;
     internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -75,6 +78,7 @@ internal static class UserDataSnapshotJson
                     "showUnavailableControls" => (_, value) => value is true,
                     "defaultTileSize" => (_, value) => value is TileSizePreset preset && preset != TileSizePreset.Medium,
                     "defaultIconFitPercent" => (_, value) => value is int percent && percent != 100,
+                    "autoCheckForUpdates" => (_, value) => value is false,
                     _ => property.ShouldSerialize,
                 };
             }
@@ -84,7 +88,8 @@ internal static class UserDataSnapshotJson
 
     // Older schemas retain their original field contract, including their optional forward fields.
     private static readonly string[] Format6PreferenceNames = ["showUnavailableControls", "defaultTileSize", "defaultIconFitPercent",
-        "hiddenWallMenuActions", "hiddenMemberMenuActions", "defaultTileBackground", "defaultTileBackgroundColor"];
+        "hiddenWallMenuActions", "hiddenMemberMenuActions", "defaultTileBackground", "defaultTileBackgroundColor",
+        "autoCheckForUpdates"];
     private static readonly JsonSerializerOptions V1Options = CreateHistoricalOptions(1);
     private static readonly JsonSerializerOptions V2Options = CreateHistoricalOptions(2);
     private static readonly JsonSerializerOptions V3Options = CreateHistoricalOptions(3);
@@ -151,17 +156,20 @@ internal static class UserDataSnapshotJson
         var metadata = clean.StorageMetadata;
         var version = Math.Max(UserDataManifest.CurrentFormatVersion, metadata?.ManifestVersion ?? 0);
         var settingsVersion = Math.Max(UserDataManifest.CurrentFormatVersion, metadata?.SettingsVersion ?? 0);
-        var wallVersion = Math.Max(1, metadata?.WallVersion ?? 0);
+        var wallVersion = CurrentWallEnvelopeVersion;
         var recycleVersion = Math.Max(1, metadata?.RecycleBinVersion ?? 0);
         var settingsOptions = OptionsFor(version);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["settings.json"] = JsonSerializer.SerializeToUtf8Bytes(new UserSettingsData(settingsVersion, clean.Settings) { ExtensionData = metadata?.SettingsFields }, settingsOptions),
-            ["wall.json"] = JsonSerializer.SerializeToUtf8Bytes(new UserWallData(wallVersion, clean.Columns, clean.Rows, clean.Lanes) { ExtensionData = metadata?.WallFields }, settingsOptions),
+            ["wall.json"] = JsonSerializer.SerializeToUtf8Bytes(new UserWallData(wallVersion, clean.Columns, clean.Rows, clean.Lanes)
+                { RecentUsage = clean.RecentUsage, RecentSeeds = clean.RecentSeeds, ExtensionData = metadata?.WallFields }, settingsOptions),
             ["recycle-bin.json"] = JsonSerializer.SerializeToUtf8Bytes(new UserRecycleBinData(recycleVersion, clean.RecycleBinEnabled, clean.InactiveMembers) { ExtensionData = metadata?.RecycleBinFields }, settingsOptions),
         };
         UserDataFileDigest Digest(string name) => new(files[name].LongLength, Hash(files[name]));
         var settings = Digest("settings.json"); var wall = Digest("wall.json"); var recycle = Digest("recycle-bin.json");
+        if (!ValidDigest(settings) || !ValidDigest(wall) || !ValidDigest(recycle))
+            throw new InvalidDataException("A snapshot file exceeds the storage format limit.");
         settings = settings with { ExtensionData = metadata?.SettingsDigestFields };
         wall = wall with { ExtensionData = metadata?.WallDigestFields };
         recycle = recycle with { ExtensionData = metadata?.RecycleBinDigestFields };
@@ -210,13 +218,14 @@ internal static class UserDataSnapshotJson
         var recycleBytes = File("recycle-bin.json", manifest.RecycleBin);
         if (SnapshotIdentity(manifest.Generation, manifest.Settings, manifest.Wall, manifest.RecycleBin) != manifest.SnapshotId)
             throw new InvalidDataException("Snapshot identity does not cover its complete file set.");
-        foreach (var bytes in new[] { settingsBytes, wallBytes, recycleBytes })
+        foreach (var (bytes, maximumVersion) in new[] { (settingsBytes, UserDataManifest.CurrentFormatVersion),
+                     (wallBytes, CurrentWallEnvelopeVersion), (recycleBytes, 1) })
         {
             using var json = JsonDocument.Parse(bytes);
             RejectDuplicateProperties(json.RootElement);
             if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("schemaVersion", out var schema) &&
                 schema.ValueKind == JsonValueKind.Number && schema.TryGetInt32(out var version))
-                if (version > (ReferenceEquals(bytes, settingsBytes) ? UserDataManifest.CurrentFormatVersion : 1))
+                if (version > maximumVersion)
                     throw new UnsupportedSnapshotStructureException("The snapshot format requires a newer TileWall; its data remains untouched.");
         }
         try
@@ -232,6 +241,26 @@ internal static class UserDataSnapshotJson
                     ? settings.SchemaVersion != manifest.SchemaVersion : settings.SchemaVersion < UserDataManifest.CurrentFormatVersion) ||
                 wall.SchemaVersion < 1 || recycle.SchemaVersion < 1 || settings.Value is null || wall.Lanes is null || recycle.Members is null)
                 throw new InvalidDataException("Incomplete or unsupported snapshot set.");
+            if (wall.SchemaVersion == 1)
+            {
+                using var json = JsonDocument.Parse(wallBytes);
+                if (json.RootElement.TryGetProperty("recentUsage", out _) ||
+                    wall.Lanes.Any(lane => lane?.Groups?.Any(group => group is { Kind: not StartGroupKind.Standard }) == true))
+                    throw new UnsupportedSnapshotStructureException("Recently used content requires wall format 2; data remains untouched.");
+            }
+            else if (!RecentUsageRules.IsValid(wall.RecentUsage))
+                throw new InvalidDataException("Invalid recently used activity.");
+            if (wall.SchemaVersion < 3)
+            {
+                using var json = JsonDocument.Parse(wallBytes);
+                if (json.RootElement.TryGetProperty("recentSeeds", out _))
+                    throw new UnsupportedSnapshotStructureException("Recently added sources require wall format 3; data remains untouched.");
+            }
+            if (wall.RecentSeeds is not { Count: <= WallDocument.RecentSeedLimit } ||
+                wall.RecentSeeds.Any(seed => seed is not { Source.Entry: not null }))
+                throw new InvalidDataException("Invalid recently added sources.");
+            if (wall.Lanes.Any(lane => lane?.Groups?.Any(group => group is not null && !Enum.IsDefined(group.Kind)) == true))
+                throw new UnsupportedSnapshotStructureException("The wall contains a newer group type; data remains untouched.");
             if (manifest.SchemaVersion < 6 && settings.Value.ExtensionData is { } extensions &&
                 Format6PreferenceNames.Any(extensions.ContainsKey))
                 throw new UnsupportedSnapshotStructureException("The snapshot contains preferences that require settings format 6; data remains untouched.");
@@ -260,7 +289,8 @@ internal static class UserDataSnapshotJson
             var document = new WallDocument
             {
                 Generation = manifest.Generation, Settings = settings.Value, Columns = wall.Columns, Rows = wall.Rows,
-                Lanes = wall.Lanes, InactiveMembers = recycle.Members, RecycleBinEnabled = recycle.Enabled,
+                Lanes = wall.Lanes, InactiveMembers = recycle.Members, RecycleBinEnabled = recycle.Enabled, RecentUsage = wall.RecentUsage,
+                RecentSeeds = wall.RecentSeeds,
                 StorageMetadata = new(manifest.SchemaVersion, settings.SchemaVersion, wall.SchemaVersion, recycle.SchemaVersion,
                     manifest.ExtensionData, manifest.Settings.ExtensionData, manifest.Wall.ExtensionData, manifest.RecycleBin.ExtensionData,
                     settings.ExtensionData, wall.ExtensionData, recycle.ExtensionData),

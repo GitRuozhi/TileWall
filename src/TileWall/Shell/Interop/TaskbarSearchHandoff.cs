@@ -28,11 +28,13 @@ internal static class TaskbarSearchHandoff
             Win32Api.GetWindowThreadProcessId(Window, out var processId) == ThreadId && processId == ProcessId;
     }
 
-    internal static Task<bool> TryFillAsync(string query, nint initiatingWindow, CancellationToken cancellationToken)
+    internal static Task<bool> TryHandoffAsync(string query, nint initiatingWindow, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(query) || cancellationToken.IsCancellationRequested) return Task.FromResult(false);
+        if (cancellationToken.IsCancellationRequested) return Task.FromResult(false);
         var deadline = Environment.TickCount64 + HandoffTimeoutMs;
-        return Task.Run(() => TryFill(query, initiatingWindow, deadline, cancellationToken));
+        return Task.Run(() => query.Length == 0
+            ? WaitForSearchWindow(initiatingWindow, deadline, cancellationToken, out _)
+            : TryFill(query, initiatingWindow, deadline, cancellationToken));
     }
 
     private static bool TryFill(string query, nint initiatingWindow, long deadline, CancellationToken cancellationToken)

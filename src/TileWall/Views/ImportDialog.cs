@@ -133,6 +133,7 @@ internal sealed class ImportDialog : IWallDialogSession
     private ImportSourceProjection? _projection;
     private ImportSourceProjection? _previewProjection;
     private string _previewFilter = "";
+    private bool _previewRecentlyUsedGroup;
     private int _previewTileSize;
     private double _previewHeight, _previewScale;
     private XamlRoot? _previewRoot;
@@ -196,8 +197,8 @@ internal sealed class ImportDialog : IWallDialogSession
         pathRow.Children.Add(_path); Grid.SetColumn(_chooseFile, 1); pathRow.Children.Add(_chooseFile);
         var sizes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         sizes.Children.Add(_small); sizes.Children.Add(_medium);
-        FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll, _filter,
-            _exportSettings, _importSettings, _exportGalleries];
+        FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll,
+            _exportSettings, _importSettings, _exportGalleries, _filter];
         _optionsHost = new ContentControl { Content = VisualStyles.Card(_options), HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
         foreach (var row in _statisticRows)
         {
@@ -718,20 +719,26 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         if (_closed || _projection is null || _adding) return;
         var height = _preview.ViewportHeight; var query = FilterQuery;
-        if (!force && ReferenceEquals(_previewProjection, _projection) && _previewTileSize == _tileSize && _previewHeight == height && _previewFilter == query)
+        var showRecentlyUsedGroup = query.Length == 0 && (_sourceData?.Package?.Content.HasRecentlyUsedGroup == true ||
+            Mode == ImportPageMode.Export && _context?.Document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed)) == true);
+        if (!force && ReferenceEquals(_previewProjection, _projection) && _previewTileSize == _tileSize &&
+            _previewHeight == height && _previewFilter == query && _previewRecentlyUsedGroup == showRecentlyUsedGroup)
         {
             RefreshRealizedMetadata(); return;
         }
         _previewProjection = _projection; _previewTileSize = _tileSize; _previewHeight = height; _previewFilter = query;
+        _previewRecentlyUsedGroup = showRecentlyUsedGroup;
         var previewProjection = CreateFilteredPreviewProjection(_projection);
         var preview = ImportSourcePlanner.BuildSourcePreview(previewProjection, new GridSize(_tileSize, _tileSize), _metrics,
             singleColumn: true);
         if (preview.ErrorCode is { } error) _error = ErrorText(error);
-        var groups = preview.Lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
+        var lanes = showRecentlyUsedGroup ? WallSurface.AppendRecentlyUsedPreviewGroup(preview.Lanes) : preview.Lanes;
+        var geometry = showRecentlyUsedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics) : preview.Geometry;
+        var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var members = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);
         var items = new List<PreviewItem>(); _candidateByKey.Clear();
         foreach (var candidate in previewProjection.Candidates) _candidateByKey[candidate.SelectionKey] = candidate;
-        foreach (var group in preview.Geometry.Groups)
+        foreach (var group in geometry.Groups)
         {
             var model = groups[group.GroupId];
             items.Add(new("group:" + group.GroupId, WallGroupVisualFactory.TitleControlBounds(group.TitleBounds, _metrics.TitleInteractionHeight), model, null, null));
@@ -761,7 +768,7 @@ internal sealed class ImportDialog : IWallDialogSession
             }
         }
         finally { _updatingPreviewItems = false; }
-        _previewLayout.SetScene(items.Select(item => item.Bounds).ToArray(), preview.Geometry.WallWidth, preview.Geometry.WallHeight,
+        _previewLayout.SetScene(items.Select(item => item.Bounds).ToArray(), geometry.WallWidth, geometry.WallHeight,
             preserveElements: true);
         _previewMemberItems.Clear();
         foreach (var item in items)
@@ -858,6 +865,14 @@ internal sealed class ImportDialog : IWallDialogSession
         _preparedElements[host] = (_renderEpoch, index, item);
         if (item.Group is { } group)
         {
+            if (group.IsRecentlyUsed)
+            {
+                var label = WallGroupVisualFactory.Label(WallSurface.GroupTitle(group), item.Bounds.Width);
+                label.Padding = new Thickness(5, 0, 0, 0);
+                AutomationProperties.SetAutomationId(label, "import-preview-recently-used-group");
+                host.Children.Add(label);
+                return;
+            }
             var feedback = WallGroupVisualFactory.TitleFeedback(_style, host.ActualTheme == ElementTheme.Dark);
             feedback.Visibility = Visibility.Collapsed; host.Children.Add(feedback);
             var content = WallGroupVisualFactory.TitleContent(group.Title, item.Bounds.Width); content.Margin = new Thickness(5, 0, 0, 0);
@@ -2260,12 +2275,12 @@ internal sealed class ImportDialog : IWallDialogSession
                 DialogActionFeedback.SetReason(button, () => InteractionBlockedReason() ?? OptionBlockedReason());
         }
         finally { _refreshingStrings = false; }
-        string[] labels = ["Import.Mode", "Import.Source", "Import.Path", "Import.AutoFilter", "Import.RecognizeGroups", "Import.DefaultTileSize", "Import.Position", "Import.SelectAll", "Import.Filter",
-            "Import.ExportUserSettings", "Import.ImportUserSettings", "Import.ExportGalleries"];
+        string[] labels = ["Import.Mode", "Import.Source", "Import.Path", "Import.AutoFilter", "Import.RecognizeGroups", "Import.DefaultTileSize", "Import.Position", "Import.SelectAll",
+            "Import.ExportUserSettings", "Import.ImportUserSettings", "Import.ExportGalleries", "Import.Filter"];
         for (var index = 0; index < labels.Length; index++) _optionLabels[index].Text = ProductStrings.Get(labels[index]);
-        AutomationProperties.SetName(_exportSettings, ProductStrings.Get(labels[9]));
-        AutomationProperties.SetName(_importSettings, ProductStrings.Get(labels[10]));
-        AutomationProperties.SetName(_exportGalleries, ProductStrings.Get(labels[11]));
+        AutomationProperties.SetName(_exportSettings, ProductStrings.Get("Import.ExportUserSettings"));
+        AutomationProperties.SetName(_importSettings, ProductStrings.Get("Import.ImportUserSettings"));
+        AutomationProperties.SetName(_exportGalleries, ProductStrings.Get("Import.ExportGalleries"));
         for (var index = 0; index < StatisticLabels.Length; index++) _numberLabels[index].Text = ProductStrings.Get(StatisticLabels[index]);
         _filter.PlaceholderText = ProductStrings.Get("Import.Filter.Placeholder");
         _selectAll.Content = "";

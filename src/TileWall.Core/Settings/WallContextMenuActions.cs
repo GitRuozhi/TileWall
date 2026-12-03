@@ -28,4 +28,6 @@ public enum WallContextMenuActions : uint
     NewSearch = 1 << 20,
     SearchCompact = 1 << 21,
     SearchFullWidth = 1 << 22,
+    NewRecentlyUsedGroup = 1 << 23,
+    RemoveRecentlyUsedGroup = 1 << 24,
 }

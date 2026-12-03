@@ -55,7 +55,11 @@ public static class WallJson
                 m.Visual is null || m.Carousel is { } carousel && (carousel.CandidateIds is null || carousel.Queue is null) ||
                 m is PuzzleMember p && p.Partitions is null))
             throw new JsonException("Malformed wall document collection.");
-        if (document.SchemaVersion == 4 && document.EnumerateAllMembers().Any(member => member.Images.IconSeries is not null))
+        if (document.RecentSeeds is null || document.RecentSeeds.Any(seed => seed is not { Source: { Images: not null,
+                Visual: not null, ImageDisplay: not null, Carousel: null } } ||
+            seed.Source.Images.IconSeries is { Frames: null }))
+            throw new JsonException("Malformed recently added sources.");
+        if (document.SchemaVersion == 4 && document.EnumerateOwnedMembers().Any(member => member.Images.IconSeries is not null))
             throw new JsonException("Automatic icon series require the current wall schema.");
         if (document.SchemaVersion < 6 && (!document.Settings.ActivateTaskbar || document.Settings.LayoutLocked ||
             document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.ReservedRows is not null)))
@@ -68,6 +72,8 @@ public static class WallJson
     {
         ExtensionData = ForwardDataCompatibility.FreezeFields(document.ExtensionData),
         StorageMetadata = ForwardDataCompatibility.FreezeMetadata(document.StorageMetadata),
+        RecentUsage = ReadOnly(document.RecentUsage.Select(entry => entry with { Records = ReadOnly(entry.Records) })),
+        RecentSeeds = ReadOnly(document.RecentSeeds.Select(seed => seed with { Source = (TileMember)FreezeMember(seed.Source) })),
         Settings = document.Settings with
         {
             ExtensionData = ForwardDataCompatibility.FreezeFields(document.Settings.ExtensionData),

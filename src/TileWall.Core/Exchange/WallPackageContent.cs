@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TileWall.Core.Components;
 using TileWall.Core.Grid;
 using TileWall.Core.Imaging;
@@ -15,6 +16,8 @@ public sealed record WallPackageContent
     public required IReadOnlyList<WallPackageGroup> Groups { get; init; }
     public required IReadOnlyList<WallPackageMember> Members { get; init; }
     public IReadOnlyList<WallPackageGalleryReference> Galleries { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasRecentlyUsedGroup { get; init; }
 
     /// <summary>Project only selected active members; source lanes and local geometry stay intact.</summary>
     public static WallPackageContent FromSelection(WallDocument document, IEnumerable<string> selectedMemberIds)
@@ -29,8 +32,8 @@ public sealed record WallPackageContent
         if (selected.Any(id => !active.ContainsKey(id)))
             throw new InvalidDataException("Selected member no longer belongs to the active wall.");
         var completeWall = selected.Count == active.Count;
-        bool IncludeGroup(StartGroup group) => group.Members.Any(member => selected.Contains(member.Id)) ||
-            completeWall && group.Members.Count == 0 && group.ReservedRows is > 0;
+        bool IncludeGroup(StartGroup group) => !group.IsRecentlyUsed && (group.Members.Any(member => selected.Contains(member.Id)) ||
+            completeWall && group.Members.Count == 0 && group.ReservedRows is > 0);
         var lanes = document.Lanes.Select(lane => new WallPackageLane(lane.Groups
             .Where(IncludeGroup).Select(group => group.Id).ToArray())).ToArray();
         var groups = document.Lanes.SelectMany(lane => lane.Groups).Where(IncludeGroup)
@@ -39,6 +42,7 @@ public sealed record WallPackageContent
         return WallPackageJson.Freeze(new()
         {
             Columns = document.Columns, Rows = document.Rows, Lanes = lanes, Groups = groups,
+            HasRecentlyUsedGroup = document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.IsRecentlyUsed),
             Members = document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
                 .Where(member => selected.Contains(member.Id)).Select(WallPackageMember.FromMember).ToArray(),
             Galleries = document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)

@@ -1,3 +1,4 @@
+using TileWall.ApplicationModel;
 using TileWall.Core.Application;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
@@ -90,8 +91,10 @@ public sealed partial class MainWindow
                     .SequenceEqual(currentTargets.Items.OrderBy(item => item.Key, StringComparer.Ordinal)))
                 throw new IOException("A welcome target changed during preparation.");
             string Text(string key) => ProductStrings.Get("Welcome." + key, before.Settings.LanguageMode);
-            var text = new WelcomeWallText(WelcomeWallBuilder.NativeTargetKeys.Append("Settings").Append("Search")
-                .ToDictionary(key => key, Text, StringComparer.Ordinal));
+            var names = WelcomeWallBuilder.NativeTargetKeys.Append("Settings").ToDictionary(key => key, Text, StringComparer.Ordinal);
+            if (applicationLinks.TryGetValue(WelcomeWallBuilder.TerminalKey, out var terminal))
+                names.Add(WelcomeWallBuilder.TerminalKey, terminal.Item.Name);
+            var text = new WelcomeWallText(names);
             var prepared = WelcomeWallBuilder.Prepare(before, targets, text, _session.DataRoot, _session.ManagedGalleryPath(gallery.Reference),
                 ViewportBudget(before.Settings), _metrics, gallery.Reference, guideImage.Reference, showcaseImage.Reference);
             if (prepared.Layout.Proposal is not { } proposal) return ViewportFailure(prepared.Layout);
@@ -99,10 +102,22 @@ public sealed partial class MainWindow
                 .ToDictionary(target => target.ParsingName, StringComparer.Ordinal);
             var changes = prepared.EntryChanges.Select(change => change is EntryChange.CreateShellLink shell &&
                 nativeTargets.TryGetValue(shell.ParsingName, out var target) ? shell with { NativeTarget = target } : change).ToArray();
+            IReadOnlyList<NativeImportEntry> recentlyAdded = fresh
+                ? await WindowsRecentlyAddedSource.ReadAsync(NativeImports, token) : [];
             RequireCurrentWelcomeSource(before, token);
+            var (seeds, seedChanges) = PrepareRecentSeeds(recentlyAdded, _clock.UtcNow);
             // This is the acceptance boundary. Cancellation after it cannot abandon the joint transaction.
-            var error = await CommitProposalAsync(proposal, changes,
-                preparedMedia: [guideImage, showcaseImage], managedGalleries: [gallery], useWelcomeIconDefaults: true);
+            var error = seeds.Count == 0 ? await CommitWelcomeAsync(proposal, changes) :
+                await CommitWelcomeAsync(proposal with { Document = proposal.Document with { RecentSeeds = seeds } },
+                    [.. changes, .. seedChanges], initializeRecentSeeds: true);
+            if (seeds.Count != 0 && error is not null && ReferenceEquals(Document, before) &&
+                !_session.ViewBlocked && !PersistenceWriteBlocked && !_viewBlocked && !ShutdownStarted && !_windowClosing)
+            {
+                // A rejected recent source must not cost a healthy first launch its welcome wall.
+                AppLog.Warn("WelcomeWall", "Recent sources were rejected; continuing with the welcome wall.");
+                RequireCurrentWelcomeSource(before, token);
+                error = await CommitWelcomeAsync(proposal, changes);
+            }
             if (error is not null) AppLog.Warn("WelcomeWall", (fresh ? "First initialization: " : "Manual initialization: ") + error);
             else if (fresh && !_viewBlocked)
             {
@@ -110,6 +125,11 @@ public sealed partial class MainWindow
                 WindowsStartInvitationReady?.Invoke();
             }
             return error;
+
+            Task<string?> CommitWelcomeAsync(WallProposal candidate, IReadOnlyList<EntryChange> entryChanges,
+                bool initializeRecentSeeds = false) =>
+                CommitProposalAsync(candidate, entryChanges, preparedMedia: [guideImage, showcaseImage],
+                    managedGalleries: [gallery], useWelcomeIconDefaults: true, initializeRecentSeeds: initializeRecentSeeds);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -124,6 +144,34 @@ public sealed partial class MainWindow
             _welcomeInitializationPending = false;
             if (!_windowClosing && !ShutdownStarted && !_persistenceAdmissionClosed) QueueEnvironmentAdaptation();
         }
+    }
+
+    private static (IReadOnlyList<RecentSeed> Seeds, IReadOnlyList<EntryChange> Changes) PrepareRecentSeeds(
+        IReadOnlyList<NativeImportEntry> entries, DateTimeOffset now)
+    {
+        var seeds = new List<RecentSeed>();
+        var changes = new List<EntryChange>();
+        var identities = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (seeds.Count == WallDocument.RecentSeedLimit) break;
+            if (entry.Error is not null || entry.Identity is not { } identity ||
+                entry.Availability == TileWall.Core.Import.ImportTargetAvailability.Missing ||
+                string.IsNullOrWhiteSpace(entry.Name) || entry.Directory || entry.TargetIsDirectory ||
+                entry.Kind is not (NativeImportTarget.Path or NativeImportTarget.Shell or NativeImportTarget.Shortcut) ||
+                !identities.Add(identity.Key)) continue;
+            var id = $"recent-seed-{Guid.NewGuid():N}";
+            var change = entry.CreateEntryChange(id);
+            var member = new TileMember
+            {
+                Id = id, LocalBounds = new(0, 0, 1, 1), TargetInput = identity.Target,
+                SourceShortcutPath = entry.SourcePath, TargetDisplayName = entry.Name,
+                RotationInterval = MemberPresentationRules.NewRotationInterval,
+            };
+            seeds.Add(new(member, now));
+            changes.Add(change);
+        }
+        return (seeds, changes);
     }
 
     private void RequireCurrentWelcomeSource(WallDocument before, CancellationToken token)
@@ -158,7 +206,7 @@ public sealed partial class MainWindow
         }
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         foreach (var (key, name) in new[] { ("Calculator", "calc.exe"), ("Notepad", "notepad.exe"),
-            ("RegistryEditor", "regedit.exe"), ("CMD", "cmd.exe"), ("PowerShell", @"WindowsPowerShell\v1.0\powershell.exe") })
+            ("RegistryEditor", "regedit.exe") })
         {
             token.ThrowIfCancellationRequested();
             var path = key == "RegistryEditor"
@@ -171,6 +219,8 @@ public sealed partial class MainWindow
         var applications = ShellItemCatalog.Enumerate("shell:AppsFolder", token);
         var calculator = applications.FirstOrDefault(item => AppId(item).Equals(
             "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", StringComparison.OrdinalIgnoreCase));
+        var terminal = applications.FirstOrDefault(item => AppId(item).Equals(
+            "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", StringComparison.OrdinalIgnoreCase));
         var store = applications.FirstOrDefault(item => AppId(item).StartsWith("Microsoft.WindowsStore_", StringComparison.OrdinalIgnoreCase));
         var edge = applications.Where(item => AppId(item).Equals("MSEdge", StringComparison.OrdinalIgnoreCase) ||
                 AppId(item).StartsWith("MSEdge.UserData.", StringComparison.OrdinalIgnoreCase))
@@ -179,6 +229,7 @@ public sealed partial class MainWindow
         AddApplication("Store", store);
         AddApplication("Edge", edge);
         if (calculator is not null) AddApplication("Calculator", calculator);
+        if (terminal is not null) AddApplication(WelcomeWallBuilder.TerminalKey, terminal);
         foreach (var url in WelcomeWallBuilder.WebsiteUrls.Concat(
             [WelcomeWallBuilder.SettingsUrl, WelcomeWallBuilder.SearchUrl, WelcomeWallBuilder.ProjectUrl, WelcomeWallBuilder.DiscussionsUrl]))
         {

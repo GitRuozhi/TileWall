@@ -189,6 +189,7 @@
   <x:String x:Key="Wall.Import">Importar y exportar</x:String>
   <x:String x:Key="Wall.Settings">Configuración</x:String>
   <x:String x:Key="Wall.Exit">Salir de TileWall</x:String>
+  <x:String x:Key="Wall.EditSourceTile">Editar el mosaico original</x:String>
   <x:String x:Key="Wall.Edit">Editar</x:String>
   <x:String x:Key="Wall.Remove">Desanclar</x:String>
   <x:String x:Key="Wall.Admin">Ejecutar como administrador</x:String>
@@ -501,6 +502,7 @@ Nuevo destino:
   <x:String x:Key="MenuStart.Expand">Expandir grupo</x:String>
   <x:String x:Key="MenuStart.Collapse">Contraer grupo</x:String>
   <x:String x:Key="MenuStart.Unnamed">- Grupo sin nombre {0:00} -</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">Aún no hay elementos recientes.</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">La pantalla no puede mostrar todo el contenido. Se conserva la distribución; desplázate en cualquier dirección para acceder a él.</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">La pantalla ha cambiado. El ajuste actual aún no se ha guardado. La distribución se guardará tras {0} segundos de estabilidad.</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">Se ha guardado la distribución ajustada a la pantalla ({0} columnas × {1} filas).</x:String>
@@ -611,6 +613,7 @@ Nuevo destino:
   <x:String x:Key="Recycle.Continue">Continuar</x:String>
   <x:String x:Key="Recycle.UnpinBatch">Elementos que se desanclarán en esta operación:</x:String>
   <x:String x:Key="Import.PreparingImages">Preparando iconos… Ya puedes añadir las selecciones verificadas.</x:String>
+  <x:String x:Key="Import.Group.WindowsApps">Aplicaciones de Windows</x:String>
   <x:String x:Key="Import.Filter">Filtro</x:String>
   <x:String x:Key="Import.Filter.Placeholder">Escribe un nombre</x:String>
   <x:String x:Key="Import.Option.SystemGroups">Las funciones del sistema ya están agrupadas por categoría.</x:String>
@@ -921,17 +924,25 @@ Nuevo destino:
     <x:String x:Key="Wall.CaptureRead">No se pudo leer la imagen del escritorio.</x:String>
     <x:String x:Key="Wall.CaptureCrop">No se pudieron recortar los fondos de las pantallas.</x:String>
     <x:String x:Key="Wall.CapturePresentation">No se pudo preparar el fondo acrílico simulado.</x:String>
-    <x:String x:Key="Search.Input">Escribe para filtrar mosaicos. Intro abre la búsqueda de Windows.</x:String>
+    <x:String x:Key="Search.Input">Filtra mosaicos. Pulsa Intro para buscar.</x:String>
     <x:String x:Key="Search.DragHandle">Arrastra para mover el componente de filtro y búsqueda</x:String>
     <x:String x:Key="Search.Component">Filtrar y buscar</x:String>
     <x:String x:Key="Search.Compact">Estrecho</x:String>
     <x:String x:Key="Search.FullWidth">Ancho</x:String>
     <x:String x:Key="Search.Duplicate">Este muro ya tiene un componente de filtro y búsqueda.</x:String>
     <x:String x:Key="Search.Failed">No se pudo enviar la consulta a la búsqueda de Windows.</x:String>
+    <x:String x:Key="Search.OpenFailed">No se pudo abrir la búsqueda de Windows.</x:String>
     <x:String x:Key="Clock.Night">Madrugada</x:String>
     <x:String x:Key="Clock.EarlyMorning">Temprano</x:String>
     <x:String x:Key="Clock.Morning">Mañana</x:String>
     <x:String x:Key="Clock.Midday">Mediodía</x:String>
     <x:String x:Key="Clock.Afternoon">Tarde</x:String>
     <x:String x:Key="Clock.Evening">Noche</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Usados recientemente</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Quitar el grupo de elementos recientes</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Usados recientemente</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">Buscar actualizaciones automáticamente</x:String>
+    <x:String x:Key="Update.Available">¡Hay una nueva versión!</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Abrir Microsoft Store</x:String>
+    <x:String x:Key="Update.ViewRelease">Ver la nueva versión</x:String>
 </ResourceDictionary>

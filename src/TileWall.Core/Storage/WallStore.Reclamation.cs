@@ -77,7 +77,7 @@ public sealed partial class WallStore
             void ProtectDocument(WallDocument document)
             {
                 result.Complete &= !ForwardDataCompatibility.HasUnknownData(document);
-                foreach (var member in document.EnumerateAllMembers())
+                foreach (var member in document.EnumerateOwnedMembers())
                 {
                     result.Objects.Add(member.Id);
                     if (member.Entry is { } entry) result.Objects.Add(entry.ObjectId);
@@ -150,7 +150,7 @@ public sealed partial class WallStore
                     var document = UserDataSnapshotJson.Read(manifest, name => Read(Path.Combine(snapshotDirectory, name)), _paths.Gallery);
                     result.Complete &= !ForwardDataCompatibility.HasUnknownData(document);
                     // Pending newly staged galleries may not be formally installed yet; their journal roots are protected above.
-                    result.Objects.UnionWith(document.EnumerateAllMembers().Select(member => member.Id));
+                    result.Objects.UnionWith(document.EnumerateOwnedMembers().Select(member => member.Id));
                     result.Media.UnionWith(MediaById(document).Keys);
                     result.Sources.UnionWith(GalleryReferences(document).Select(gallery => gallery.ContentId));
                 }

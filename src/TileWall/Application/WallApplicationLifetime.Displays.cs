@@ -74,6 +74,7 @@ internal sealed partial class WallApplicationLifetime
         if (!showPrimary && _window.AppWindow.IsVisible)
             _window.HideWall();
         TaskbarWallsChanged();
+        TryPresentUpdateNotice();
         if (activate && captureBackdrop)
         {
             var completed = Stopwatch.GetTimestamp();
@@ -196,6 +197,7 @@ internal sealed partial class WallApplicationLifetime
             {
                 if (refresh) RefreshOpenedDisplays();
                 QueueWindowsStartInvitation();
+                TryPresentUpdateNotice();
             }
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (elapsed >= 750 && !token.IsCancellationRequested)

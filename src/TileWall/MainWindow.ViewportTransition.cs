@@ -94,11 +94,7 @@ public sealed partial class MainWindow
         // Wall height also includes unused rows, and locked groups can reserve empty rows.
         // Allow scrolling only if a group title or member extends beyond the viewport.
         var clipBottom = toClip.Height + .01;
-        _presentationVerticalOverflow = clippedByTaskbar &&
-            Surface.Geometry is { } vertical && vertical.Groups.Any(group =>
-                group.Bounds.Y + group.Bounds.Height > clipBottom &&
-                (group.TitleBounds.Y + group.TitleBounds.Height > clipBottom ||
-                    group.Members.Any(member => member.Bounds.Y + member.Bounds.Height > clipBottom)));
+        _presentationVerticalOverflow = clippedByTaskbar && Surface.HasContentBelow(clipBottom);
         if (_nativeSizingActive)
         {
             // The OS applies the WM_SIZING rectangle. Never race it with application

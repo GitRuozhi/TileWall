@@ -26,6 +26,7 @@ public sealed record WallOpenResult(WallOpenStatus Status, WallDocument? Documen
     public bool WasUpgraded { get; init; }
     public string? ManifestSha256 { get; init; }
     internal FrozenDictionary<string, string> LaunchCommands { get; init; } = FrozenDictionary<string, string>.Empty;
+    internal FrozenDictionary<string, string> LaunchIdentities { get; init; } = FrozenDictionary<string, string>.Empty;
 }
 
 public abstract record EntryChange(string MemberId)
@@ -56,7 +57,12 @@ public sealed record WallCommitRequest(long ExpectedGeneration, WallDocument Pro
     public RecycleBinSnapshot? RecycleBin { get; init; }
     public bool ClearRecycleBin { get; init; }
     public string? ExpectedManifestSha256 { get; init; }
+    internal RecentUsageChange? RecentUsage { get; init; }
+    internal bool InitializeRecentSeeds { get; init; }
 }
+
+internal sealed record RecentUsageChange(DateTimeOffset Now, string? FixedMemberId = null,
+    IReadOnlyList<RecentLaunch>? Launches = null, bool CleanExpired = false, bool ActivityOnly = false);
 
 public enum WallCommitStatus { Rejected, Committed, CommittedNeedsCleanup, RecoveryBlocked }
 
@@ -65,6 +71,7 @@ public sealed record WallCommitResult(WallCommitStatus Status, WallDocument? Com
 {
     public string? ManifestSha256 { get; init; }
     internal FrozenDictionary<string, string> LaunchCommands { get; init; } = FrozenDictionary<string, string>.Empty;
+    internal FrozenDictionary<string, string> LaunchIdentities { get; init; } = FrozenDictionary<string, string>.Empty;
 }
 
 public sealed record WallPlanResult(WallCommitRequest? Request, IReadOnlyList<string> Diagnostics);

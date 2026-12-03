@@ -14,6 +14,34 @@ namespace TileWall.Core.Tests.Application;
 public sealed class WallSessionAsyncTests
 {
     [Fact]
+    public async Task RecentUsageCoalescesQueuedLaunchesAndPublishesOnAcceptance()
+    {
+        var (session, _, _, executor, acceptance) = Harness();
+        var entry = new EntryChange.CreateUrl("tile1", "https://example.com");
+        Assert.True(session.Commit(Add(session), [entry], recordFixedMemberId: "tile1").Committed);
+        var refreshes = 0;
+        var changed = 0;
+        session.SetViewRefresh(_ => refreshes++);
+        session.RecentUsageChanged += () => changed++;
+        session.QueueSuccessfulLaunch("tile1");
+        session.QueueSuccessfulLaunch("tile1");
+
+        var drain = session.DrainRecentUsageAsync();
+        Assert.Equal(1, executor.Count);
+        await executor.RunNextAsync();
+        var accept = await acceptance.TakeAsync();
+        Assert.False(Assert.Single(session.Current.RecentUsage).IsMedium);
+        accept();
+        await drain;
+        Assert.True(Assert.Single(session.Current.RecentUsage).IsMedium);
+        Assert.True(Assert.Single(session.GetRecentItems(DateTimeOffset.UtcNow)).IsMedium);
+        Assert.Equal(2, session.Current.Generation);
+        Assert.Equal(1, changed);
+        Assert.Equal(0, refreshes);
+        Assert.False(session.HasPendingRecentUsage);
+    }
+
+    [Fact]
     public async Task InitialOpenAnnouncesConversionBeforeWritingAndPublishesOnlyAfterUiAcceptance()
     {
         var files = new InMemoryFileStore();

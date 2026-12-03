@@ -189,6 +189,7 @@
   <x:String x:Key="Wall.Import">가져오기 및 내보내기</x:String>
   <x:String x:Key="Wall.Settings">설정</x:String>
   <x:String x:Key="Wall.Exit">TileWall 종료</x:String>
+  <x:String x:Key="Wall.EditSourceTile">원본 타일 편집</x:String>
   <x:String x:Key="Wall.Edit">편집</x:String>
   <x:String x:Key="Wall.Remove">고정 해제</x:String>
   <x:String x:Key="Wall.Admin">관리자 권한으로 실행</x:String>
@@ -501,6 +502,7 @@
   <x:String x:Key="MenuStart.Expand">그룹 펼치기</x:String>
   <x:String x:Key="MenuStart.Collapse">그룹 접기</x:String>
   <x:String x:Key="MenuStart.Unnamed">- 이름 없는 그룹 {0:00} -</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">최근 사용한 항목이 아직 없습니다.</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">화면에 모든 내용을 표시할 수 없습니다. 배치는 유지됩니다. 원하는 방향으로 스크롤하여 내용을 확인하세요.</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">화면이 변경되었습니다. 현재 조정은 저장되지 않았습니다. {0}초 동안 안정된 후 레이아웃을 저장합니다.</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">화면 변경에 맞춘 레이아웃을 저장했습니다({0}열 × {1}행).</x:String>
@@ -611,6 +613,7 @@
   <x:String x:Key="Recycle.Continue">계속</x:String>
   <x:String x:Key="Recycle.UnpinBatch">이번 작업에서 고정 해제할 항목:</x:String>
   <x:String x:Key="Import.PreparingImages">아이콘 준비 중… 검증된 선택 항목은 지금 추가할 수 있습니다.</x:String>
+  <x:String x:Key="Import.Group.WindowsApps">Windows 앱</x:String>
   <x:String x:Key="Import.Filter">필터</x:String>
   <x:String x:Key="Import.Filter.Placeholder">이름 입력</x:String>
   <x:String x:Key="Import.Option.SystemGroups">시스템 기능은 이미 범주별로 그룹화되어 있습니다.</x:String>
@@ -921,17 +924,25 @@
     <x:String x:Key="Wall.CaptureRead">바탕 화면 이미지를 읽지 못했습니다.</x:String>
     <x:String x:Key="Wall.CaptureCrop">화면별 배경을 잘라내지 못했습니다.</x:String>
     <x:String x:Key="Wall.CapturePresentation">시뮬레이션한 아크릴 배경을 준비하지 못했습니다.</x:String>
-    <x:String x:Key="Search.Input">입력하여 타일을 필터링하세요. Enter 키로 Windows 검색을 엽니다.</x:String>
+    <x:String x:Key="Search.Input">타일을 필터링하고 Enter 키로 검색을 엽니다.</x:String>
     <x:String x:Key="Search.DragHandle">끌어서 필터 및 검색 이동</x:String>
     <x:String x:Key="Search.Component">필터 및 검색</x:String>
     <x:String x:Key="Search.Compact">좁게</x:String>
     <x:String x:Key="Search.FullWidth">넓게</x:String>
     <x:String x:Key="Search.Duplicate">이 벽에는 필터 및 검색 구성 요소가 이미 있습니다.</x:String>
     <x:String x:Key="Search.Failed">Windows 검색에 검색어를 전달하지 못했습니다.</x:String>
+    <x:String x:Key="Search.OpenFailed">Windows 검색을 열 수 없습니다.</x:String>
     <x:String x:Key="Clock.Night">한밤중</x:String>
     <x:String x:Key="Clock.EarlyMorning">이른 아침</x:String>
     <x:String x:Key="Clock.Morning">오전</x:String>
     <x:String x:Key="Clock.Midday">정오</x:String>
     <x:String x:Key="Clock.Afternoon">오후</x:String>
     <x:String x:Key="Clock.Evening">저녁</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">최근 사용 항목</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">최근 사용 항목 그룹 제거</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">최근 사용 항목</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">업데이트 자동 확인</x:String>
+    <x:String x:Key="Update.Available">새 버전이 있습니다!</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store 열기</x:String>
+    <x:String x:Key="Update.ViewRelease">새 버전 보기</x:String>
 </ResourceDictionary>

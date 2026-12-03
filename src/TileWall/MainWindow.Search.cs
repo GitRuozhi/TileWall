@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         _searchNonMatches = null;
         if (query.Length != 0)
         {
-            _searchIndex ??= document.EnumerateAllMembers()
+            _searchIndex ??= document.EnumerateAllMembers().Concat(document.RecentSeeds.Select(seed => seed.Source))
                 .Where(member => member is TileMember or PuzzleMember)
                 .ToDictionary(member => member.Id, member =>
                     new WallSearchText(MemberPresentationRules.ResolveTitle(member),
@@ -103,22 +103,27 @@ public sealed partial class MainWindow
         pending?.Cancel();
     }
 
-    private async Task SubmitSearchAsync(string value, Action<string> reportFailure)
+    private void OpenSearchFromMenu(Action<string> reportFailure) =>
+        _ = SubmitSearchAsync(_searchQuery, reportFailure, allowEmpty: true);
+
+    private async Task SubmitSearchAsync(string value, Action<string> reportFailure, bool allowEmpty = false)
     {
-        if (!CanUseSearch || string.IsNullOrWhiteSpace(value)) return;
+        var query = value.Trim();
+        if (!CanUseSearch || (!allowEmpty && query.Length == 0)) return;
+        var failureKey = query.Length == 0 ? "Search.OpenFailed" : "Search.Failed";
         UpdateSearchQuery(value);
         CancelSearchHandoff();
         var initiatingWindow = GetForegroundWindow();
         if (GetWindowThreadProcessId(initiatingWindow, out var processId) == 0 || processId != (uint)Environment.ProcessId)
         {
             _searchHandoffFailedOutsideWall = true;
-            reportFailure(ProductStrings.Get("Search.Failed"));
+            reportFailure(ProductStrings.Get(failureKey));
             return;
         }
 
         using var request = new CancellationTokenSource();
         _searchHandoff = request;
-        var filled = false;
+        var opened = false;
         var reason = string.Empty;
         try
         {
@@ -131,8 +136,8 @@ public sealed partial class MainWindow
                 {
                     UseShellExecute = true,
                 });
-                _searchHandoffWork = TaskbarSearchHandoff.TryFillAsync(value.Trim(), initiatingWindow, request.Token);
-                filled = await _searchHandoffWork;
+                _searchHandoffWork = TaskbarSearchHandoff.TryHandoffAsync(query, initiatingWindow, request.Token);
+                opened = await _searchHandoffWork;
             }
         }
         catch (Exception failure) when (failure is Win32Exception or InvalidOperationException)
@@ -146,12 +151,12 @@ public sealed partial class MainWindow
         }
 
         if (request.IsCancellationRequested || !CanUseSearch) return;
-        if (filled) HideRequested?.Invoke();
+        if (opened) HideRequested?.Invoke();
         else
         {
             // A queued focus-loss check can run after a failed native handoff completes.
             _searchHandoffFailedOutsideWall = !IsForegroundWallSession();
-            reportFailure(WithDiagnostic(ProductStrings.Get("Search.Failed"), reason));
+            reportFailure(WithDiagnostic(ProductStrings.Get(failureKey), reason));
         }
     }
 }

@@ -189,6 +189,7 @@
   <x:String x:Key="Wall.Import">Import und Export</x:String>
   <x:String x:Key="Wall.Settings">Einstellungen</x:String>
   <x:String x:Key="Wall.Exit">TileWall beenden</x:String>
+  <x:String x:Key="Wall.EditSourceTile">Ursprüngliche Kachel bearbeiten</x:String>
   <x:String x:Key="Wall.Edit">Bearbeiten</x:String>
   <x:String x:Key="Wall.Remove">Lösen</x:String>
   <x:String x:Key="Wall.Admin">Als Administrator ausführen</x:String>
@@ -501,6 +502,7 @@ Fortfahren?</x:String>
   <x:String x:Key="MenuStart.Expand">Gruppe aufklappen</x:String>
   <x:String x:Key="MenuStart.Collapse">Gruppe zuklappen</x:String>
   <x:String x:Key="MenuStart.Unnamed">- Unbenannte Gruppe {0:00} -</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">Noch keine zuletzt verwendeten Einträge.</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">Der Bildschirm bietet nicht genug Platz für alle Inhalte. Ihre Anordnung bleibt erhalten; scrollen Sie in die gewünschte Richtung, um sie zu erreichen.</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">Die Anzeige hat sich geändert. Die aktuelle Anpassung ist noch nicht gespeichert. Das Layout wird nach {0} Sekunden stabiler Anzeige gespeichert.</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">Das angepasste Layout wurde gespeichert ({0} Spalten × {1} Zeilen).</x:String>
@@ -611,6 +613,7 @@ Fortfahren?</x:String>
   <x:String x:Key="Recycle.Continue">Fortfahren</x:String>
   <x:String x:Key="Recycle.UnpinBatch">Diese Elemente werden in diesem Vorgang gelöst:</x:String>
   <x:String x:Key="Import.PreparingImages">Symbole werden vorbereitet… Überprüfte Auswahlen können bereits hinzugefügt werden.</x:String>
+  <x:String x:Key="Import.Group.WindowsApps">Windows-Apps</x:String>
   <x:String x:Key="Import.Filter">Filter</x:String>
   <x:String x:Key="Import.Filter.Placeholder">Namen eingeben</x:String>
   <x:String x:Key="Import.Option.SystemGroups">Systemfunktionen sind bereits nach Kategorien gruppiert.</x:String>
@@ -921,17 +924,25 @@ Fortfahren?</x:String>
     <x:String x:Key="Wall.CaptureRead">Das Desktopbild konnte nicht gelesen werden.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Die Bildschirmhintergründe konnten nicht zugeschnitten werden.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Der simulierte Acrylhintergrund konnte nicht vorbereitet werden.</x:String>
-    <x:String x:Key="Search.Input">Kacheln durch Eingabe filtern. Enter öffnet die Windows-Suche.</x:String>
+    <x:String x:Key="Search.Input">Kacheln filtern. Enter öffnet die Suche.</x:String>
     <x:String x:Key="Search.DragHandle">Zum Verschieben des Filter- und Suchfelds ziehen</x:String>
     <x:String x:Key="Search.Component">Filtern und suchen</x:String>
     <x:String x:Key="Search.Compact">Schmal</x:String>
     <x:String x:Key="Search.FullWidth">Breit</x:String>
     <x:String x:Key="Search.Duplicate">Diese Wand hat bereits ein Filter- und Suchfeld.</x:String>
     <x:String x:Key="Search.Failed">Die Suchanfrage konnte nicht an die Windows-Suche übergeben werden.</x:String>
+    <x:String x:Key="Search.OpenFailed">Die Windows-Suche konnte nicht geöffnet werden.</x:String>
     <x:String x:Key="Clock.Night">Nachts</x:String>
     <x:String x:Key="Clock.EarlyMorning">Früh</x:String>
     <x:String x:Key="Clock.Morning">Vormittag</x:String>
     <x:String x:Key="Clock.Midday">Mittag</x:String>
     <x:String x:Key="Clock.Afternoon">Nachmittag</x:String>
     <x:String x:Key="Clock.Evening">Abend</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Zuletzt verwendet</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Gruppe „Zuletzt verwendet“ entfernen</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Zuletzt verwendet</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">Automatisch nach Updates suchen</x:String>
+    <x:String x:Key="Update.Available">Neue Version verfügbar!</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store öffnen</x:String>
+    <x:String x:Key="Update.ViewRelease">Neue Version ansehen</x:String>
 </ResourceDictionary>

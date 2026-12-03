@@ -38,6 +38,7 @@ public sealed class WallPackageSnapshot : IDisposable
     }
 
     public WallPackageContent Content { get; private set; }
+    public bool HasRecentlyUsedGroup => Content.HasRecentlyUsedGroup;
     public long Generation { get; }
     public IReadOnlyList<WallMember> AutomaticImageMembers { get; }
     public IReadOnlyList<WallMember> ExternalGalleryMembers { get; }

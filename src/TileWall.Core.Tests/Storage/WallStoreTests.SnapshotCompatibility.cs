@@ -45,6 +45,11 @@ public sealed partial class WallStoreTests
         foreach (var name in new[] { "wall.json", "recycle-bin.json" })
         {
             var json = JsonNode.Parse(files[name])!;
+            if (name == "wall.json")
+            {
+                json["schemaVersion"] = 1;
+                json.AsObject().Remove("recentUsage");
+            }
             var members = name == "wall.json"
                 ? json["lanes"]!.AsArray().SelectMany(lane => lane!["groups"]!.AsArray()).SelectMany(group => group!["members"]!.AsArray())
                 : json["members"]!.AsArray();
@@ -144,7 +149,8 @@ public sealed partial class WallStoreTests
         var manifest = UserDataSnapshotJson.ReadManifest(files.ReadAllBytes(Path.Combine(root, "state.json")));
         Assert.Equal(UserDataManifest.CurrentFormatVersion, manifest.SchemaVersion);
         var directory = Path.Combine(root, "Snapshots", manifest.SnapshotId);
-        foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion), ("wall.json", 1), ("recycle-bin.json", 1) })
+        foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion),
+                     ("wall.json", UserDataSnapshotJson.CurrentWallEnvelopeVersion), ("recycle-bin.json", 1) })
         {
             using var json = JsonDocument.Parse(files.ReadAllBytes(Path.Combine(directory, name)));
             Assert.Equal(version, json.RootElement.GetProperty("schemaVersion").GetInt32());

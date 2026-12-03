@@ -17,8 +17,13 @@ internal sealed class WallSession
     private readonly object _gate = new();
     private readonly bool _commitPerformanceEnabled = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1";
     private WallDocument? _current;
+    private WallDocument? _freshSeedSnapshot;
     private string? _manifestSha256;
     private FrozenDictionary<string, string> _targetCommands = FrozenDictionary<string, string>.Empty;
+    private FrozenDictionary<string, string> _launchIdentities = FrozenDictionary<string, string>.Empty;
+    private readonly List<RecentLaunch> _queuedRecentLaunches = [];
+    private bool _recentCleanupRequested;
+    private TaskCompletionSource? _writeReleased;
     private Action<WallDocument>? _refreshView;
     private IWallStorageExecutor? _executor;
     private Func<Action, Task>? _acceptOnUi;
@@ -47,6 +52,100 @@ internal sealed class WallSession
     public bool RecoveryBlocked => _storeRecoveryBlocked;
     public bool ResultUnknown => _resultUnknown;
     public bool WritePending { get { lock (_gate) return _writePending; } }
+    public bool HasPendingRecentUsage { get { lock (_gate) return _queuedRecentLaunches.Count > 0 || _recentCleanupRequested; } }
+    public event Action? RecentUsageChanged;
+
+    public IReadOnlyList<RecentWallItem> GetRecentItems(DateTimeOffset now)
+    {
+        lock (_gate) return _current is { } current ? RecentUsageRules.Project(current, _launchIdentities, now) : [];
+    }
+
+    internal TileMember? FindRecentSeedSource(string memberId)
+    {
+        lock (_gate)
+            return !ViewBlocked && _launchIdentities.ContainsKey(memberId)
+                ? _current?.RecentSeeds.FirstOrDefault(seed => seed.Source.Id == memberId)?.Source : null;
+    }
+
+    public void QueueSuccessfulLaunch(string memberId)
+    {
+        lock (_gate)
+            if (!ViewBlocked && _launchIdentities.TryGetValue(memberId, out var identity))
+                _queuedRecentLaunches.Add(new(memberId, identity, DateTimeOffset.UtcNow));
+    }
+
+    public void QueueRecentUsageCleanup()
+    {
+        lock (_gate)
+            if (!ViewBlocked && _current is { } current && RecentUsageRules.HasExpiredRecords(current, _launchIdentities, DateTimeOffset.UtcNow))
+                _recentCleanupRequested = true;
+    }
+
+    /// <summary>The application holds its interaction reservation until the pending activity is on disk.</summary>
+    public async Task DrainRecentUsageAsync()
+    {
+        while (true)
+        {
+            Task idle;
+            Task<WallSessionResult>? commit = null;
+            lock (_gate)
+            {
+                if (_writePending)
+                    idle = (_writeReleased ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                else
+                {
+                    if (!HasPendingRecentUsage) return;
+                    if (ViewBlocked) throw new InvalidOperationException(ViewBlockedDiagnostic());
+                    if (_executor is null || _acceptOnUi is null)
+                        throw new InvalidOperationException("Asynchronous storage has not been configured.");
+                    var before = Current;
+                    if (before.Generation == long.MaxValue)
+                        throw new InvalidOperationException("Wall generation overflow.");
+                    var usage = TakeRecentUsage(activityOnly: true);
+                    var reservation = new UiCommitReservation();
+                    _writePending = true;
+                    _activeUiCommit = reservation;
+                    var proposed = before with { Generation = before.Generation + 1 };
+                    commit = CommitReservedAsync(before, new(proposed, WallLayoutEngine.Measure(proposed)), [], [], [],
+                        null, _manifestSha256!, reservation, _executor, _acceptOnUi, false, usage);
+                    idle = commit;
+                }
+            }
+            await idle.ConfigureAwait(false);
+            if (commit is null) continue;
+            var result = await commit.ConfigureAwait(false);
+            if (!result.Committed && result.Diagnostics.Count > 0)
+                throw new IOException(string.Join(Environment.NewLine, result.Diagnostics));
+            if (result.ViewFailed) throw new InvalidOperationException(ViewBlockedDiagnostic());
+        }
+    }
+
+    // Activity collected before an ordinary save belongs to the same serialized batch.
+    private RecentUsageChange? TakeRecentUsage(string? fixedMemberId = null, bool activityOnly = false)
+    {
+        if (_queuedRecentLaunches.Count == 0 && !_recentCleanupRequested && fixedMemberId is null) return null;
+        var usage = new RecentUsageChange(DateTimeOffset.UtcNow, fixedMemberId, _queuedRecentLaunches.ToArray(),
+            _recentCleanupRequested, activityOnly);
+        _queuedRecentLaunches.Clear();
+        _recentCleanupRequested = false;
+        return usage;
+    }
+
+    private void RestoreRecentUsage(RecentUsageChange? usage, WallCommitResult result)
+    {
+        if (usage is null || ViewBlocked || result.Status != WallCommitStatus.Rejected || result.Diagnostics.Count == 0)
+            return;
+        _queuedRecentLaunches.InsertRange(0, usage.Launches ?? []);
+        _recentCleanupRequested |= usage.CleanExpired;
+    }
+
+    // Called under the session lock by every asynchronous storage reservation.
+    private void ReleaseWrite()
+    {
+        _writePending = false;
+        _writeReleased?.TrySetResult();
+        _writeReleased = null;
+    }
 
     public void ConfigureAsyncExecution(IWallStorageExecutor executor, Func<Action, Task> acceptOnUi)
     {
@@ -166,7 +265,7 @@ internal sealed class WallSession
         string manifestSha256, IWallStorageExecutor executor, CancellationToken token)
     {
         try { return await executor.ExecuteAsync(() => _store.ReadRecycleBin(current, generation, token, manifestSha256)).ConfigureAwait(false); }
-        finally { lock (_gate) _writePending = false; }
+        finally { lock (_gate) ReleaseWrite(); }
     }
 
     public Task<IReadOnlyList<ManagedGalleryReference>> ReusablePackageGalleriesAsync(long expectedGeneration,
@@ -187,14 +286,14 @@ internal sealed class WallSession
         string manifestSha256, IWallStorageExecutor executor, CancellationToken token)
     {
         try { return await executor.ExecuteAsync(() => { token.ThrowIfCancellationRequested(); return _store.ReusablePackageGalleries(current, manifestSha256); }).ConfigureAwait(false); }
-        finally { lock (_gate) _writePending = false; }
+        finally { lock (_gate) ReleaseWrite(); }
     }
 
     private async Task<IReadOnlyList<ManagedMediaReference>> ReadReusablePackageMediaReservedAsync(WallDocument current,
         string manifestSha256, IWallStorageExecutor executor, CancellationToken token)
     {
         try { return await executor.ExecuteAsync(() => { token.ThrowIfCancellationRequested(); return _store.ReusablePackageMedia(current, manifestSha256); }).ConfigureAwait(false); }
-        finally { lock (_gate) _writePending = false; }
+        finally { lock (_gate) ReleaseWrite(); }
     }
 
     private async Task<WallPackageSnapshot> CapturePackageSnapshotReservedAsync(WallDocument current, long generation,
@@ -202,7 +301,7 @@ internal sealed class WallSession
         WallPackageExportOptions? options)
     {
         try { return await executor.ExecuteAsync(() => _store.CapturePackageSnapshot(current, generation, selected, token, manifestSha256, options)).ConfigureAwait(false); }
-        finally { lock (_gate) _writePending = false; }
+        finally { lock (_gate) ReleaseWrite(); }
     }
 
     public Task<LaunchIdentity> ObservePackageEntryAsync(ManagedEntryKind kind, ReadOnlyMemory<byte> bytes,
@@ -306,7 +405,7 @@ internal sealed class WallSession
             }
             throw;
         }
-        finally { lock (_gate) { live = false; _writePending = false; } }
+        finally { lock (_gate) { live = false; ReleaseWrite(); } }
     }
 
     public string ValidatedDataRoot() => _store.ValidatedDataRoot();
@@ -347,7 +446,7 @@ internal sealed class WallSession
             if (upgraded.Status is WallCommitStatus.Committed or WallCommitStatus.CommittedNeedsCleanup &&
                 upgraded.CommittedDocument is { } committed)
                 result = result with { Document = committed, ManifestSha256 = upgraded.ManifestSha256, WasUpgraded = true,
-                    LaunchCommands = upgraded.LaunchCommands,
+                    LaunchCommands = upgraded.LaunchCommands, LaunchIdentities = upgraded.LaunchIdentities,
                     Diagnostics = result.Diagnostics.Concat(upgraded.Diagnostics).ToArray() };
             else
                 return new(upgraded.Status == WallCommitStatus.RecoveryBlocked ? WallOpenStatus.RecoveryBlocked : WallOpenStatus.OpenFailed,
@@ -364,7 +463,10 @@ internal sealed class WallSession
             result = result with { Document = result.Document.ActiveView() };
             _manifestSha256 = result.ManifestSha256 ?? throw new InvalidOperationException("The opened manifest fingerprint is unavailable.");
             _current = result.Document;
+            _freshSeedSnapshot = result.InitializedFresh ? _current : null;
             _targetCommands = result.LaunchCommands;
+            _launchIdentities = result.LaunchIdentities;
+            DropInvalidLaunchObservations();
             RequiresReopen = false;
             _storeRecoveryBlocked = false;
             _resultUnknown = false;
@@ -405,7 +507,7 @@ internal sealed class WallSession
     public WallSessionResult Commit(WallProposal proposal, IReadOnlyList<EntryChange>? changes = null,
         IReadOnlyList<PreparedMediaAsset>? mediaAssets = null,
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
-        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null)
+        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, string? recordFixedMemberId = null)
     {
         var timings = CreateCommitTimings();
         var total = timings?.Measure("session.total");
@@ -431,6 +533,7 @@ internal sealed class WallSession
                     PreserveStoredRecycleBin = true, RecycleBin = FreezeRecycleBin(proposal.RecycleBin),
                     ClearRecycleBin = proposal.ClearRecycleBin,
                     ExpectedManifestSha256 = _manifestSha256,
+                    RecentUsage = TakeRecentUsage(recordFixedMemberId),
                 };
                 WallCommitResult result;
                 try { result = _store.Commit(before, request, timings); }
@@ -439,6 +542,7 @@ internal sealed class WallSession
                     MarkResultUnknown();
                     throw;
                 }
+                RestoreRecentUsage(request.RecentUsage, result);
                 if (timings is not null) outcome = result.Status.ToString();
                 if (result.Status is not (WallCommitStatus.Committed or WallCommitStatus.CommittedNeedsCleanup) ||
                     result.CommittedDocument is not { } committedDocument)
@@ -476,7 +580,8 @@ internal sealed class WallSession
     public Task<WallSessionResult> CommitAsync(WallProposal proposal, IReadOnlyList<EntryChange>? changes = null,
         IReadOnlyList<PreparedMediaAsset>? mediaAssets = null,
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
-        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool deferResourceReclamation = false)
+        IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool deferResourceReclamation = false,
+        string? recordFixedMemberId = null, bool initializeRecentSeeds = false)
     {
         lock (_gate)
         {
@@ -485,15 +590,19 @@ internal sealed class WallSession
             if (_executor is null || _acceptOnUi is null)
                 throw new InvalidOperationException("Asynchronous storage has not been configured.");
             var before = Current;
+            if (initializeRecentSeeds && !ReferenceEquals(before, _freshSeedSnapshot))
+                return Task.FromResult(new WallSessionResult(false, false, ["Recently added sources require a fresh wall."]));
             var frozen = proposal with { Document = WallJson.Freeze(proposal.Document), RecycleBin = FreezeRecycleBin(proposal.RecycleBin) };
             var entryChanges = changes?.ToArray() ?? [];
             var preparedMedia = mediaAssets?.ToArray() ?? [];
             var preconditions = expectedEntrySha256?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             var reservation = new UiCommitReservation();
+            if (initializeRecentSeeds) _freshSeedSnapshot = null;
             _writePending = true;
             _activeUiCommit = reservation;
             return CommitReservedAsync(before, frozen, entryChanges, preparedMedia, managedGalleries?.ToArray() ?? [],
-                preconditions, _manifestSha256!, reservation, _executor, _acceptOnUi, deferResourceReclamation);
+                preconditions, _manifestSha256!, reservation, _executor, _acceptOnUi, deferResourceReclamation,
+                TakeRecentUsage(recordFixedMemberId), initializeRecentSeeds);
         }
     }
 
@@ -501,7 +610,8 @@ internal sealed class WallSession
         IReadOnlyList<EntryChange> changes, IReadOnlyList<PreparedMediaAsset> mediaAssets,
         IReadOnlyList<PreparedManagedGallery> managedGalleries, IReadOnlyDictionary<string, string>? expectedEntrySha256,
         string manifestSha256, UiCommitReservation reservation,
-        IWallStorageExecutor executor, Func<Action, Task> acceptOnUi, bool deferResourceReclamation)
+        IWallStorageExecutor executor, Func<Action, Task> acceptOnUi, bool deferResourceReclamation, RecentUsageChange? recentUsage,
+        bool initializeRecentSeeds = false)
     {
         var timings = CreateCommitTimings();
         var total = timings?.Measure("session.total");
@@ -522,6 +632,8 @@ internal sealed class WallSession
                         PreserveStoredRecycleBin = true, RecycleBin = proposal.RecycleBin,
                         ClearRecycleBin = proposal.ClearRecycleBin,
                         ExpectedManifestSha256 = manifestSha256,
+                        RecentUsage = recentUsage,
+                        InitializeRecentSeeds = initializeRecentSeeds,
                     },
                     timings, deferResourceReclamation);
             }).ConfigureAwait(false);
@@ -562,7 +674,7 @@ internal sealed class WallSession
                     // once. Only the live reservation can publish this disk snapshot.
                     if (!ReferenceEquals(_activeUiCommit, reservation) || accepted is not null) return;
                     acceptanceThread = Environment.CurrentManagedThreadId;
-                    accepted = AcceptCommitted(stored, committedDocument, timings);
+                    accepted = AcceptCommitted(stored, committedDocument, timings, recentUsage?.ActivityOnly == true);
                 }
             }).ConfigureAwait(false);
             lock (_gate)
@@ -609,7 +721,8 @@ internal sealed class WallSession
             lock (_gate)
             {
                 if (ReferenceEquals(_activeUiCommit, reservation)) _activeUiCommit = null;
-                _writePending = false;
+                if (stored is not null) RestoreRecentUsage(recentUsage, stored);
+                ReleaseWrite();
             }
             total?.Dispose();
             if (timings is not null)
@@ -629,7 +742,7 @@ internal sealed class WallSession
     }
 
     private WallSessionResult AcceptCommitted(WallCommitResult result,
-        WallDocument committedDocument, WallCommitTimings? timings)
+        WallDocument committedDocument, WallCommitTimings? timings, bool activityOnly = false)
     {
         // Called only on the UI acceptance path; disk replacement is the commit point.
         // WallStore returns a frozen snapshot from every accepting path.
@@ -637,12 +750,26 @@ internal sealed class WallSession
         using (timings?.Measure("session.publish"))
         {
             _current = committedDocument.ActiveView();
+            _freshSeedSnapshot = null;
             _targetCommands = result.LaunchCommands;
+            _launchIdentities = result.LaunchIdentities;
+            DropInvalidLaunchObservations();
         }
         bool viewOkay;
-        using (timings?.Measure("session.viewRefresh")) viewOkay = RefreshViewCore();
+        using (timings?.Measure("session.viewRefresh"))
+            viewOkay = activityOnly ? NotifyRecentUsageChanged() : RefreshViewCore();
         return new(true, result.Status == WallCommitStatus.CommittedNeedsCleanup,
             viewOkay ? result.Diagnostics : [.. result.Diagnostics, "Committed on disk; view refresh failed."], !viewOkay);
+    }
+
+    private void DropInvalidLaunchObservations() => _queuedRecentLaunches.RemoveAll(launch =>
+        _launchIdentities.GetValueOrDefault(launch.MemberId) != launch.Identity);
+
+    private bool NotifyRecentUsageChanged()
+    {
+        try { RecentUsageChanged?.Invoke(); }
+        catch (Exception) { ViewBlocked = true; }
+        return !ViewBlocked;
     }
 
     private static WallSessionResult BusyResult() => new(false, false, ["A storage operation is pending."]);

@@ -104,6 +104,8 @@ public sealed partial class MainWindow : Window
         InitializeMenuStart();
         _session.SetViewRefresh(RenderCommitted);
         InitializePersistence();
+        _session.RecentUsageChanged += RefreshAcceptedRecentUsage;
+        Surface.ReadRecentItems = () => _recentItems;
         Surface.ResolveEntryPath = _session.ManagedEntryPath;
         Surface.ResolveTargetCommand = _session.TargetCommand;
         Surface.ReadCommittedMenuSettings = () => Settings;
@@ -140,6 +142,8 @@ public sealed partial class MainWindow : Window
         Surface.GroupRenameRequested += RenameGroup;
         Surface.GroupEditRequested += id => _ = EditGroupAsync(id);
         Surface.GroupUnpinRequested += id => _ = UnpinGroupAsync(id);
+        Surface.NewRecentlyUsedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane);
+        Surface.RemoveRecentlyUsedGroupRequested += id => _ = RemoveRecentlyUsedGroupAsync(id);
         Surface.NewTileRequested += (groupId, lane) => _ = CreateTileAsync(groupId, lane);
         Surface.MemberNextImageRequested += id =>
         {
@@ -159,6 +163,7 @@ public sealed partial class MainWindow : Window
         {
             ImportReadinessChanged?.Invoke();
             ResumeEnvironmentAdaptation();
+            QueueRecentUsageSave();
         };
         Surface.ContextMenuVisibilityChanged += OnContextMenuVisibilityChanged;
         AppWindow.Changed += (_, args) =>
@@ -389,10 +394,15 @@ public sealed partial class MainWindow : Window
         ObserveEnvironmentDocument(document);
         var scrollAnchor = keepDropPresentation ? null : CaptureCommittedScrollAnchor(document);
         RefreshAppearance();
+        RefreshRecentItemSnapshot(document);
         _puzzles.Sync(document);
         if (!keepDropPresentation)
         {
-            if (_carouselCommit) Surface.RefreshPuzzlePresentation(document);
+            if (_carouselCommit)
+            {
+                Surface.RefreshPuzzlePresentation(document);
+                Surface.RefreshRecentlyUsedItems();
+            }
             else Surface.Render(document);
         }
         if (!_carouselCommit) RenderMenuStart(document);
@@ -609,7 +619,7 @@ public sealed partial class MainWindow : Window
 
     private string? CommitProposal(WallProposal proposal, IReadOnlyList<EntryChange>? changes = null,
         IReadOnlyList<PreparedMediaAsset>? preparedMedia = null,
-        IReadOnlyDictionary<string, string>? expectedEntrySha256 = null)
+        IReadOnlyDictionary<string, string>? expectedEntrySha256 = null, string? recordFixedMemberId = null)
     {
         if (PersistenceMutationBlocked) return ProductStrings.Get("Wall.SettingsSaving");
         if (_viewBlocked) return ProductStrings.Get("Wall.ViewBlocked");
@@ -630,7 +640,8 @@ public sealed partial class MainWindow : Window
             var scale = Scale;
             var media = Task.Run(() => PrepareFormalMediaAsync(proposal, changes, scale)).GetAwaiter().GetResult();
             var result = _session.Commit(media.Proposal, changes,
-                AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia), expectedEntrySha256);
+                AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia), expectedEntrySha256,
+                recordFixedMemberId: recordFixedMemberId);
             _performance.Commit(System.Diagnostics.Stopwatch.GetTimestamp() - commitStarted);
             return DescribeCommit(result);
         }
@@ -668,7 +679,7 @@ public sealed partial class MainWindow : Window
 
     private string? Apply(WallAction action, IReadOnlyList<EntryChange>? changes = null,
         IReadOnlyList<PreparedMediaAsset>? preparedMedia = null,
-        IReadOnlyDictionary<string, string>? expectedEntrySha256 = null)
+        IReadOnlyDictionary<string, string>? expectedEntrySha256 = null, string? recordFixedMemberId = null)
     {
         var result = _session.Propose(action, WorkWidthDip, WorkHeightDip, _metrics);
         if (result.Proposal is null)
@@ -679,7 +690,7 @@ public sealed partial class MainWindow : Window
             return string.Format(ProductStrings.Get("Wall.LocationUnavailable"),
                 ProductStrings.WallRejectionReason(result.Rejection), string.Empty).TrimEnd();
         }
-        var error = CommitProposal(result.Proposal, changes, preparedMedia, expectedEntrySha256);
+        var error = CommitProposal(result.Proposal, changes, preparedMedia, expectedEntrySha256, recordFixedMemberId);
         if (error is null && result.Detail is "LAYOUT_MOVED_GROUP_END" or "LAYOUT_MOVED_WALL_END" or "LAYOUT_MOVED_NEARBY")
             TransientStatus(ProductStrings.Get(result.Detail == "LAYOUT_MOVED_NEARBY" ? "Wall.LayoutMovedNearby" : result.Detail == "LAYOUT_MOVED_GROUP_END" ? "Wall.LayoutMovedGroupEnd" : "Wall.LayoutMovedWallEnd"));
         return error;
@@ -717,6 +728,7 @@ public sealed partial class MainWindow : Window
         if (!Surface.ImagesActive) Surface.ClearTransientInteraction();
         else if (!imagesWereActive && _hasDocument)
         {
+            RefreshRecentItemSnapshot(Document);
             Surface.Render(DropBasis);
             _needsVisualRefresh = false;
         }
@@ -739,6 +751,7 @@ public sealed partial class MainWindow : Window
         }
         QueueSecondaryPresentation();
         ImportReadinessChanged?.Invoke();
+        QueueRecentUsageSave();
         QueueDeferredReclamation();
     }
 
@@ -771,7 +784,7 @@ public sealed partial class MainWindow : Window
                     var action = new AddMemberAction(Document.Generation, member, groupId, destinationLane,
                         destinationLane >= Document.Lanes.Count ? 0 : Document.Lanes[destinationLane].Groups.Count,
                         groupId is null ? $"group-{Guid.NewGuid():N}" : null);
-                    return Apply(action, changes, assets);
+                    return Apply(action, changes, assets, recordFixedMemberId: member.Id);
                 }, settings.VisualStyle, isNew: true, defaultIconFitPercent: settings.DefaultIconFitPercent,
                 showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => Scale, creationSettings: settings);
             ActiveDialog = dialog;
@@ -971,7 +984,7 @@ public sealed partial class MainWindow : Window
             TraceInput("LaunchBlocked by modal/view/suppression/active press");
             return;
         }
-        var member = FindMember(id);
+        var member = FindMember(id) ?? _session.FindRecentSeedSource(id);
         if (member is null) { TraceInput("LaunchBlocked missing member"); return; }
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) { TraceInput("LaunchBlocked no managed entry"); return; } // decoration has no activation
@@ -988,12 +1001,18 @@ public sealed partial class MainWindow : Window
                 _ => ProductStrings.Get("Wall.LaunchFailed"),
             });
         }
-        else AutomaticHideRequested?.Invoke();
+        else
+        {
+            _session.QueueSuccessfulLaunch(id);
+            AutomaticHideRequested?.Invoke();
+            QueueRecentUsageSave();
+        }
     }
 
     private void ShowMemberLocation(string id)
     {
-        if (PersistenceInteractionBlocked || _modal || _viewBlocked || FindMember(id) is not { } member) return;
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked ||
+            (FindMember(id) ?? _session.FindRecentSeedSource(id)) is not { } member) return;
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) return;
         var result = _launcher.RevealInExplorer(entryPath, _session.LinkFiles);
@@ -1278,6 +1297,7 @@ public sealed partial class MainWindow : Window
         if (action.TargetGroupId is { } targetId && _gestureGroups.TryGetValue(targetId, out var destination) &&
             !destination.Members.Any(other => other.Id == member.Id))
         {
+            if (destination.IsRecentlyUsed) return InvalidDrop("Wall.OutsideGroup");
             var desired = GestureLaunchIdentity(member);
             if (desired is not null && destination.Members.Any(other => other.Id != member.Id && GestureLaunchIdentity(other) == desired))
                 return InvalidDrop("Wall.DropDuplicate");

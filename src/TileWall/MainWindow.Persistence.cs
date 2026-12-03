@@ -10,7 +10,7 @@ namespace TileWall;
 public sealed partial class MainWindow
 {
     private StaStorageExecutor? _storageExecutor;
-    private Task<string?>? _pendingPersistence;
+    private Task? _pendingPersistence;
     private Task? _pendingInitialOpen;
     private bool _openingWall;
     private Task? _shutdown;
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
         IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool background = false,
         bool useWelcomeIconDefaults = false, bool allowInteraction = false, bool layoutDrop = false,
-        ImportOperation? importOperation = null)
+        ImportOperation? importOperation = null, bool initializeRecentSeeds = false)
     {
         Task<string?> Reject(string error, string reason)
         {
@@ -104,7 +104,7 @@ public sealed partial class MainWindow
         Surface.IsHitTestVisible = !_viewBlocked && !PersistenceInteractionBlocked;
         UpdateResizeZones();
         var operation = CommitProposalAsyncCore(proposal, changes, settle, preparedMedia, expectedEntrySha256, managedGalleries,
-            useWelcomeIconDefaults, layoutDrop, importOperation);
+            useWelcomeIconDefaults, layoutDrop, importOperation, initializeRecentSeeds);
         _pendingPersistence = operation.IsCompleted ? null : operation;
         return operation;
     }
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
     private async Task<string?> CommitProposalAsyncCore(WallProposal proposal,
         IReadOnlyList<EntryChange>? changes, Action<string?>? settle, IReadOnlyList<PreparedMediaAsset>? preparedMedia,
         IReadOnlyDictionary<string, string>? expectedEntrySha256, IReadOnlyList<PreparedManagedGallery>? managedGalleries,
-        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation)
+        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation, bool initializeRecentSeeds)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         string? error = null;
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
                 : (Proposal: proposal, Assets: Array.Empty<PreparedMediaAsset>());
             var assets = prepareMedia ? AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia) : null;
             result = await _session.CommitAsync(media.Proposal, changes, assets, expectedEntrySha256, managedGalleries,
-                deferResourceReclamation: layoutDrop);
+                deferResourceReclamation: layoutDrop, initializeRecentSeeds: initializeRecentSeeds);
             if (layoutDrop && result.Committed && !result.NeedsCleanup) _reclamationRequested = true;
             if (!layoutDrop) _performance.Commit(System.Diagnostics.Stopwatch.GetTimestamp() - started);
             error = DescribeCommit(result);
@@ -151,30 +151,31 @@ public sealed partial class MainWindow
                 error = string.Format(ProductStrings.Get("Common.SaveFailed"), ex.Message);
                 BlockView(error, retry: true);
             }
-            finally
-            {
-                _persistencePending = false;
-                _interactivePersistencePending = false;
-                _backgroundPersistencePending = false;
-                _pendingCarouselCommit = false;
-                _pendingPersistence = null;
-                if (!_windowClosing)
-                {
-                    Surface.IsHitTestVisible = !_viewBlocked && !_persistenceAdmissionClosed;
-                    UpdateWallHitTesting();
-                    _puzzles.SetPersistenceBusy(_persistenceAdmissionClosed || _userMutationReservations != 0);
-                    UpdateResizeZones();
-                    if (_environmentAfterPersistence)
-                    { _environmentAfterPersistence = false; QueueEnvironmentRefresh(); }
-                    QueueEnvironmentAdaptation();
-                    if (_appearanceAfterPersistence)
-                    { _appearanceAfterPersistence = false; QueueAppearanceRefresh(); }
-                    ImportReadinessChanged?.Invoke();
-                    QueueDeferredReclamation();
-                }
-            }
+            finally { CompletePersistence(); }
         }
         return error;
+    }
+
+    private void CompletePersistence(bool scheduleRecentUsage = true)
+    {
+        _persistencePending = false;
+        _interactivePersistencePending = false;
+        _backgroundPersistencePending = false;
+        _pendingCarouselCommit = false;
+        _pendingPersistence = null;
+        if (_windowClosing) return;
+        Surface.IsHitTestVisible = !_viewBlocked && !_persistenceAdmissionClosed;
+        UpdateWallHitTesting();
+        _puzzles.SetPersistenceBusy(_persistenceAdmissionClosed || _userMutationReservations != 0);
+        UpdateResizeZones();
+        if (_environmentAfterPersistence)
+        { _environmentAfterPersistence = false; QueueEnvironmentRefresh(); }
+        QueueEnvironmentAdaptation();
+        if (_appearanceAfterPersistence)
+        { _appearanceAfterPersistence = false; QueueAppearanceRefresh(); }
+        ImportReadinessChanged?.Invoke();
+        if (scheduleRecentUsage) QueueRecentUsageSave();
+        QueueDeferredReclamation();
     }
 
     private void FinishImportCommit(ImportOperation operation, WallSessionResult? result)
@@ -228,6 +229,7 @@ public sealed partial class MainWindow
         UpdateResizeZones();
         ImportReadinessChanged?.Invoke();
         QueueEnvironmentAdaptation(observeDisplay: true);
+        QueueRecentUsageSave();
     }
 
     private Task QueueUserMutationAsync(Func<Task> action)
@@ -257,6 +259,7 @@ public sealed partial class MainWindow
                 {
                     UpdateResizeZones();
                     ResumeEnvironmentAdaptation();
+                    QueueRecentUsageSave();
                     QueueDeferredReclamation();
                 }
             }
@@ -280,6 +283,7 @@ public sealed partial class MainWindow
     private async Task ShutdownPersistenceCoreAsync()
     {
         _shutdownStarted = true;
+        StopRecentUsageCleanup();
         CancelSearchHandoff();
         CloseSecondaryWalls();
         YieldDeferredReclamation();

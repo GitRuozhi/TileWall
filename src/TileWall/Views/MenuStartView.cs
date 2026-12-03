@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TileWall.Core.Application;
@@ -16,6 +17,7 @@ internal sealed class MenuStartView
     private readonly WallSurface _surface;
     private readonly WallImageService _images;
     private readonly Action<string> _launch;
+    private readonly Action _openSearch;
     private readonly Func<double> _scale;
     private readonly Func<bool> _canInteract;
     private readonly MenuGroupExpansion _menuExpansion;
@@ -31,16 +33,18 @@ internal sealed class MenuStartView
     private readonly Dictionary<string, MenuImageRequest> _menuImageRequests = new(StringComparer.Ordinal);
     private readonly HashSet<Task> _menuImageLoads = [];
     private CancellationTokenSource _menuImageCancellation = new();
+    private Action? _refreshRecentGroup;
     private double _verticalOffset;
     private bool _stopped;
 
-    internal MenuStartView(WallSurface surface, WallImageService images, Action<string> launch,
+    internal MenuStartView(WallSurface surface, WallImageService images, Action<string> launch, Action openSearch,
         Func<double> scale, Func<bool> canInteract, MenuGroupExpansion expansion,
         Action<IReadOnlyList<string>>? expansionChanged = null)
     {
         _surface = surface;
         _images = images;
         _launch = launch;
+        _openSearch = openSearch;
         _scale = scale;
         _canInteract = canInteract;
         _menuExpansion = expansion;
@@ -79,20 +83,23 @@ internal sealed class MenuStartView
         _menuImageRequests.Clear();
         _menuIcons.Clear();
         _menuStringRefreshers.Clear();
-        if (_menuExpansion.Retain(document.Lanes.SelectMany(lane => lane.Groups).Select(group => group.Id))) _expansionChanged?.Invoke(_menuExpansion.Expanded);
+        _refreshRecentGroup = null;
+        var groups = document.Lanes.SelectMany(lane => lane.Groups).ToArray();
+        if (_menuExpansion.Retain(groups.Select(group => group.Id))) _expansionChanged?.Invoke(_menuExpansion.Expanded);
         if (!document.Settings.MenuStart || !active) { Element.Content = null; return; }
         var panel = new StackPanel { Spacing = 0 };
         var updateExpansions = new List<Action>();
         var unnamedIndex = 0;
-        foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
+        foreach (var group in groups)
         {
-            var entries = MemberLayoutOrder.Order(group.Members).Where(member => member.Entry is not null).ToArray();
-            if (entries.Length == 0) continue;
-            var unnamedNumber = string.IsNullOrWhiteSpace(group.Title) ? ++unnamedIndex : 0;
-            var groupTitle = unnamedNumber != 0
-                ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    ProductStrings.Get("MenuStart.Unnamed"), unnamedNumber)
-                : group.Title;
+            var isRecent = group.IsRecentlyUsed;
+            var entries = isRecent ? ReadRecentEntries() :
+                MemberLayoutOrder.Order(group.Members).Where(member => member.Entry is not null || member is SearchMember).ToArray();
+            if (!isRecent && entries.Length == 0) continue;
+            var unnamedNumber = !isRecent && string.IsNullOrWhiteSpace(group.Title) ? ++unnamedIndex : 0;
+            string? ReadGroupTitle() => unnamedNumber == 0 ? WallSurface.GroupTitle(group) :
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, ProductStrings.Get("MenuStart.Unnamed"), unnamedNumber);
+            var groupTitle = ReadGroupTitle();
             var header = new Grid { Height = 32 };
             header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new() { Width = new GridLength(32) });
@@ -129,6 +136,14 @@ internal sealed class MenuStartView
             panel.Children.Add(toggle);
             var entryPanel = new StackPanel { Spacing = 0 };
             panel.Children.Add(entryPanel);
+            var registeredIcons = new List<(string Id, Image Icon)>();
+            var emptyLabel = isRecent ? new TextBlock
+            {
+                Text = ProductStrings.Get("MenuStart.RecentEmpty"),
+                Margin = new Thickness(28, 6, 12, 6),
+                TextWrapping = TextWrapping.Wrap,
+            } : null;
+            Action? refreshSearchRow = null;
             bool? displayedExpanded = null;
             void RefreshExpansionText()
             {
@@ -138,10 +153,9 @@ internal sealed class MenuStartView
             }
             _menuStringRefreshers.Add(() =>
             {
-                // Only generated group names are translated; saved user titles stay intact.
-                if (unnamedNumber != 0)
-                    title.Text = groupTitle = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                        ProductStrings.Get("MenuStart.Unnamed"), unnamedNumber);
+                title.Text = groupTitle = ReadGroupTitle();
+                if (emptyLabel is not null) emptyLabel.Text = ProductStrings.Get("MenuStart.RecentEmpty");
+                refreshSearchRow?.Invoke();
                 RefreshExpansionText();
             });
             void UpdateExpansion()
@@ -151,39 +165,81 @@ internal sealed class MenuStartView
                 displayedExpanded = expanded;
                 chevron.Glyph = expanded ? "\uE70E" : "\uE70D";
                 RefreshExpansionText();
-                foreach (var member in entries) _menuIcons.Remove(member.Id);
+                // A source can also be visible in its original group.
+                foreach (var (id, icon) in registeredIcons)
+                {
+                    if (!_menuIcons.TryGetValue(id, out var icons)) continue;
+                    icons.Remove(icon);
+                    if (icons.Count == 0) _menuIcons.Remove(id);
+                }
+                registeredIcons.Clear();
+                refreshSearchRow = null;
                 entryPanel.Children.Clear();
                 if (!expanded) return;
+                if (entries.Length == 0 && emptyLabel is not null) entryPanel.Children.Add(emptyLabel);
                 foreach (var member in entries)
                 {
+                    var isSearch = member is SearchMember;
                     var content = new Grid { Margin = new Thickness(16, 0, 0, 0) };
                     content.ColumnDefinitions.Add(new() { Width = new GridLength(44) });
                     content.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-                    var icon = new Image { Width = 24, Height = 24, Stretch = Stretch.Uniform,
-                        Source = _surface.ResolvePuzzleFrame?.Invoke(member.Id)?.Sharp };
-                    content.Children.Add(icon);
-                    if (!_menuIcons.TryGetValue(member.Id, out var icons)) _menuIcons[member.Id] = icons = [];
-                    icons.Add(icon);
-                    UpdateFrame(member.Id, _surface.ResolvePuzzleFrame?.Invoke(member.Id));
+                    if (isSearch)
+                    {
+                        var icon = ActionIcon.Glyph(ActionIcon.Search, 20);
+                        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+                        content.Children.Add(icon);
+                    }
+                    else
+                    {
+                        var frame = _surface.ResolvePuzzleFrame?.Invoke(member.Id);
+                        var icon = new Image { Width = 24, Height = 24, Stretch = Stretch.Uniform, Source = frame?.Sharp };
+                        content.Children.Add(icon);
+                        if (!_menuIcons.TryGetValue(member.Id, out var icons)) _menuIcons[member.Id] = icons = [];
+                        icons.Add(icon);
+                        registeredIcons.Add((member.Id, icon));
+                        UpdateFrame(member.Id, frame);
+                    }
                     var label = new TextBlock { Text = WallMemberVisualFactory.ResolveTitle(member),
                         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
                         Margin = new Thickness(0, 0, 12, 0) };
                     Grid.SetColumn(label, 1); content.Children.Add(label);
-                    var row = new Button { Content = content, Height = 36, Padding = new Thickness(0),
-                        BorderThickness = new Thickness(0),
-                        HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-                    if (!_surface.IsSecondaryView) _surface.AttachMemberContextMenu(row, member);
-                    var id = member.Id;
-                    row.Click += (_, _) => { if (_canInteract()) _launch(id); };
-                    AutomationProperties.SetAutomationId(row, "menu-member-" + id);
-                    AutomationProperties.SetName(row, label.Text);
-                    WallMemberVisualFactory.SetTargetTooltip(row, member, command: _surface.ResolveTargetCommand?.Invoke(member.Id));
+                    var row = CreateRow(content);
+                    if (isSearch)
+                    {
+                        AutomationProperties.SetAutomationId(row, "menu-start-search");
+                        refreshSearchRow = () =>
+                        {
+                            label.Text = WallMemberVisualFactory.ResolveTitle(member);
+                            AutomationProperties.SetName(row, label.Text);
+                            ToolTipService.SetToolTip(row, ProductStrings.Get("Catalog.Tool.taskbar-search"));
+                        };
+                        refreshSearchRow();
+                        row.Click += (_, _) => { if (_canInteract()) _openSearch(); };
+                    }
+                    else
+                    {
+                        if (!_surface.IsSecondaryView)
+                            _surface.AttachMemberContextMenu(row, member, recentlyUsed: isRecent, canOpen: isRecent ? _canInteract : null);
+                        row.Click += (_, _) => { if (_canInteract()) _launch(member.Id); };
+                        AutomationProperties.SetAutomationId(row, (isRecent ? "menu-recently-used-member-" : "menu-member-") + member.Id);
+                        AutomationProperties.SetName(row, label.Text);
+                        WallMemberVisualFactory.SetTargetTooltip(row, member, command: _surface.ResolveTargetCommand?.Invoke(member.Id));
+                    }
                     entryPanel.Children.Add(row);
                 }
             }
             updateExpansions.Add(UpdateExpansion);
             UpdateExpansion();
+            if (isRecent) _refreshRecentGroup = () =>
+            {
+                var updated = ReadRecentEntries();
+                if (entries.SequenceEqual(updated)) return;
+                entries = updated;
+                if (displayedExpanded != true) return;
+                displayedExpanded = null;
+                UpdateExpansion();
+                RowsChanged?.Invoke();
+            };
         }
         Element.Content = panel;
         RowsChanged?.Invoke();
@@ -195,6 +251,17 @@ internal sealed class MenuStartView
                 Element.ChangeView(null, Math.Min(_verticalOffset, Element.ScrollableHeight), null, true);
             });
     }
+
+    private WallMember[] ReadRecentEntries() => _surface.ReadRecentItems?.Invoke().Select(item => item.Source).ToArray() ?? [];
+
+    internal void RefreshRecentlyUsed() => _refreshRecentGroup?.Invoke();
+
+    private static Button CreateRow(UIElement content) => new()
+    {
+        Content = content, Height = 36, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+        HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+    };
 
     internal void RefreshStrings()
     {
@@ -259,6 +326,7 @@ internal sealed class MenuStartView
         Element.Content = null;
         _menuIcons.Clear();
         _menuStringRefreshers.Clear();
+        _refreshRecentGroup = null;
         _menuImageRequests.Clear();
         if (_menuImageLoads.Count != 0) await Task.WhenAll(_menuImageLoads.ToArray());
         _menuImageLoads.Clear();

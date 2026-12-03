@@ -19,8 +19,9 @@ function Assert-ContainedPath([string]$Path, [string]$Base, [bool]$AllowBase = $
     $parts = $full.Substring($current.Length).Split([char[]]@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries)
     foreach ($part in $parts) {
         $current = [System.IO.Path]::Combine($current, $part)
-        $item = Get-PathItemOrNull $current
-        if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        try { $attributes = [System.IO.File]::GetAttributes($current) }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { continue }
+        if ($attributes -band [System.IO.FileAttributes]::ReparsePoint) {
             throw "Reparse point in generated path: $current"
         }
     }

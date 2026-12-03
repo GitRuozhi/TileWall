@@ -24,6 +24,9 @@ public static class WallBatchPlanner
 
         var errors = WallLayoutEngine.ValidateGeometry(current, metrics);
         if (errors.Count > 0) return Reject(WallRejection.InvalidDocument, string.Join("; ", errors));
+        if (targetGroupId is not null && current.Lanes.SelectMany(lane => lane.Groups).Any(group =>
+                group.IsRecentlyUsed && string.Equals(group.Id, targetGroupId, StringComparison.OrdinalIgnoreCase)))
+            return Reject(WallRejection.InvalidAction);
 
         var result = Plan(current, workWidthDip);
         if (result.Proposal is not null || current.Settings.ExpandColumns ||
@@ -137,6 +140,7 @@ public static class WallBatchPlanner
             {
                 Id = group.Id,
                 Title = group.Title,
+                Kind = group.Kind,
                 ReservedRows = group.ReservedRows,
                 Members = group.Members.Select(member => member.LocalBounds).ToList(),
             }).ToList(),
@@ -285,6 +289,7 @@ public static class WallBatchPlanner
                 {
                     Id = group.Id,
                     Title = group.Title,
+                    Kind = group.Kind,
                     ReservedRows = group.ReservedRows,
                     Members = group.Members.Select(bounds => (WallMember)new TileMember
                     { Id = $"capacity-{memberNumber++}", LocalBounds = bounds }).ToArray(),
@@ -317,6 +322,7 @@ public static class WallBatchPlanner
         {
             Id = group.Id,
             Title = group.Title,
+            Kind = group.Kind,
             ReservedRows = group.ReservedRows,
             Members = [.. group.Members],
         }).ToList(),
@@ -343,6 +349,7 @@ public static class WallBatchPlanner
     {
         public string Id { get; set; } = "";
         public string? Title { get; set; }
+        public StartGroupKind Kind { get; set; }
         public List<GridRect> Members { get; set; } = [];
         public int? ReservedRows { get; set; }
         public int Bottom => Math.Max(ReservedRows ?? 0, Members.Select(member => member.Bottom).DefaultIfEmpty(0).Max());

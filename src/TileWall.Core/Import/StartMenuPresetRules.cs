@@ -6,6 +6,20 @@ namespace TileWall.Core.Import;
 /// public launch hosts never contribute their publisher to a hosted application's identity.</summary>
 public static class StartMenuPresetRules
 {
+    internal const string WindowsAppsKey = "preset:windows-apps";
+
+    private static readonly string[] WindowsAppPackages =
+    [
+        "Microsoft.WindowsCalculator_", "Microsoft.WindowsNotepad_", "Microsoft.Paint_", "Microsoft.ScreenSketch_",
+        "Microsoft.Windows.Photos_", "Microsoft.WindowsCamera_", "Microsoft.WindowsSoundRecorder_",
+        "Microsoft.WindowsAlarms_", "Microsoft.WindowsMaps_", "Microsoft.MicrosoftStickyNotes_",
+        "Microsoft.WindowsTerminal_", "Microsoft.WindowsStore_", "Microsoft.WindowsFeedbackHub_",
+        "Microsoft.GetHelp_", "Microsoft.Getstarted_", "Microsoft.People_", "Microsoft.YourPhone_",
+        "Microsoft.MicrosoftSolitaireCollection_", "Microsoft.Xbox", "Microsoft.ZuneMusic_", "Microsoft.ZuneVideo_",
+        "microsoft.windowscommunicationsapps_", "Microsoft.BingWeather_", "Microsoft.BingNews_",
+        "Microsoft.Todos_", "Microsoft.OutlookForWindows_", "Microsoft.Windows.DevHome_", "Microsoft.PowerAutomateDesktop_",
+    ];
+
     private sealed record Rule(string Key, string Title, string[] Paths, string[] Names, string[] Companies,
         string[]? Protocols = null, string[]? Files = null);
 
@@ -42,6 +56,10 @@ public static class StartMenuPresetRules
     public static StartMenuBucket? Match(string displayName, string relativeDirectory, LaunchIdentity identity, string? company = null)
     {
         var target = identity.Target.Replace('/', '\\');
+        var launch = target + " " + identity.Arguments;
+        if (!identity.IsUrl && WindowsAppPackages.Any(package => launch.Contains(package, StringComparison.OrdinalIgnoreCase)))
+            return new(WindowsAppsKey, "Windows apps", 200);
+
         var file = target[(target.LastIndexOf('\\') + 1)..];
         var host = new[] { "explorer.exe", "rundll32.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "msiexec.exe", "wscript.exe", "cscript.exe" }
             .Contains(file, StringComparer.OrdinalIgnoreCase);

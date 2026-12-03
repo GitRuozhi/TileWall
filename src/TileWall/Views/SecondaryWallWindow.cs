@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using TileWall.ApplicationModel;
 using TileWall.Core.Application;
 using TileWall.Core.Shell;
+using TileWall.Core.Updates;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Resources;
@@ -22,6 +23,7 @@ internal sealed class SecondaryWallWindow : Window
 {
     private readonly Grid _root = new();
     private readonly StatusOverlay _status = new();
+    private UpdateNoticeOverlay? _updateNotice;
     private readonly Grid _sidebarHost = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly WindowsSidebar _sidebar;
     private readonly MenuStartView _menu;
@@ -69,8 +71,8 @@ internal sealed class SecondaryWallWindow : Window
         _display = display;
         _snapshotSlot = snapshotSlot;
         _trackAppearance = trackAppearance;
-        _menu = new MenuStartView(Surface, images, id => MenuEntryInvoked?.Invoke(id), () => CurrentScale, CanInteract,
-            new MenuGroupExpansion(expandedMenuGroups));
+        _menu = new MenuStartView(Surface, images, id => MenuEntryInvoked?.Invoke(id),
+            () => MenuSearchInvoked?.Invoke(), () => CurrentScale, CanInteract, new MenuGroupExpansion(expandedMenuGroups));
         _sidebar = new WindowsSidebar(ShowStatus, OnSidebarMenuVisibilityChanged,
             () => _document?.Settings.ShowUnavailableControls == true, CanInteract);
         _sidebarHost.Children.Add(_sidebar);
@@ -161,9 +163,24 @@ internal sealed class SecondaryWallWindow : Window
     internal nint WindowHandle => _hwnd;
     internal bool MenuOpen => _tileMenuOpen || _sidebarMenuOpen;
     internal event Action<string>? MenuEntryInvoked;
+    internal event Action? MenuSearchInvoked;
     internal event Action? HideRequested, SearchEscapeRequested, ForegroundChanged, ViewChanged;
 
     internal void ShowStatus(string message) => _status.Show(message, transient: true);
+
+    internal bool TryShowUpdateNotice(UpdateNotice notice, Action open)
+    {
+        if (!CanInteract() || MenuOpen || _root.XamlRoot is null) return false;
+        if (_updateNotice is null)
+        {
+            _updateNotice = new();
+            _root.Children.Add(_updateNotice);
+        }
+        _updateNotice.Show(notice, open);
+        return true;
+    }
+
+    internal void ClearUpdateNotice() => _updateNotice?.Clear();
 
     private bool CanInteract() => _interactionEnabled && IsVisible;
 
@@ -206,6 +223,7 @@ internal sealed class SecondaryWallWindow : Window
         _sidebar.RefreshStrings();
         _menu.RefreshStrings();
         _horizontalRail.RefreshStrings();
+        _updateNotice?.RefreshStrings();
         if (IsVisible && _document is { } document) Surface.Render(document, rasterizationScale: CurrentScale);
     }
 
@@ -334,6 +352,7 @@ internal sealed class SecondaryWallWindow : Window
         Surface.ImagesActive = false;
         Surface.ClearTransientInteraction();
         _status.Clear();
+        ClearUpdateNotice();
         _tileMenuOpen = false;
         _sidebarMenuOpen = false;
         ClearSnapshot();
@@ -351,17 +370,16 @@ internal sealed class SecondaryWallWindow : Window
 
     internal void AddVisibleMembers(HashSet<string> members, WallMetrics metrics)
     {
-        if (!IsVisible || Surface.Geometry is not { } geometry) return;
+        if (!IsVisible) return;
         var left = _scroll.HorizontalOffset - metrics.LaneWidth / 2;
         var right = _scroll.HorizontalOffset + _scroll.ActualWidth + metrics.LaneWidth / 2;
         var top = _scroll.VerticalOffset - metrics.Pitch;
         var bottom = _scroll.VerticalOffset + _scroll.ActualHeight + metrics.Pitch;
-        foreach (var member in geometry.Groups.SelectMany(group => group.Members))
-            if (member.Bounds.X < right && member.Bounds.X + member.Bounds.Width > left &&
-                member.Bounds.Y < bottom && member.Bounds.Y + member.Bounds.Height > top)
-                members.Add(member.MemberId);
+        Surface.AddVisibleMembers(members, left, right, top, bottom);
         _menu.AddVisibleMembers(members);
     }
+
+    internal double RasterizationScale => CurrentScale;
 
     private double CurrentScale
     {
@@ -378,6 +396,7 @@ internal sealed class SecondaryWallWindow : Window
     {
         if (_closing || !AppWindow.IsVisible || _renderScale == CurrentScale) return;
         Render();
+        ViewChanged?.Invoke();
     }
 
     private void Render()

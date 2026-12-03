@@ -22,11 +22,19 @@ public sealed partial class WallStore
             : (null, UrlShortcut.ReadUrlLine(bytes), hash);
     }
 
-    private static HashSet<string> ActiveMemberIds(WallDocument document) =>
+    private static IEnumerable<WallMember> LaunchSources(WallDocument document) =>
         document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+            .Concat(document.RecentSeeds.Select(seed => seed.Source));
+
+    private static HashSet<string> ActiveMemberIds(WallDocument document) =>
+        LaunchSources(document)
             .Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
 
     private sealed record EntryFact(LaunchIdentity Identity, string? Command);
+    private sealed record ActiveLaunchFacts(FrozenDictionary<string, string> Commands, FrozenDictionary<string, string> Identities)
+    {
+        internal static readonly ActiveLaunchFacts Empty = new(FrozenDictionary<string, string>.Empty, FrozenDictionary<string, string>.Empty);
+    }
 
     private void ObserveIdentity(ManagedEntryKind kind, string path, byte[] bytes, string hash)
     {
@@ -41,37 +49,43 @@ public sealed partial class WallStore
         _identityFacts.Add(key, new(identity, command));
     }
 
-    private FrozenDictionary<string, string> GroupLaunchCommands(WallDocument document, WallJournal journal,
+    private ActiveLaunchFacts GroupLaunchFacts(WallDocument document, WallJournal journal,
         bool validateIdentities = true)
     {
         var hashes = journal.Observed.ToDictionary(entry => entry.MemberId, entry => entry.Hash, StringComparer.Ordinal);
         foreach (var operation in journal.Ops)
             if (operation.NewPath is not null && operation.NewHash is { } hash) hashes[operation.MemberId] = hash;
-        return GroupLaunchCommands(document, hashes, validateIdentities);
+        return GroupLaunchFacts(document, hashes, validateIdentities);
     }
 
-    private FrozenDictionary<string, string> GroupLaunchCommands(WallDocument document,
+    private ActiveLaunchFacts GroupLaunchFacts(WallDocument document,
         IReadOnlyDictionary<string, string> hashes, bool validateIdentities = true)
     {
         var commands = new Dictionary<string, string>(StringComparer.Ordinal);
+        var activityIdentities = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
         {
             var identities = validateIdentities ? new HashSet<string>(StringComparer.Ordinal) : null;
-            foreach (var member in group.Members)
-            {
-                if (member.Entry is not { } entry) continue;
-                if (!hashes.TryGetValue(member.Id, out var hash) ||
-                    !_identityFacts.TryGetValue(IdentityFactKey(entry.Kind, hash), out var fact))
-                {
-                    if (validateIdentities) throw new IOException($"Entry identity was not observed for this transaction: {member.Id}");
-                    continue;
-                }
-                if (identities?.Add(fact.Identity.Key) == false)
-                    throw new InvalidDataException($"DUPLICATE_GROUP_LAUNCH:{group.Id}");
-                if (fact.Command is { } command) commands[member.Id] = command;
-            }
+            foreach (var member in group.Members) Add(member, identities, $"DUPLICATE_GROUP_LAUNCH:{group.Id}");
         }
-        return commands.ToFrozenDictionary(StringComparer.Ordinal);
+        var seedIdentities = validateIdentities ? new HashSet<string>(StringComparer.Ordinal) : null;
+        foreach (var seed in document.RecentSeeds) Add(seed.Source, seedIdentities, "DUPLICATE_RECENT_SEED_LAUNCH");
+        return new(commands.ToFrozenDictionary(StringComparer.Ordinal), activityIdentities.ToFrozenDictionary(StringComparer.Ordinal));
+
+        void Add(WallMember member, HashSet<string>? identities, string duplicateError)
+        {
+            if (member.Entry is not { } entry) return;
+            if (!hashes.TryGetValue(member.Id, out var hash) ||
+                !_identityFacts.TryGetValue(IdentityFactKey(entry.Kind, hash), out var fact))
+            {
+                if (validateIdentities) throw new IOException($"Entry identity was not observed for this transaction: {member.Id}");
+                return;
+            }
+            if (identities?.Add(fact.Identity.Key) == false) throw new InvalidDataException(duplicateError);
+            if (fact.Command is { } command) commands[member.Id] = command;
+            if (RecentUsageRules.IsEligibleSource(member) && !fact.Identity.Key.StartsWith("opaque-url:", StringComparison.Ordinal))
+                activityIdentities.Add(member.Id, fact.Identity.Key);
+        }
     }
 
     private static string IdentityFactKey(ManagedEntryKind kind, string hash) => $"{kind}:{hash}";

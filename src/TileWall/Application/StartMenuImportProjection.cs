@@ -77,7 +77,7 @@ internal sealed class StartMenuImportProjection
             { AvailabilityFacts = facts, AvailabilityPrepared = true, IconPreparing = snapshot.IconPreparing };
     }
 
-    internal ImportPageSource FromPackage(WallPackagePreview preview, CancellationToken token)
+    internal ImportPageSource FromPackage(WallPackagePreview preview, Func<WallMember, string> resolveTitle, CancellationToken token)
     {
         var document = preview.Content.ToDocument();
         var candidates = new List<ImportSourceCandidate>();
@@ -95,7 +95,7 @@ internal sealed class StartMenuImportProjection
                 !RegisteredUrlProtocols.IsSupported(identity.Target) ? "UnsupportedProtocol" : null;
             var fact = "package|" + preview.PackageSha256 + "|" + identity?.Key;
             facts.Add(id, fact);
-            var title = WallMemberVisualFactory.ResolveTitle(member);
+            var title = resolveTitle(member);
             candidates.Add(new(id, string.IsNullOrWhiteSpace(title) ? id : title, member)
             {
                 SourceKind = ImportPageSourceKind.WallPackage, Policy = ImportSourcePolicy.Attributed,
@@ -117,9 +117,9 @@ internal sealed class StartMenuImportProjection
         {
             LaneIndex = laneIndex, ReservedRows = group.ReservedRows, MemberCount = group.Members.Count,
             LeadingEmptyGroups = groups.Take(order).Reverse().TakeWhile(item => item.Members.Count == 0)
-                .Reverse().Where(item => item.ReservedRows is > 0).ToArray(),
+                .Reverse().Where(item => !item.IsRecentlyUsed && item.ReservedRows is > 0).ToArray(),
             TrailingEmptyGroups = following.All(item => item.Members.Count == 0)
-                ? following.Where(item => item.ReservedRows is > 0).ToArray() : [],
+                ? following.Where(item => !item.IsRecentlyUsed && item.ReservedRows is > 0).ToArray() : [],
         };
     }
 

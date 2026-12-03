@@ -46,7 +46,8 @@ internal sealed record ImportBatchItem(string SourcePath, TileMember Member, Exp
 internal sealed record ExternalImportResult(string Message, bool Succeeded, int AddedCount);
 
 internal sealed record ImportPageContext(WallDocument Document, WallViewportBudget Budget,
-    IReadOnlyDictionary<string, string> ExistingIdentities, IReadOnlyDictionary<string, string> ExistingEntrySha256)
+    IReadOnlyDictionary<string, string> ExistingIdentities, IReadOnlyDictionary<string, string> ExistingEntrySha256,
+    string WindowsAppsGroupTitle)
 {
     public IReadOnlySet<string> ObservedDestinationGroups { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, (LinkFields Fields, ReadOnlyMemory<byte> IdList)> ObservedNativeLinks { get; init; } =
@@ -57,7 +58,7 @@ internal sealed record ImportPageContext(WallDocument Document, WallViewportBudg
 
     public ImportSourceProjection Project(IReadOnlyList<ImportSourceCandidate> candidates, bool recognize, bool filter) =>
         ImportSourcePlanner.Project(Document, candidates, recognize, filter, ExistingIdentities, ObservedEntries,
-            RegisteredPackageApplications);
+            RegisteredPackageApplications, WindowsAppsGroupTitle);
 
     public bool Covers(ImportSourceProjection projection) => projection.Generation == Document.Generation &&
         projection.Groups.All(group => group.DestinationGroupId is null || ObservedDestinationGroups.Contains(group.DestinationGroupId));

@@ -15,7 +15,8 @@ public static class ImportSourcePlanner
         bool recognizeGroups = true, bool autoFilter = true,
         IReadOnlyDictionary<string, string>? existingIdentityKeys = null,
         IReadOnlyDictionary<string, LaunchIdentity>? observedEntries = null,
-        IReadOnlySet<string>? registeredPackageApplications = null)
+        IReadOnlySet<string>? registeredPackageApplications = null,
+        string? windowsAppsGroupTitle = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(candidates);
@@ -60,8 +61,9 @@ public static class ImportSourcePlanner
         var remaining = sourceRows.Where(row => row.FilterReason == ImportFilterReason.None).ToArray();
         var assigned = AssignGroups(remaining.Select(row => new ImportGroupingItem(row.Source.DisplayName,
             row.Source.SourceGroup, row.Source.Identity, row.Error is null, row.Source.RelativeDirectory,
-            row.Source.Company, row.Source.SelectionIdentity, row.Source.Policy)).ToArray(), recognizeGroups);
-        var currentGroups = current.Lanes.SelectMany(lane => lane.Groups).ToArray();
+            row.Source.Company, row.Source.SelectionIdentity, row.Source.Policy)).ToArray(), recognizeGroups,
+            windowsAppsGroupTitle);
+        var currentGroups = current.Lanes.SelectMany(lane => lane.Groups).Where(group => !group.IsRecentlyUsed).ToArray();
         var destinations = currentGroups.Where(group => !string.IsNullOrWhiteSpace(group.Title))
             .ToDictionary(group => group.Title!.Trim(), StringComparer.OrdinalIgnoreCase);
         var packageDestinations = currentGroups.ToDictionary(group => group.Id, StringComparer.Ordinal);
@@ -244,7 +246,7 @@ public static class ImportSourcePlanner
             var selectedRows = rows.Where(candidate => candidate.GroupKey == projectedGroup.Key).ToArray();
             if (selectedRows.Length == 0) continue;
             var old = projectedGroup.DestinationGroupId is { } destinationId ? existingGroups.GetValueOrDefault(destinationId) : null;
-            if (projectedGroup.DestinationGroupId is not null && old is null)
+            if (projectedGroup.DestinationGroupId is not null && (old is null || old.IsRecentlyUsed))
                 return Reject(WallRejection.StaleGeneration, "SOURCE_CHANGED");
             var groupId = old?.Id ?? AllocateId("import-group-", GenerationKey(current.Generation, projectedGroup.Key), usedIds);
             var built = BuildGroup(projectedGroup, selectedRows, defaultSize, old, groupId, usedIds,
@@ -440,7 +442,8 @@ public static class ImportSourcePlanner
         }
     }
 
-    internal static IReadOnlyList<ImportGroupAssignment> AssignGroups(IReadOnlyList<ImportGroupingItem> items, bool recognizeGroups)
+    internal static IReadOnlyList<ImportGroupAssignment> AssignGroups(IReadOnlyList<ImportGroupingItem> items,
+        bool recognizeGroups, string? windowsAppsGroupTitle)
     {
         var presets = items.Select(item => item.Policy is (ImportSourcePolicy.Shortcut or ImportSourcePolicy.DirectTarget or ImportSourcePolicy.Application) &&
             recognizeGroups && item.Identity is { } identity
@@ -465,7 +468,10 @@ public static class ImportSourcePlanner
                 return new ImportGroupAssignment(original.Key, original.Title, original.Order, 1);
             if (presets[index] is { } preset)
             {
-                if (presetCounts.GetValueOrDefault(preset.Key) > 1)
+                var count = presetCounts.GetValueOrDefault(preset.Key);
+                if (preset.Key == StartMenuPresetRules.WindowsAppsKey && count > 0)
+                    return new ImportGroupAssignment(preset.Key, windowsAppsGroupTitle ?? preset.Title, preset.Order, 0);
+                if (count > 1)
                     return new ImportGroupAssignment(preset.Key, preset.Title, preset.Order, 0);
             }
             else if (item.SourceGroup is { } source && folderCounts.GetValueOrDefault(source.Key) > 1)

@@ -435,7 +435,8 @@ public sealed partial class WallStoreTests
         Assert.Equal(UserDataManifest.CurrentFormatVersion, (int)manifest["schemaVersion"]!);
         Assert.Equal("{\"flags\":[1,2],\"optional\":null}", manifest["futureManifest"]!.ToJsonString());
         Assert.Equal("digest-extension", (string?)manifest["wall"]!["futureDigest"]);
-        foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion), ("wall.json", 1), ("recycle-bin.json", 1) })
+        foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion),
+                     ("wall.json", UserDataSnapshotJson.CurrentWallEnvelopeVersion), ("recycle-bin.json", 1) })
         {
             var json = FutureDiskJson(files, root, name);
             Assert.Equal(version, (int)json["schemaVersion"]!);

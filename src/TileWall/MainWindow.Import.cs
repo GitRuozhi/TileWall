@@ -113,7 +113,8 @@ public sealed partial class MainWindow
         var current = Document;
         var budget = CurrentViewportBudget;
         var context = new ImportPageContext(current, budget, new Dictionary<string, string>(StringComparer.Ordinal),
-            new Dictionary<string, string>(StringComparer.Ordinal));
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            ProductStrings.Get("Import.Group.WindowsApps", current.Settings.LanguageMode));
         if (!IsImportContextCurrent(context)) throw new ImportSourceChangedException("The import source changed.");
         return Task.FromResult(context);
     }
@@ -279,7 +280,8 @@ public sealed partial class MainWindow
         token.ThrowIfCancellationRequested();
         if (read.Preview is null) throw new IOException(read.Status == WallPackageReadStatus.UnsupportedFormat
             ? ProductStrings.Get("Import.FutureFormat") : string.Format(ProductStrings.Get("Import.PackageInvalid"), read.Diagnostic));
-        return await Task.Run(() => projection.FromPackage(read.Preview, token), token);
+        var resolveTitle = CaptureImportTitleResolver();
+        return await Task.Run(() => projection.FromPackage(read.Preview, resolveTitle, token), token);
     }
 
     private async Task<IReadOnlyList<NativeImportEntry>> RefreshNativeSourceAsync(ImportPageSourceKind kind)
@@ -296,6 +298,7 @@ public sealed partial class MainWindow
     private async Task<ImportPageSource> ReadCurrentWallSourceAsync(CancellationToken token)
     {
         var document = Document;
+        var resolveTitle = CaptureImportTitleResolver();
         return await (_storageExecutor ?? throw new InvalidOperationException()).ExecuteAsync(() =>
         {
             var rows = new List<ImportSourceCandidate>();
@@ -316,7 +319,7 @@ public sealed partial class MainWindow
                 var target = member.ResourceOrigin == MemberResourceOrigin.Package
                     ? new StartMenuImportProjection.TargetObservation(ImportTargetAvailability.Unknown, null)
                     : StartMenuImportProjection.ObserveTarget(identity);
-                var title = WallMemberVisualFactory.ResolveTitle(member);
+                var title = resolveTitle(member);
                 rows.Add(new(member.Id, string.IsNullOrWhiteSpace(title) ? member.Id : title, member)
                 {
                     SourceKind = ImportPageSourceKind.CurrentWall, Policy = ImportSourcePolicy.Attributed,
@@ -328,6 +331,18 @@ public sealed partial class MainWindow
             }
             return new ImportPageSource(rows, new Dictionary<string, StartMenuImportCandidate>(), Scanned: rows.Count) { AvailabilityPrepared = true };
         });
+    }
+
+    private static Func<WallMember, string> CaptureImportTitleResolver()
+    {
+        var clockTitle = ProductStrings.Get("Wall.Clock");
+        var searchTitle = ProductStrings.Get("Search.Component");
+        return member => member switch
+        {
+            ClockMember => clockTitle,
+            SearchMember => searchTitle,
+            _ => WallMemberVisualFactory.ResolveTitle(member),
+        };
     }
 
     private async Task<ImportPageResult> SaveExportAsync(ImportPageExportRequest request)
@@ -688,7 +703,7 @@ public sealed partial class MainWindow
             var scale = Scale;
             var identities = ImportIdentities;
             var executor = _storageExecutor ?? throw new InvalidOperationException("Storage worker is unavailable.");
-            var lastGroup = current.Lanes.SelectMany(lane => lane.Groups).LastOrDefault();
+            var lastGroup = current.Lanes.SelectMany(lane => lane.Groups).LastOrDefault(group => !group.IsRecentlyUsed);
             void RequireCurrent()
             {
                 token.ThrowIfCancellationRequested();

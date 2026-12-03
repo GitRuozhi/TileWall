@@ -85,15 +85,19 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _window.SettingsRequested += OpenSettings;
         _window.TrustedWallOpened += () =>
         {
-            if (_started) _ = QueueExplorerMenuSynchronization();
+            if (!_started) return;
+            _ = QueueExplorerMenuSynchronization();
+            ScheduleUpdateCheck();
         };
         _window.DialogClosed += QueueAddDrain;
         _window.DialogClosed += QueueWindowsStartInvitation;
+        _window.DialogClosed += TryPresentUpdateNotice;
         _window.WindowsStartInvitationReady += QueueWindowsStartInvitation;
         _window.ImportReadinessChanged += () =>
         {
             NoteHiddenMemoryActivity();
             QueueWindowsStartInvitation();
+            TryPresentUpdateNotice();
             if (_window.CanProcessExternalImport) QueueAddDrain();
             if (_started && _window.SettingsPersistenceBlocked)
             {
@@ -184,6 +188,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             var login = await _login.ReadAsync();
             _loginEnabled = login.Enabled;
             await InitializeStartReplacementAsync();
+            _updateStartupTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
             _started = true;
             if (_exitPending || _tearingDown) return;
             QueueAddDrain();
@@ -196,6 +201,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             if (_startReplacementError is not null) _window.ShowStatus(_startReplacementError);
             if (_taskbarStartReplacementError is not null) _window.ShowStatus(_taskbarStartReplacementError);
             UpdateTray();
+            ScheduleUpdateCheck();
+            _window.StartRecentUsageCleanup();
         }
         catch (OperationCanceledException) when (_exitPending) { }
         catch (Exception ex)
@@ -224,6 +231,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
                 _show.State == WallShowState.Visible && display != _requestedDisplay)
                 trigger = WallShowTrigger.Show;
             _requestedDisplay = display;
+            if (_pendingUpdateNotice is not null) _updateNoticeArmed = true;
         }
         _show.Request(trigger);
     }
@@ -370,6 +378,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         CancelDisplaySummon();
         CancelHiddenMemoryCollection();
         CancelTaskbarStartReplacementRecovery();
+        CancelUpdateCheck();
         _window.CancelWelcomeInitialization();
         _addPreparation?.Cancel();
         // Tray commands and AppWindow.Closing arrive inside native callbacks. Let
@@ -422,12 +431,14 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             await modalClosed;
             await _explorerMenuSynchronization;
             _window.TraceExit("dialog-closed");
+            await _window.DrainRecentUsageForExitAsync();
             if (!await StopInputForExitAsync()) return;
             _window.TraceExit("shutdown-workers");
             BeginTaskbarShutdown();
             SnapHide();
             if (_displaySummonWork is { } displaySummonWork) await displaySummonWork;
             if (_hiddenMemoryWork is { } hiddenMemoryWork) await hiddenMemoryWork;
+            if (_updateCheckTask is { } updateCheck) await updateCheck;
             var resetBlock = await ShutdownTaskbarAsync();
             try { await _window.ShutdownPersistenceAsync(); }
             catch (Exception ex)
@@ -453,7 +464,11 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
                 _window.ResumePersistenceAdmission();
             }
             _exitPending = false;
-            if (!_tearingDown) await RestoreInputAfterCanceledExitAsync();
+            if (!_tearingDown)
+            {
+                ScheduleUpdateCheck();
+                await RestoreInputAfterCanceledExitAsync();
+            }
             QueueAddDrain();
         }
     }
@@ -469,6 +484,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     {
         CancelDisplaySummon();
         _sharedDisplaySession = false;
+        _updateNoticeArmed = false;
+        _updateNoticeRetry?.Stop();
         if (_window.AppWindow.IsVisible) _window.HideWall();
         _window.HideSecondaryWalls();
         TaskbarWallsChanged();

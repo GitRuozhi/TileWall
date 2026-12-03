@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         CancelSearchHandoff();
         PauseEnvironmentForHide();
         ClearTransientStatus();
+        _updateNotice?.Clear();
         _focusCheckRetry?.Stop();
         CancelTransientState();
         AppWindow.Hide();
@@ -256,6 +257,7 @@ public sealed partial class MainWindow
         _windowsSidebar?.RefreshStrings();
         RefreshMenuStartStrings();
         RefreshSecondaryProductStrings();
+        _updateNotice?.RefreshStrings();
         HorizontalRail.RefreshStrings();
         ActionIcon.Set(RetryViewButton, ProductStrings.Get("Wall.Retry"), ActionIcon.Refresh);
         foreach (var zone in new[] { ResizeGrip, ResizeHorizontalEdge, ResizeVerticalEdge, ResizeTopLeft, ResizeTopRight, ResizeBottomLeft, ResizeBottomRight })

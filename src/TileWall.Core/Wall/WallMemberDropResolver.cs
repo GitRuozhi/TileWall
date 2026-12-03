@@ -14,7 +14,7 @@ internal readonly record struct WallMemberDropSlot(int LaneIndex, GridRect Bound
 /// <summary>Snaps once, then resolves group ownership from the same immutable grid footprint.</summary>
 internal sealed class WallMemberDropSession
 {
-    private sealed record GroupRows(string Id, int Lane, int Title, int Members, int End);
+    private sealed record GroupRows(string Id, int Lane, int Title, int Members, int End, bool IsRecentlyUsed);
 
     private readonly WallDocument _document;
     private readonly string _memberId, _sourceId, _newGroupId;
@@ -47,7 +47,7 @@ internal sealed class WallMemberDropSession
             var occupied = group.Members.Where(member => member.Id != memberId)
                 .Select(member => member.LocalBounds.Bottom).DefaultIfEmpty(0).Max();
             return new GroupRows(group.Id, index, title, members, members + (document.Settings.LayoutLocked
-                ? WallLayoutEngine.EffectiveGroupRows(group) : Math.Max(occupied, group.ReservedRows ?? 0)));
+                ? WallLayoutEngine.EffectiveGroupRows(group) : Math.Max(occupied, group.ReservedRows ?? 0)), group.IsRecentlyUsed);
         })).ToArray();
         var sourceRows = _groups.Single(group => group.Id == _sourceId);
         _originalSlot = new(sourceRows.Lane, _originalBounds with { Row = sourceRows.Members + _originalBounds.Row });
@@ -90,7 +90,8 @@ internal sealed class WallMemberDropSession
         var groups = _groups.Where(group => group.Lane == slot.LaneIndex).ToArray();
         // The first free member row can also be the following group's title row.
         // Appending to the preceding group owns that shared grid position.
-        var target = groups.FirstOrDefault(group => row == group.End)
+        var target = groups.FirstOrDefault(group => group.IsRecentlyUsed && row >= group.Title && row < group.End)
+            ?? groups.FirstOrDefault(group => !group.IsRecentlyUsed && row == group.End)
             ?? groups.FirstOrDefault(group => row >= group.Title && row < group.End);
         // A new group needs one complete title row above its entire footprint.
         // Whole existing group bands also protect their internal empty rows.

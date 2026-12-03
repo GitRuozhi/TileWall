@@ -1,4 +1,6 @@
 using TileWall.Core.Application;
+using TileWall.Core.Entries;
+using TileWall.Core.Grid;
 using TileWall.Core.Imaging;
 using TileWall.Core.Storage;
 using TileWall.Core.Tests.Fixtures;
@@ -9,25 +11,26 @@ namespace TileWall.Core.Tests.Application;
 
 public sealed class WelcomeWallBuilderTests
 {
-    private static readonly WelcomeWallText Text = new(WelcomeWallBuilder.NativeTargetKeys.Append("Settings").Append("Search")
-        .ToDictionary(key => key, key => key, StringComparer.Ordinal));
+    private const string Terminal = "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
+    private static readonly WelcomeWallText Text = new(WelcomeWallBuilder.NativeTargetKeys.Append("Settings").Append(WelcomeWallBuilder.TerminalKey)
+        .ToDictionary(key => key, key => key == WelcomeWallBuilder.TerminalKey ? "Windows Terminal" : key, StringComparer.Ordinal));
     private static readonly WelcomeWallTargets Targets = new(WelcomeWallBuilder.NativeTargetKeys.ToDictionary(key => key,
         key => key is "ThisPC" or "ControlPanel" or "RecycleBin" or "Network" or "Store" or "Edge"
-            ? new WelcomeWallTarget("shell:" + key, TileWall.Core.Entries.LaunchIdentityService.ForShell("shell:" + key).Key)
+            ? new WelcomeWallTarget("shell:" + key, LaunchIdentityService.ForShell("shell:" + key).Key)
             : new WelcomeWallTarget(Path.GetFullPath(key)), StringComparer.Ordinal));
     private static readonly string Gallery = Path.GetFullPath("WelcomeWall/Seasons/content-set");
     private static readonly string DataRoot = Path.GetFullPath("WelcomeWall/UserData");
     private static string EntryPath(string root, WallMember member) =>
         Path.Combine(root, member.Entry!.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-    private static WallViewportBudget Budget(int columns = 2, int rows = 12)
+    private static WallViewportBudget Budget(int columns = 2, int rows = 13)
     {
         var metrics = new WallMetrics();
         return new(metrics.WallWidth(columns), metrics.WallHeight(rows), columns, rows, false);
     }
 
     [Theory]
-    [InlineData(2, 10)]
-    [InlineData(1, 17)]
+    [InlineData(2, 11)]
+    [InlineData(1, 21)]
     public void CompleteContentUsesOrdinaryLayoutAndNewIdsWithoutChangingSettings(int columns, int rows)
     {
         var settings = new WallSettings { LanguageMode = WallLanguageMode.English, RunAtLogin = true,
@@ -40,10 +43,11 @@ public sealed class WelcomeWallBuilderTests
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
         Assert.True(WallViewportPolicy.Validate(proposal, Budget(columns, rows)).Success);
         Assert.Equal(columns, proposal.Document.Columns);
-        Assert.Equal(4, proposal.Document.Lanes.Sum(lane => lane.Groups.Count));
-        Assert.Equal(30, proposal.Document.EnumerateAllMembers().Count());
-        var search = Assert.IsType<SearchMember>(proposal.Document.Lanes[0].Groups[2].Members[^1]);
-        Assert.Equal(new TileWall.Core.Grid.GridRect(0, 2, 8, 1), search.LocalBounds);
+        Assert.Equal(6, proposal.Document.Lanes.Sum(lane => lane.Groups.Count));
+        Assert.Equal(27, proposal.Document.EnumerateAllMembers().Count());
+        var searchGroup = Assert.Single(proposal.Document.Lanes.SelectMany(lane => lane.Groups), group => group.Title == "Search");
+        var search = Assert.IsType<SearchMember>(Assert.Single(searchGroup.Members));
+        Assert.Equal(new GridRect(0, 0, 8, 1), search.LocalBounds);
         Assert.All(proposal.Document.EnumerateAllMembers(), member => Assert.Equal(ImageRotationInterval.Seconds5, member.RotationInterval));
         var puzzle = Assert.Single(proposal.Document.EnumerateAllMembers().OfType<PuzzleMember>());
         Assert.Equal(Gallery, puzzle.Images.Path);
@@ -53,15 +57,15 @@ public sealed class WelcomeWallBuilderTests
         Assert.Equal(DataRoot, puzzle.TargetInput);
         Assert.Equal(ImageDisplayMode.Fill, puzzle.ImageDisplay.Mode);
         Assert.Contains(new EntryChange.CreateLink(puzzle.Id, DataRoot), prepared.EntryChanges);
-        Assert.Equal(29, prepared.EntryChanges.Count);
+        Assert.Equal(26, prepared.EntryChanges.Count);
         var again = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(columns, rows));
         Assert.Empty(proposal.Document.EnumerateAllMembers().Select(member => member.Id)
             .Intersect(again.Layout.Proposal!.Document.EnumerateAllMembers().Select(member => member.Id), StringComparer.Ordinal));
     }
 
     [Theory]
-    [InlineData(2, 9)]
-    [InlineData(1, 16)]
+    [InlineData(2, 10)]
+    [InlineData(1, 20)]
     public void InsufficientCapacityDoesNotReturnPartialContentOrEntryRemovals(int columns, int rows)
     {
         var before = WallDocument.Empty(1, 8) with
@@ -81,7 +85,7 @@ public sealed class WelcomeWallBuilderTests
     public void ExpansionRetainsItsOrdinaryEmptyTailWithoutChangingTheRequestedSetting()
     {
         var before = WallDocument.Empty(1, 8) with { Settings = new() { ExpandColumns = true } };
-        var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(64, 10));
+        var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(64, 11));
         var proposal = Assert.IsType<WallProposal>(prepared.Layout.Proposal);
         Assert.True(proposal.Document.Settings.ExpandColumns);
         Assert.Same(before.Settings, proposal.Document.Settings);
@@ -98,52 +102,64 @@ public sealed class WelcomeWallBuilderTests
         var before = WallDocument.Empty(2, 19) with { Generation = 4, Settings = settings };
         var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(2, 19));
         var proposal = Assert.IsType<WallProposal>(prepared.Layout.Proposal);
-        Assert.Equal(12, proposal.Document.Rows);
-        Assert.Equal(30, proposal.Document.EnumerateAllMembers().Count());
-        Assert.IsType<SearchMember>(proposal.Document.Lanes[0].Groups[^1].Members[^1]);
+        Assert.Equal(13, proposal.Document.Rows);
+        Assert.Equal(27, proposal.Document.EnumerateAllMembers().Count());
+        Assert.IsType<SearchMember>(Assert.Single(proposal.Document.Lanes[0].Groups[^1].Members));
         Assert.Same(settings, proposal.Document.Settings);
         Assert.Equal(19, proposal.Document.Settings.WindowedRows);
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
     }
 
-    [Fact]
-    public void DefaultGeometryUsesCurrentToolsAndKeepsTheTileWallLinksBelowTheAlbum()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DefaultGeometryUsesSixGroupsAndIncludesTerminalWhenRegistered(bool terminalRegistered)
     {
-        var prepared = WelcomeWallBuilder.Prepare(WallDocument.Empty(2, 19), Targets, Text, DataRoot, Gallery, Budget());
+        var terminalIdentity = LaunchIdentityService.ForShell(Terminal).Key;
+        var entries = new Dictionary<string, WelcomeWallTarget>(Targets.Items, StringComparer.Ordinal);
+        if (terminalRegistered) entries.Add(WelcomeWallBuilder.TerminalKey, new(Terminal, terminalIdentity));
+        var prepared = WelcomeWallBuilder.Prepare(WallDocument.Empty(2, 19), new(entries), Text, DataRoot, Gallery, Budget());
         var document = Assert.IsType<WallProposal>(prepared.Layout.Proposal).Document;
-        Assert.Equal(new[] { "Windows", "Tools", "Internet" }, document.Lanes[0].Groups.Select(group => group.Title));
-        var windows = document.Lanes[0].Groups[0];
+        Assert.Equal(new[] { null, "Windows", "Tools", "Search" }, document.Lanes[0].Groups.Select(group => group.Title));
+        Assert.Equal(new[] { "Internet", "Season" }, document.Lanes[1].Groups.Select(group => group.Title));
+        var recent = document.Lanes[0].Groups[0];
+        Assert.True(recent.IsRecentlyUsed);
+        Assert.Equal(2, recent.ReservedRows);
+        Assert.Empty(recent.Members);
+        var windows = document.Lanes[0].Groups[1];
+        Assert.Equal(11, windows.Members.Count);
         Assert.DoesNotContain(windows.Members, member => member.LocalBounds.Column is 2 or 3 && member.LocalBounds.Row == 0);
         Assert.Equal(Enumerable.Range(0, 8), windows.Members.Where(member => member.LocalBounds.Row == 2)
             .Select(member => member.LocalBounds.Column));
-        var tools = document.Lanes[0].Groups[1];
-        Assert.Equal(new[] { "Calculator", "Notepad", "RegistryEditor", "Search", "CMD", "PowerShell" },
-            tools.Members.Select(member => member.Visual.Title));
-        Assert.Equal(new[]
+        var tools = document.Lanes[0].Groups[2];
+        string[] expectedTools = terminalRegistered ? ["Calculator", "Notepad", "RegistryEditor", "Windows Terminal"] :
+            ["Calculator", "Notepad", "RegistryEditor"];
+        Assert.Equal(expectedTools, tools.Members.Select(member => member.Visual.Title));
+        Assert.Equal(Enumerable.Range(0, terminalRegistered ? 4 : 3).Select(column => new GridRect(column, 0, 1, 1)),
+            tools.Members.Select(member => member.LocalBounds));
+        if (terminalRegistered)
         {
-            new TileWall.Core.Grid.GridRect(0, 0, 2, 2), new(3, 0, 1, 1), new(4, 0, 1, 1),
-            new(6, 0, 2, 2), new(2, 1, 1, 1), new(3, 1, 1, 1),
-        }, tools.Members.Select(member => member.LocalBounds));
-        Assert.Equal(WelcomeWallBuilder.SearchUrl, tools.Members[3].TargetInput);
-        Assert.Contains(new EntryChange.CreateUrl(tools.Members[3].Id, WelcomeWallBuilder.SearchUrl), prepared.EntryChanges);
-        var tileWall = Assert.Single(document.Lanes[1].Groups);
-        Assert.Equal("TileWall", tileWall.Title);
-        Assert.All(tileWall.Members, member =>
-        {
-            Assert.True(member.LocalBounds.Column >= 2);
-            Assert.True(member.LocalBounds.Right <= 8);
-        });
-        var puzzle = Assert.Single(tileWall.Members.OfType<PuzzleMember>());
-        Assert.Equal(new TileWall.Core.Grid.GridRect(2, 0, 6, 4), puzzle.LocalBounds);
+            var terminal = tools.Members[^1];
+            Assert.Equal(Terminal, terminal.TargetInput);
+            Assert.Contains(new EntryChange.CreateShellLink(terminal.Id, Terminal, terminalIdentity), prepared.EntryChanges);
+        }
+        var search = Assert.IsType<SearchMember>(Assert.Single(document.Lanes[0].Groups[3].Members));
+        Assert.Equal(new GridRect(0, 0, 8, 1), search.LocalBounds);
+        Assert.DoesNotContain(prepared.EntryChanges, change => change.MemberId == search.Id);
+        var internet = document.Lanes[1].Groups[0];
+        Assert.Equal(new[] { "OpenAI", "Grok", "DeepSeek" }, internet.Members.Where(member => member.LocalBounds.Row == 1)
+            .Select(member => member.Visual.Title));
+        var puzzle = Assert.IsType<PuzzleMember>(Assert.Single(document.Lanes[1].Groups[1].Members));
+        Assert.Equal(new GridRect(2, 0, 6, 4), puzzle.LocalBounds);
         Assert.True(puzzle.Visual.ShowTitle);
         Assert.Equal("Puzzle Album", puzzle.Visual.Title);
-        var guide = Assert.Single(tileWall.Members, member => member.Visual.Title == "TileWall Use Guide");
-        Assert.Equal(new TileWall.Core.Grid.GridRect(2, 4, 3, 2), guide.LocalBounds);
+        var guide = Assert.Single(internet.Members, member => member.Visual.Title == "TileWall Use Guide");
+        Assert.Equal(new GridRect(1, 2, 3, 2), guide.LocalBounds);
         Assert.Equal(WelcomeWallBuilder.ProjectUrl, guide.TargetInput);
-        var showcase = Assert.Single(tileWall.Members, member => member.Visual.Title == "Show your TileWall");
-        Assert.Equal(new TileWall.Core.Grid.GridRect(5, 4, 3, 2), showcase.LocalBounds);
+        var showcase = Assert.Single(internet.Members, member => member.Visual.Title == "Show your TileWall");
+        Assert.Equal(new GridRect(5, 2, 3, 2), showcase.LocalBounds);
         Assert.Equal(WelcomeWallBuilder.DiscussionsUrl, showcase.TargetInput);
-        Assert.Equal(6, prepared.EntryChanges.OfType<EntryChange.CreateShellLink>().Count());
+        Assert.Equal(terminalRegistered ? 7 : 6, prepared.EntryChanges.OfType<EntryChange.CreateShellLink>().Count());
     }
 
     [Fact]
@@ -208,7 +224,7 @@ public sealed class WelcomeWallBuilderTests
         var current = result.CommittedDocument!;
         Assert.Equal(before.Settings, current.Settings);
         Assert.Empty(current.InactiveMembers);
-        Assert.Equal(30, current.EnumerateAllMembers().Count());
+        Assert.Equal(27, current.EnumerateAllMembers().Count());
         var puzzle = Assert.Single(current.EnumerateAllMembers().OfType<PuzzleMember>());
         Assert.Equal(root, puzzle.TargetInput);
         Assert.Equal(ManagedEntryKind.Lnk, puzzle.Entry!.Kind);

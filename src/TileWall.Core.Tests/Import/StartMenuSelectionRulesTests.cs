@@ -33,12 +33,12 @@ public sealed class StartMenuSelectionRulesTests
         Assert.Equal(expected, StartMenuSelectionRules.Classify(name, LaunchIdentityService.ForPath(path, args)));
 
     [Fact]
-    public void KnownBuiltInsAndPackagedAppsAreExcludedWithoutGroupNameDependence()
+    public void KnownBuiltInExecutableIsExcludedWithoutGroupNameDependence()
     {
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         Assert.Equal(StartMenuExclusion.WindowsBuiltIn, StartMenuSelectionRules.Classify("任意标题",
             LaunchIdentityService.ForPath(Path.Combine(windows, "System32", "notepad.exe"))));
-        Assert.Equal(StartMenuExclusion.WindowsBuiltIn, StartMenuSelectionRules.Classify("任意标题",
+        Assert.Equal(StartMenuExclusion.None, StartMenuSelectionRules.Classify("任意标题",
             new LaunchIdentity("id", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "", "", false)));
         Assert.Equal(StartMenuExclusion.DocumentOrWeb, StartMenuSelectionRules.Classify("Example", LaunchIdentityService.ForUrl("https://example.com")));
     }

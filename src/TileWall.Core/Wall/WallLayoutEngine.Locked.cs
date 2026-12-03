@@ -170,6 +170,11 @@ public static partial class WallLayoutEngine
             case RenameGroupAction rename:
                 rejection = RenameGroup(lanes, rename.GroupId, rename.Title);
                 break;
+            case AddRecentlyUsedGroupAction addRecent:
+                rejection = AddRecentlyUsedGroup(lanes, current.InactiveMembers, addRecent,
+                    current.Settings.ExpandColumns ? MaxColumns - 1 : current.Columns);
+                break;
+            case RemoveRecentlyUsedGroupAction:
             case MoveGroupAction:
             case ResizeWallAction:
                 return Reject(WallRejection.InvalidAction, "LAYOUT_LOCKED");
@@ -227,6 +232,7 @@ public static partial class WallLayoutEngine
             var location = FindGroup(lanes, groupId);
             if (location is null) return WallRejection.ObjectNotFound;
             var target = lanes[location.Value.Lane][location.Value.Group];
+            if (target.IsRecentlyUsed) return WallRejection.InvalidAction;
             if (target.Members.Any(other => other.LocalBounds.Intersects(member.LocalBounds))) return WallRejection.NoSpace;
             lanes[location.Value.Lane][location.Value.Group] = target with { Members = [.. target.Members, member] };
         }

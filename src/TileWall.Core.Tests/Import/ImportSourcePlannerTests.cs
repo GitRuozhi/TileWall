@@ -28,6 +28,29 @@ public sealed class ImportSourcePlannerTests
     private static StartGroup Destination(ImportSourcePlan plan, string? title = null) => plan.Proposal!.Document.Lanes
         .SelectMany(lane => lane.Groups).Single(group => title is null || group.Title == title);
 
+    [Theory]
+    [InlineData("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")]
+    [InlineData("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")]
+    public void WindowsPackagesStayVisibleAndUseTheRecognizedGroupEvenWithOneMatch(string applicationId)
+    {
+        var wall = WallDocument.Empty(1, 8);
+        var identity = LaunchIdentityService.ForShell(@"shell:AppsFolder\" + applicationId);
+        var candidate = Item("app", "App", new("original", "Original", 0)) with
+        {
+            SourceKind = ImportPageSourceKind.InstalledApplications,
+            Policy = ImportSourcePolicy.Application,
+            Identity = identity,
+            Exclusion = StartMenuSelectionRules.Classify("App", identity),
+        };
+
+        var recognized = ImportSourcePlanner.Project(wall, [candidate], windowsAppsGroupTitle: "Windows 应用");
+        Assert.True(Assert.Single(recognized.Candidates).CanAdd);
+        Assert.Equal("Windows 应用", Destination(Plan(wall, recognized, ["app"])).Title);
+
+        var original = ImportSourcePlanner.Project(wall, [candidate], recognizeGroups: false);
+        Assert.Equal("Original", Assert.Single(original.Groups).Title);
+    }
+
     [Fact]
     public void SearchImportsAllowOneAndRejectDuplicatesAgainstTheCurrentWall()
     {

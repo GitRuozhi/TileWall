@@ -568,6 +568,7 @@ internal sealed partial class WallApplicationLifetime
             catch (Exception ex) { error = string.Format(ProductStrings.Get("Wall.OperationFailed"), ex.Message); }
             committed = _window.SettingsGeneration != oldGeneration;
             if (!committed) return await RejectAsync(error ?? ProductStrings.Get("Wall.SettingsBlocked"));
+            if (old.AutoCheckForUpdates != _window.Settings.AutoCheckForUpdates) ApplyUpdatePreference();
             // The accepted snapshot remains authoritative even if view refresh or
             // post-commit UI work fails. Only known rejection permits rollback.
             if (_window.SettingsPersistenceBlocked)

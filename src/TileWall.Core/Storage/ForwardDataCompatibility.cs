@@ -28,7 +28,8 @@ internal static class ForwardDataCompatibility
     internal static bool MetadataEqual(UserDataFormatMetadata? left, UserDataFormatMetadata? right) =>
         (left?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) &&
         (left?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) &&
-        (left?.WallVersion ?? 1) == (right?.WallVersion ?? 1) &&
+        (left?.WallVersion ?? UserDataSnapshotJson.CurrentWallEnvelopeVersion) ==
+            (right?.WallVersion ?? UserDataSnapshotJson.CurrentWallEnvelopeVersion) &&
         (left?.RecycleBinVersion ?? 1) == (right?.RecycleBinVersion ?? 1) &&
         FieldsEqual(left?.ManifestFields, right?.ManifestFields) &&
         FieldsEqual(left?.SettingsDigestFields, right?.SettingsDigestFields) &&
@@ -67,14 +68,15 @@ internal static class ForwardDataCompatibility
     {
         // Invalid proposals still belong to the existing planner's rejection path.
         if (proposed.Settings is null || proposed.Lanes is null || proposed.InactiveMembers is null ||
+            proposed.RecentSeeds is null || proposed.RecentSeeds.Any(seed => seed?.Source is null) ||
             proposed.Lanes.Any(lane => lane?.Groups is null || lane.Groups.Any(group => group?.Members is null)) ||
-            proposed.EnumerateAllMembers().Any(member => member is null || member.Images is null || member.Visual is null ||
+            proposed.EnumerateOwnedMembers().Any(member => member is null || member.Images is null || member.Visual is null ||
                 member.ImageDisplay is null || member.Images.IconSeries is { } series &&
                     (series.Frames is null || series.Frames.Any(frame => frame is null)) ||
                 member.Carousel is { } carousel && (carousel.CandidateIds is null || carousel.Queue is null) ||
                 member is PuzzleMember { Partitions: null })) return proposed;
         var groups = stored.Lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
-        var members = stored.EnumerateAllMembers().ToDictionary(member => member.Id, StringComparer.Ordinal);
+        var members = stored.EnumerateOwnedMembers().ToDictionary(member => member.Id, StringComparer.Ordinal);
         WallMember MergeMember(WallMember value)
         {
             if (!members.TryGetValue(value.Id, out var old)) return ClearNewMemberFields(value);
@@ -137,6 +139,7 @@ internal static class ForwardDataCompatibility
                 }).ToArray(),
             }).ToArray(),
             InactiveMembers = proposed.InactiveMembers.Select(MergeMember).ToArray(),
+            RecentSeeds = proposed.RecentSeeds.Select(seed => seed with { Source = (TileMember)MergeMember(seed.Source) }).ToArray(),
         });
     }
 
@@ -179,7 +182,7 @@ internal static class ForwardDataCompatibility
             foreach (var group in lane.Groups)
                 if (Any(group.ExtensionData) || Source(group.ImportSource)) return true;
         }
-        foreach (var member in document.EnumerateAllMembers())
+        foreach (var member in document.EnumerateOwnedMembers())
         {
             if (Any(member.ExtensionData) || Any(member.Visual.ExtensionData) || Any(member.ImageDisplay.ExtensionData) ||
                 Any(member.Entry?.ExtensionData) || Any(member.Images.ExtensionData) || Any(member.Images.Media?.ExtensionData) ||

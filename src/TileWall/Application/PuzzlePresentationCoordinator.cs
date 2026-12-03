@@ -37,6 +37,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         public bool NeedsInitial = true;
         public bool CurrentPrepared;
         public bool PreparingCurrent;
+        public bool ResizePending;
         public PreparedAutomaticIconSeries? PreparedAutomaticSeries;
         public bool ValidateAutomatic;
         public bool FrameLoadUnavailable;
@@ -46,6 +47,8 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         public double Progress = 1;
         public MemberTransitionEffect Effect;
         public IReadOnlyList<int>? PartitionOrdinals;
+        public int SourceWidth;
+        public int SourceHeight;
         public int TargetWidth;
         public int TargetHeight;
     }
@@ -55,10 +58,23 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         bool Blur, string? Image, string? SourceVersion, string? IconIdentity, AutomaticIconFrame? IconFrame,
         AutomaticIconFrame? DisplayFrame);
 
+    private sealed class RecentSeedFrame(WallMember source, (int Width, int Height) pixels)
+    {
+        public WallMember Source { get; } = source;
+        public (int Width, int Height) Pixels { get; } = pixels;
+        public PuzzleFrame? Frame;
+        public CancellationTokenSource? Request;
+        public bool Prepared;
+    }
+
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RecentSeedFrame> _recentSeedFrames = new(StringComparer.Ordinal);
     private readonly Dictionary<CurrentFrameKey, Task<PuzzleFrameResult>> _currentLoads = [];
     private readonly ConditionalWeakTable<PuzzleFrame, CurrentFrameKey> _frameKeys = new();
     private HashSet<string> _visibleMembers = new(StringComparer.Ordinal);
+    private IReadOnlyList<RecentWallItem> _recentItems = [];
+    private double _recentScale;
+    private readonly Dictionary<string, (int Width, int Height)> _recentFrameSizes = new(StringComparer.Ordinal);
     private bool _preparationAllowed = true;
     private bool _presentedBefore;
     private readonly WallImageService _images;
@@ -115,13 +131,23 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             foreach (var state in _states.Values)
             {
                 if (state.Frame is not null) members++;
-                foreach (var frame in new[] { state.Frame, state.NextFrame, state.PreviousFrame })
-                {
-                    if (frame is null || !frames.Add(frame)) continue;
-                    if (bitmaps.Add(frame.Sharp)) bytes += 4L * (long)frame.SharpDecodedPixels.Width * (long)frame.SharpDecodedPixels.Height;
-                    if (frame.BlurredUnderfill is { } blur && bitmaps.Add(blur))
-                        bytes += 4L * (long)frame.BlurDecodedPixels.Width * (long)frame.BlurDecodedPixels.Height;
-                }
+                AddFrame(state.Frame);
+                AddFrame(state.NextFrame);
+                AddFrame(state.PreviousFrame);
+            }
+            foreach (var seed in _recentSeedFrames.Values)
+            {
+                if (seed.Frame is null) continue;
+                members++;
+                AddFrame(seed.Frame);
+            }
+
+            void AddFrame(PuzzleFrame? frame)
+            {
+                if (frame is null || !frames.Add(frame)) return;
+                if (bitmaps.Add(frame.Sharp)) bytes += 4L * (long)frame.SharpDecodedPixels.Width * (long)frame.SharpDecodedPixels.Height;
+                if (frame.BlurredUnderfill is { } blur && bitmaps.Add(blur))
+                    bytes += 4L * (long)frame.BlurDecodedPixels.Width * (long)frame.BlurDecodedPixels.Height;
             }
             // Counts XAML bitmap pixels, including current transition layers. The
             // service history cache and any device copies are separate allocations.
@@ -159,7 +185,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
     }
 
     public PuzzleFrame? FrameFor(string id) => _states.TryGetValue(id, out var state)
-        ? VisibleFrame(state) : null;
+        ? VisibleFrame(state) : _recentSeedFrames.GetValueOrDefault(id)?.Frame;
 
     /// <summary>Borrow an already prepared external gallery frame for the exact committed selection.</summary>
     internal PuzzleFrame? PreparedExternalFrameFor(WallMember member)
@@ -203,6 +229,41 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         QueueCheck(false);
     }
 
+    internal void SetRecentFrameDemand(IReadOnlyList<RecentWallItem> items, double scale)
+    {
+        if (_disposed || _stopping || ReferenceEquals(items, _recentItems) && scale == _recentScale) return;
+        _recentItems = items;
+        _recentScale = scale;
+        _recentFrameSizes.Clear();
+        var seeds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var id = item.Source.Id;
+            var pixels = PixelSizeFor(item.Bounds.Width, item.Bounds.Height, scale);
+            if (!item.IsSeed)
+            {
+                _recentFrameSizes[id] = pixels;
+                continue;
+            }
+
+            seeds.Add(id);
+            PuzzleFrame? previousFrame = null;
+            if (_recentSeedFrames.TryGetValue(id, out var previous))
+            {
+                var sameSource = MemberPresentationRules.CanReuseVisualScene(previous.Source, item.Source);
+                if (sameSource && previous.Pixels == pixels) continue;
+                previous.Request?.Cancel();
+                if (sameSource) previousFrame = previous.Frame;
+            }
+            _recentSeedFrames[id] = new(item.Source, pixels) { Frame = previousFrame };
+        }
+        foreach (var id in _recentSeedFrames.Keys.Where(id => !seeds.Contains(id)).ToArray())
+        {
+            if (_recentSeedFrames.Remove(id, out var seed)) seed.Request?.Cancel();
+        }
+        QueueCheck(false);
+    }
+
     private bool IsPresented(string id) => _gate != MemberCarouselGate.Hidden && _visibleMembers.Contains(id);
 
     public void SetPreparationAllowed(bool allowed)
@@ -210,7 +271,10 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         if (_disposed || _stopping || _preparationAllowed == allowed) return;
         _preparationAllowed = allowed;
         if (!allowed)
+        {
             foreach (var state in _states.Values) Cancel(state);
+            foreach (var seed in _recentSeedFrames.Values) seed.Request?.Cancel();
+        }
         QueueCheck(false);
     }
 
@@ -284,9 +348,12 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         }
         foreach (var (id, member) in members)
         {
-            var (width, height) = TargetSize(member);
+            var (width, height) = PixelSizeFor(member.LocalBounds.Width, member.LocalBounds.Height, _scale());
             if (!_states.TryGetValue(id, out var state))
-                _states[id] = new State(member) { TargetWidth = width, TargetHeight = height };
+            {
+                _states[id] = state = new State(member) { SourceWidth = width, SourceHeight = height };
+                UpdateTargetSize(state);
+            }
             else
             {
                 var automaticEntryChanged = state.Member.Images.Kind == MemberImageSourceKind.Automatic &&
@@ -296,11 +363,12 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
                     !SameSource(state.Member.Images, member.Images) || automaticEntryChanged;
                 var qualityChanged = state.Member.ImageDisplay.Mode != member.ImageDisplay.Mode ||
                     state.Member.ImageDisplay.CustomScale != member.ImageDisplay.CustomScale;
-                var sizeChanged = state.TargetWidth != width || state.TargetHeight != height;
+                var sizeChanged = state.SourceWidth != width || state.SourceHeight != height;
                 var partitionsChanged = state.Member is PuzzleMember previousPuzzle && member is PuzzleMember puzzle &&
                     !previousPuzzle.Partitions.SequenceEqual(puzzle.Partitions);
-                state.TargetWidth = width;
-                state.TargetHeight = height;
+                state.SourceWidth = width;
+                state.SourceHeight = height;
+                if (sizeChanged) UpdateTargetSize(state);
                 var selectedChanged = !StringComparer.OrdinalIgnoreCase.Equals(
                     state.Member.Carousel?.CurrentImageId, member.Carousel?.CurrentImageId);
                 var blurChanged = (state.Member.Visual.BackgroundMode == MemberBackgroundMode.Blur)
@@ -338,6 +406,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
                     // while its replacement is prepared.
                     state.Frame = changed || selectedChanged && !state.Persisting ? null : state.NextFrame ?? state.Frame;
                     state.CurrentPrepared = false;
+                    state.ResizePending = false;
                     state.ValidateAutomatic = false;
                     state.Flipping = false;
                     state.Capture = null;
@@ -441,13 +510,20 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         if (_disposed || _stopping) return;
         _timer.Stop();
         if (!_preparationAllowed) return;
+        foreach (var seed in _recentSeedFrames.Values.ToArray())
+            if (!seed.Prepared && seed.Request is null) TrackWork(PrepareRecentSeedFrameAsync(seed));
         EnsureAutomaticPreparationWave();
         // These reads never select a different gallery image or save carousel state.
         // Queue the first viewport first, then actively prepare the rest of the wall.
         foreach (var state in _states.Values.OrderByDescending(state => _visibleMembers.Contains(state.Member.Id)).ToArray())
             if (state.Cancellation is null)
             {
-                if (!state.CurrentPrepared) TrackWork(PrepareCurrentAsync(state));
+                var displaySizeChanged = !state.Flipping && !state.Persisting &&
+                    !(_automaticBatchPersisting && state.PreparedAutomaticSeries is not null) && UpdateTargetSize(state);
+                if (displaySizeChanged && state.CurrentPrepared && state.Frame is not null)
+                    state.ResizePending = true;
+                if (!state.CurrentPrepared || state.ResizePending)
+                    TrackWork(PrepareCurrentAsync(state, resizeOnly: state.ResizePending));
                 else if (state.ValidateAutomatic) TrackWork(ValidateCurrentAutomaticAsync(state));
             }
         // Directory deadlines belong to visible sources, independently of the
@@ -718,7 +794,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         { state.NeedsInitial = true; state.Runtime = new(false, 0, [], null); }
     }
 
-    private async Task PrepareCurrentAsync(State state)
+    private async Task PrepareCurrentAsync(State state, bool resizeOnly)
     {
         var (generation, token) = BeginRequest(state, preparingCurrent: true);
         try
@@ -727,6 +803,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             var current = state.Member.Carousel?.CurrentImageId;
             if (!ReadableSource(state.Member))
             {
+                state.ResizePending = false;
                 state.CurrentPrepared = true;
                 state.NeedsInitial = false;
                 state.Frame = null;
@@ -736,14 +813,14 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             // A gallery with no committed selection belongs to the normal visible
             // initialization transaction. Do not enumerate or consume its queue here.
             if (folder && string.IsNullOrWhiteSpace(current))
-            { state.CurrentPrepared = true; return; }
+            { state.CurrentPrepared = true; state.ResizePending = false; return; }
             if (state.Member.Images.Kind == MemberImageSourceKind.Automatic && state.Member.Images.IconSeries is null &&
                 state.Member.ResourceOrigin == MemberResourceOrigin.Local && state.PreparedAutomaticSeries is null)
             {
                 var requested = state.Member;
                 var entry = ResolveEntryPath?.Invoke(requested) ?? requested.SourceShortcutPath ?? requested.TargetInput;
                 var prepared = await _images.PrepareAutomaticIconSeriesAsync(requested, entry,
-                    state.TargetWidth, state.TargetHeight, token);
+                    state.SourceWidth, state.SourceHeight, token);
                 if (!Current(state, generation)) return;
                 if (prepared is not null)
                     state.PreparedAutomaticSeries = prepared;
@@ -754,6 +831,18 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
                 : await RequestFrameAsync(state, folder ? current : null, token);
             if (!Current(state, generation)) return;
             state.CurrentPrepared = true;
+            state.ResizePending = false;
+            if (resizeOnly)
+            {
+                // A recent projection can grow while the committed image remains
+                // the same. Replace only its plane, without touching the carousel.
+                if (result.Frame is not { } resized) return;
+                state.Frame = resized;
+                Publish(state);
+                if (_trace) Trace($"ResizedCurrent member={state.Member.Id} demand={state.TargetWidth}x{state.TargetHeight} " +
+                    $"decoded={resized.SharpDecodedPixels.Width}x{resized.SharpDecodedPixels.Height}");
+                return;
+            }
             if (result.Frame is { } frame) state.Frame = frame;
             else if (result.Status == WallImageStatus.None) state.Frame = null;
             var available = result.Frame is not null || result.Status == WallImageStatus.None;
@@ -769,7 +858,12 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         catch (Exception ex)
         {
             if (Current(state, generation))
-            { state.CurrentPrepared = true; Fail(state, ex); }
+            {
+                state.CurrentPrepared = true;
+                state.ResizePending = false;
+                if (resizeOnly) AppLog.Warn("PuzzleDisplaySize", ex.Message);
+                else Fail(state, ex);
+            }
         }
         finally { EndRequest(state, generation); }
     }
@@ -954,6 +1048,36 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
     private Task<PuzzleFrameResult> LoadAsync(State state, string path, CancellationToken token) =>
         RequestFrameAsync(state, path, token);
 
+    private async Task PrepareRecentSeedFrameAsync(RecentSeedFrame seed)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        seed.Request = request;
+        try
+        {
+            var entry = ResolveEntryPath?.Invoke(seed.Source) ?? seed.Source.TargetInput;
+            var result = await _images.LoadMemberFrameAsync(seed.Source, entry,
+                seed.Pixels.Width, seed.Pixels.Height, null, request.Token);
+            if (request.IsCancellationRequested || _stopping ||
+                !_recentSeedFrames.TryGetValue(seed.Source.Id, out var current) || !ReferenceEquals(current, seed))
+                return;
+            seed.Prepared = true;
+            if (result.Frame is not { } frame) return;
+            seed.Frame = frame;
+            FrameChanged?.Invoke(seed.Source.Id, frame, 1);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            seed.Prepared = true;
+            AppLog.Warn("RecentSeedFrame", ex.GetType().Name);
+        }
+        finally
+        {
+            seed.Request = null;
+            if (request.IsCancellationRequested && _preparationAllowed) QueueCheck(false);
+        }
+    }
+
     private static CurrentFrameKey FrameKeyFor(State state, string? image, string? entry)
     {
         var boundAutomatic = state.Member.Images.Kind == MemberImageSourceKind.Automatic && state.Member.Images.IconSeries is not null;
@@ -1008,9 +1132,20 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         return result;
     }
 
-    private (int Width, int Height) TargetSize(WallMember member) =>
-        (Math.Max(1, (int)Math.Ceiling((member.LocalBounds.Width * _metrics.Pitch - _metrics.Gap) * _scale())),
-         Math.Max(1, (int)Math.Ceiling((member.LocalBounds.Height * _metrics.Pitch - _metrics.Gap) * _scale())));
+    private (int Width, int Height) PixelSizeFor(int columns, int rows, double scale) =>
+        (Math.Max(1, (int)Math.Ceiling(_metrics.WidthOf(columns) * scale)),
+         Math.Max(1, (int)Math.Ceiling(_metrics.HeightOf(rows) * scale)));
+
+    private bool UpdateTargetSize(State state)
+    {
+        var recent = _recentFrameSizes.GetValueOrDefault(state.Member.Id);
+        var width = Math.Max(state.SourceWidth, recent.Width);
+        var height = Math.Max(state.SourceHeight, recent.Height);
+        if (state.TargetWidth == width && state.TargetHeight == height) return false;
+        state.TargetWidth = width;
+        state.TargetHeight = height;
+        return true;
+    }
 
     private async Task StartFlipAsync(State state, PuzzleFrame frame, long generation, bool captureSwitch = true)
     {
@@ -1203,6 +1338,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         _animationTimer.Stop();
         _animationClockRunning = false;
         _lifetime.Cancel();
+        _recentSeedFrames.Clear();
         foreach (var state in _states.Values) ReleaseFrames(state);
         _automaticWave.Clear();
         _currentLoads.Clear();

@@ -189,6 +189,7 @@
   <x:String x:Key="Wall.Import">Importer et exporter</x:String>
   <x:String x:Key="Wall.Settings">Paramètres</x:String>
   <x:String x:Key="Wall.Exit">Quitter TileWall</x:String>
+  <x:String x:Key="Wall.EditSourceTile">Modifier la vignette d'origine</x:String>
   <x:String x:Key="Wall.Edit">Modifier</x:String>
   <x:String x:Key="Wall.Remove">Désépingler</x:String>
   <x:String x:Key="Wall.Admin">Exécuter en tant qu’administrateur</x:String>
@@ -497,6 +498,7 @@
   <x:String x:Key="MenuStart.Expand">Développer le groupe</x:String>
   <x:String x:Key="MenuStart.Collapse">Réduire le groupe</x:String>
   <x:String x:Key="MenuStart.Unnamed">- Groupe sans nom {0:00} -</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">Aucun élément récent pour le moment.</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">L’écran ne peut pas afficher tout le contenu. Votre disposition est conservée ; faites défiler dans l’un ou l’autre sens pour y accéder.</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">L’affichage a changé. L’ajustement actuel n’est pas enregistré. La disposition sera enregistrée après {0} secondes de stabilité.</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">La disposition adaptée à l’affichage a été enregistrée ({0} colonnes × {1} lignes).</x:String>
@@ -607,6 +609,7 @@
   <x:String x:Key="Recycle.Continue">Continuer</x:String>
   <x:String x:Key="Recycle.UnpinBatch">Éléments à désépingler lors de cette opération :</x:String>
   <x:String x:Key="Import.PreparingImages">Préparation des icônes… Les sélections vérifiées peuvent être ajoutées maintenant.</x:String>
+  <x:String x:Key="Import.Group.WindowsApps">Applications Windows</x:String>
   <x:String x:Key="Import.Filter">Filtrer</x:String>
   <x:String x:Key="Import.Filter.Placeholder">Saisissez un nom</x:String>
   <x:String x:Key="Import.Option.SystemGroups">Les fonctionnalités système sont déjà regroupées par catégorie.</x:String>
@@ -917,17 +920,25 @@
     <x:String x:Key="Wall.CaptureRead">L’image du bureau n’a pas pu être lue.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Les arrière-plans des écrans n’ont pas pu être recadrés.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Impossible de préparer l’arrière-plan acrylique simulé.</x:String>
-    <x:String x:Key="Search.Input">Filtrer les vignettes. Entrée ouvre la recherche Windows.</x:String>
+    <x:String x:Key="Search.Input">Filtrer les vignettes. Entrée ouvre la recherche.</x:String>
     <x:String x:Key="Search.DragHandle">Faire glisser pour déplacer le composant de filtre et de recherche</x:String>
     <x:String x:Key="Search.Component">Filtrer et rechercher</x:String>
     <x:String x:Key="Search.Compact">Étroit</x:String>
     <x:String x:Key="Search.FullWidth">Large</x:String>
     <x:String x:Key="Search.Duplicate">Ce mur contient déjà un composant de filtre et de recherche.</x:String>
     <x:String x:Key="Search.Failed">Impossible de transmettre la requête à la recherche Windows.</x:String>
+    <x:String x:Key="Search.OpenFailed">Impossible d’ouvrir la recherche Windows.</x:String>
     <x:String x:Key="Clock.Night">Nuit</x:String>
     <x:String x:Key="Clock.EarlyMorning">Aube</x:String>
     <x:String x:Key="Clock.Morning">Matin</x:String>
     <x:String x:Key="Clock.Midday">Midi</x:String>
     <x:String x:Key="Clock.Afternoon">Après-midi</x:String>
     <x:String x:Key="Clock.Evening">Soir</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Utilisés récemment</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Supprimer le groupe des éléments récents</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Utilisés récemment</x:String>
+    <x:String x:Key="Settings.AutoCheckForUpdates">Rechercher automatiquement les mises à jour</x:String>
+    <x:String x:Key="Update.Available">Nouvelle version disponible !</x:String>
+    <x:String x:Key="Update.OpenMicrosoftStore">Ouvrir Microsoft Store</x:String>
+    <x:String x:Key="Update.ViewRelease">Voir la nouvelle version</x:String>
 </ResourceDictionary>

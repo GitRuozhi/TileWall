@@ -20,7 +20,7 @@ using MenuAction = TileWall.Core.Settings.WallContextMenuActions;
 namespace TileWall.Views;
 
 /// <summary>Projection of the committed document or an explicit layout proposal.</summary>
-public sealed class WallSurface : Canvas
+public sealed partial class WallSurface : Canvas
 {
     private const byte GridCellOpacity = 13;
     private const double UnmatchedSearchOpacity = 0.12;
@@ -118,6 +118,7 @@ public sealed class WallSurface : Canvas
         if (ReferenceEquals(_searchNonMatches, nonMatches)) return;
         _searchNonMatches = nonMatches;
         foreach (var (id, view) in _puzzles) ApplySearchAppearance(id, view);
+        UpdateRecentItemInteraction();
     }
 
     private void ApplySearchAppearance(string id, PuzzleCanvasView view)
@@ -289,6 +290,7 @@ public sealed class WallSurface : Canvas
             AddAt(feedback, WallGroupVisualFactory.TitleControlBounds(placed.TitleBounds, _metrics.TitleInteractionHeight));
             Canvas.SetZIndex(feedback, -1);
         }
+        RefreshRecentlyUsedItems();
         if (_dragMemberId is not null || _dragGroupId is not null)
             ApplyDragCue(_dragMemberId, _dragAllowed, _dragGroupId);
     }
@@ -334,6 +336,7 @@ public sealed class WallSurface : Canvas
     public void ResetProjection()
     {
         EndAutomaticHeightPresentation();
+        ClearRecentItemViews();
         foreach (var id in _memberModels.Keys.ToArray()) RemoveMemberView(id);
         foreach (var id in _titleViews.Keys.ToArray()) RemoveGroupView(id);
         if (_gridBackground is not null) Children.Remove(_gridBackground);
@@ -434,7 +437,7 @@ public sealed class WallSurface : Canvas
             node = VisualTreeHelper.GetParent(node))
             if (node is TextBox) return;
         var hit = Hit(e.GetPosition(this));
-        if (hit.MemberId is not null || !hit.GroupHandle || hit.GroupId is null) return;
+        if (hit.MemberId is not null || !hit.GroupHandle || hit.GroupId is null || hit.GroupId == _recentGroupId) return;
         BeginGroupTitleEdit(hit.GroupId);
         e.Handled = true;
     }
@@ -478,7 +481,7 @@ public sealed class WallSurface : Canvas
     private WallMemberVisualFactory.ButtonInteraction? MemberInteractionAt(Point position)
     {
         var hit = Hit(position);
-        if (hit.MemberId is not { } id) return null;
+        if (hit.MemberId is not { } id) return RecentMemberInteractionAt(position);
         if (_memberInteractions.TryGetValue(id, out var interaction)) return interaction;
         if (!_puzzles.TryGetValue(id, out var puzzle)) return null;
         var bounds = Geometry!.Groups.First(group => group.GroupId == hit.GroupId)
@@ -517,6 +520,7 @@ public sealed class WallSurface : Canvas
         _dragMemberId = memberId;
         _dragGroupId = groupId;
         _dragAllowed = allowed;
+        UpdateRecentItemInteraction();
         var groupMembers = groupId is null ? null : _document?.Lanes.SelectMany(l => l.Groups)
             .FirstOrDefault(g => g.Id == groupId)?.Members.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var (id, button) in _buttons)
@@ -580,6 +584,7 @@ public sealed class WallSurface : Canvas
         ClearGroupFeedback();
         foreach (var interaction in _memberInteractions.Values) interaction.Reset();
         foreach (var puzzle in _puzzles.Values) puzzle.StopTransientFeedback();
+        foreach (var item in _recentViews.Values) item.View.StopTransientFeedback();
     }
 
     public FrameworkElement? CreateDragVisual(string? memberId, string? groupId)
@@ -602,7 +607,7 @@ public sealed class WallSurface : Canvas
         var group = _document.Lanes.SelectMany(l => l.Groups).FirstOrDefault(g => g.Id == groupId);
         if (placed is null || group is null) return null;
         var accent = new SolidColorBrush(SystemAccentColor());
-        var heading = WallGroupVisualFactory.Label(group.Title ?? ProductStrings.Get("Wall.UntitledGroup"), placed.Bounds.Width - 4);
+        var heading = WallGroupVisualFactory.Label(GroupTitle(group) ?? ProductStrings.Get("Wall.UntitledGroup"), placed.Bounds.Width - 4);
         heading.Foreground = new SolidColorBrush(Colors.White);
         heading.Margin = new Thickness(5, 0, 0, 0);
         return _groupDragVisual = new Border
@@ -646,8 +651,9 @@ public sealed class WallSurface : Canvas
 
     public void UpdatePuzzleFrame(string id, PuzzleFrame? frame, double progress)
     {
-        if (!_puzzles.TryGetValue(id, out var view)) return;
         var transition = ResolvePuzzleTransition?.Invoke(id);
+        if (_recentViews.TryGetValue(id, out var recent)) UpdateRecentFrame(recent.View, frame, transition);
+        if (!_puzzles.TryGetValue(id, out var view)) return;
         if (frame is null && transition is null)
         {
             // Eviction clears both transition layers even if the cached visible frame was already null.
@@ -765,6 +771,7 @@ public sealed class WallSurface : Canvas
         }
         var position = e.GetPosition(this);
         var hit = Hit(position);
+        var ordinaryGroupId = hit.GroupId == _recentGroupId ? null : hit.GroupId;
         var lane = _document is null ? 0 : Math.Max(0,
             (int)Math.Floor((position.X - _metrics.Margin) /
                 (_metrics.LaneWidth + _metrics.ColumnGap)));
@@ -774,11 +781,13 @@ public sealed class WallSurface : Canvas
             settings?.HiddenWallMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
             item => item.Id switch
             {
-                MenuAction.NewTile => new(() => NewTileRequested?.Invoke(hit.GroupId, lane), LogClick: true),
-                MenuAction.NewClock => new(() => NewClockRequested?.Invoke(hit.GroupId, lane)),
-                MenuAction.NewSearch => new(() => NewSearchRequested?.Invoke(hit.GroupId, lane),
+                MenuAction.NewTile => new(() => NewTileRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
+                MenuAction.NewClock => new(() => NewClockRequested?.Invoke(ordinaryGroupId, lane)),
+                MenuAction.NewSearch => new(() => NewSearchRequested?.Invoke(ordinaryGroupId, lane),
                     _searchId is null, "Search.Duplicate"),
-                MenuAction.Import => new(() => ImportRequested?.Invoke(hit.GroupId, lane), LogClick: true),
+                MenuAction.NewRecentlyUsedGroup when _recentGroupId is null =>
+                    new(() => NewRecentlyUsedGroupRequested?.Invoke(lane)),
+                MenuAction.Import => new(() => ImportRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.Settings => new(() => SettingsRequested?.Invoke(), LogClick: true),
                 _ => null,
             });
@@ -791,7 +800,7 @@ public sealed class WallSurface : Canvas
         var controlBounds = WallGroupVisualFactory.TitleControlBounds(bounds, _metrics.TitleInteractionHeight);
         if (IsSecondaryView)
         {
-            var label = WallGroupVisualFactory.Label(group.Title, bounds.Width);
+            var label = WallGroupVisualFactory.Label(GroupTitle(group), bounds.Width);
             label.Height = controlBounds.Height;
             label.VerticalAlignment = VerticalAlignment.Bottom;
             label.HorizontalAlignment = HorizontalAlignment.Left;
@@ -800,7 +809,7 @@ public sealed class WallSurface : Canvas
             return label;
         }
         var grid = new Grid { CornerRadius = WallCorners };
-        var titleContent = WallGroupVisualFactory.TitleContent(group.Title, bounds.Width);
+        var titleContent = WallGroupVisualFactory.TitleContent(GroupTitle(group), bounds.Width);
         AutomationProperties.SetAutomationId(grid, $"group-title-{group.Id}");
         var title = new Button
         {
@@ -818,34 +827,9 @@ public sealed class WallSurface : Canvas
             CornerRadius = WallCorners,
             Tag = $"title:{group.Id}",
         };
-        AutomationProperties.SetName(title, string.IsNullOrEmpty(group.Title) ? ProductStrings.Get("Wall.EditUntitledGroup") : string.Format(ProductStrings.Get("Wall.EditGroup"), group.Title));
-        ToolTipService.SetToolTip(title, ProductStrings.Get("Wall.GroupTitleHint"));
-        AutomationProperties.SetHelpText(title, ProductStrings.Get("Wall.GroupTitleHint"));
-        var pointerActivation = false;
-        void ClearPointerActivationLater()
-        {
-            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            if (dispatcher is null) { pointerActivation = false; return; }
-            if (!dispatcher.TryEnqueue(() => pointerActivation = false)) pointerActivation = false;
-        }
-        title.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
-        {
-            if (e.GetCurrentPoint(title).Properties.IsLeftButtonPressed) pointerActivation = true;
-        }), true);
-        title.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
-        title.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
-        title.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
-        // Keep Button keyboard and automation activation as a rename command. Pointer clicks
-        // are reserved for the group drag gesture; DoubleTapped on the surface renames instead.
-        title.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
-        {
-            if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space)
-            {
-                BeginGroupTitleEdit(group.Id);
-                e.Handled = true;
-            }
-        }), true);
-        title.Click += (_, _) => { if (!pointerActivation) BeginGroupTitleEdit(group.Id); };
+        AutomationProperties.SetName(title, group.IsRecentlyUsed ? GroupTitle(group) :
+            string.IsNullOrEmpty(group.Title) ? ProductStrings.Get("Wall.EditUntitledGroup") : string.Format(ProductStrings.Get("Wall.EditGroup"), group.Title));
+        if (!group.IsRecentlyUsed) ConnectTitleRenameInput(title, group.Id);
         MenuFlyout? groupMenu = null;
         title.ContextRequested += (sender, args) =>
         {
@@ -856,9 +840,12 @@ public sealed class WallSurface : Canvas
                 settings?.HiddenGroupMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
                 item => item.Id switch
                 {
-                    MenuAction.RenameGroup => new(() => RunAfterMenu(() => BeginGroupTitleEdit(group.Id))),
-                    MenuAction.EditGroup => new(() => RunAfterMenu(() => GroupEditRequested?.Invoke(group.Id)), group.Members.Count > 0),
-                    MenuAction.UnpinGroup => new(() => RunAfterMenu(() => GroupUnpinRequested?.Invoke(group.Id)), group.Members.Count > 0),
+                    MenuAction.RenameGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => BeginGroupTitleEdit(group.Id))),
+                    MenuAction.EditGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => GroupEditRequested?.Invoke(group.Id)), group.Members.Count > 0),
+                    MenuAction.UnpinGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => GroupUnpinRequested?.Invoke(group.Id)), group.Members.Count > 0),
+                    MenuAction.RemoveRecentlyUsedGroup when group.IsRecentlyUsed =>
+                        new(() => RunAfterMenu(() => RemoveRecentlyUsedGroupRequested?.Invoke(group.Id)),
+                            settings?.LayoutLocked != true, settings?.LayoutLocked == true ? "Wall.LayoutLocked" : null),
                     _ => null,
                 });
             if (menu.Items.Count == 0) return;
@@ -889,6 +876,7 @@ public sealed class WallSurface : Canvas
         title.PointerCanceled += (_, _) => { hovering = false; focused = false; UpdateGroupFeedback(); };
         title.PointerCaptureLost += (_, _) => { hovering = false; focused = false; UpdateGroupFeedback(); };
         grid.Children.Add(title);
+        if (group.IsRecentlyUsed) return grid;
         var editor = new TextBox
         {
             Text = group.Title ?? string.Empty,
@@ -964,6 +952,35 @@ public sealed class WallSurface : Canvas
         return grid;
     }
 
+    private void ConnectTitleRenameInput(Button title, string groupId)
+    {
+        ToolTipService.SetToolTip(title, ProductStrings.Get("Wall.GroupTitleHint"));
+        AutomationProperties.SetHelpText(title, ProductStrings.Get("Wall.GroupTitleHint"));
+        var pointerActivation = false;
+        void ClearPointerActivationLater()
+        {
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (dispatcher is null || !dispatcher.TryEnqueue(() => pointerActivation = false)) pointerActivation = false;
+        }
+        title.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(title).Properties.IsLeftButtonPressed) pointerActivation = true;
+        }), true);
+        title.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
+        title.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
+        title.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => ClearPointerActivationLater()), true);
+        // Keyboard and automation activate rename. Pointer clicks belong to the group drag gesture.
+        title.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space)
+            {
+                BeginGroupTitleEdit(groupId);
+                e.Handled = true;
+            }
+        }), true);
+        title.Click += (_, _) => { if (!pointerActivation) BeginGroupTitleEdit(groupId); };
+    }
+
     private Button CreateMember(WallMember member, DipRect bounds)
     {
         // Tile/puzzle content uses CreatePuzzle; clocks share the same body with previews.
@@ -1002,14 +1019,18 @@ public sealed class WallSurface : Canvas
         return menu;
     }
 
-    internal void AttachMemberContextMenu(FrameworkElement element, WallMember member)
+    internal void AttachMemberContextMenu(FrameworkElement element, WallMember member, bool recentlyUsed = false,
+        Func<bool>? canOpen = null)
     {
         MenuFlyout? activeMenu = null;
         element.ContextRequested += (target, args) =>
         {
             args.Handled = true;
+            if (canOpen?.Invoke() == false) return;
+            var recent = recentlyUsed ? ReadRecentItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) : null;
+            if (recentlyUsed && recent is null) return;
             // Project before showing so an empty menu stays closed.
-            var menu = CreateMemberContextMenu(member);
+            var menu = CreateMemberContextMenu(recent?.Source ?? member, recent);
             if (menu.Items.Count == 0) return;
             activeMenu = menu;
             menu.Closed += (_, _) =>
@@ -1020,9 +1041,10 @@ public sealed class WallSurface : Canvas
             else menu.ShowAt(element);
         };
         element.ContextCanceled += (_, _) => activeMenu?.Hide();
+        if (recentlyUsed) element.Unloaded += (_, _) => activeMenu?.Hide();
     }
 
-    private MenuFlyout CreateMemberContextMenu(WallMember member)
+    private MenuFlyout CreateMemberContextMenu(WallMember member, RecentWallItem? recent)
     {
         var id = member.Id;
         var settings = ReadCommittedMenuSettings?.Invoke() ?? _document?.Settings;
@@ -1030,6 +1052,7 @@ public sealed class WallSurface : Canvas
         bool? entryExists = null;
         var actions = member switch
         {
+            _ when recent is not null => WallContextMenu.RecentMemberActions,
             SearchMember => WallContextMenu.SearchActions,
             ClockMember => WallContextMenu.ClockActions,
             _ => WallContextMenu.MemberActions,
@@ -1042,6 +1065,7 @@ public sealed class WallSurface : Canvas
         WallMenuCommand? ResolveCommand(WallMenuItemDefinition item)
         {
             if (IsSecondaryView && (member is not TileMember || item.Id != MenuAction.Admin)) return null;
+            if (recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
             if (item.Size is { } size)
                 return member is TileMember or SearchMember or ClockMember
                     ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
