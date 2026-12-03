@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using TileWall.ApplicationModel;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
@@ -72,7 +73,16 @@ public sealed partial class MainWindow
             wall.Surface.MemberInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
             wall.MenuEntryInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
             wall.Surface.MemberAdminRequested += member => LaunchMember(member, elevated: true, reportFailure: wall.ShowStatus);
+            wall.Surface.SearchQueryChanged += UpdateSearchQuery;
+            wall.Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, wall.ShowStatus);
+            wall.Surface.SearchEscapeRequested += HandleSearchEscape;
+            wall.SearchEscapeRequested += HandleSearchEscape;
             wall.ForegroundChanged += () => QueueAutomaticHideCheck("SecondaryWallFocus");
+            wall.Activated += (_, args) =>
+            {
+                if (args.WindowActivationState != WindowActivationState.Deactivated && IsForegroundWallSession())
+                    _searchHandoffFailedOutsideWall = false;
+            };
             wall.HideRequested += () => HideRequested?.Invoke();
             wall.ViewChanged += UpdateVisibleWallFrames;
             if (_secondaryTaskbarPlacements.TryGetValue(id, out var taskbar))
@@ -80,6 +90,7 @@ public sealed partial class MainWindow
         }
         wall.UpdateDisplay(display);
         if (_presentedSecondaryDocument is { } document) wall.Present(document);
+        wall.Surface.ApplySearch(_searchQuery, _searchNonMatches);
         SetSecondaryAppearance(wall);
         wall.SetInteractionEnabled(CanShowSecondaryWalls && !_modal && !PersistenceInteractionBlocked);
         wall.PrepareToShow(captureBackdrop);
@@ -133,6 +144,9 @@ public sealed partial class MainWindow
     internal void HideSecondaryWalls()
     {
         foreach (var wall in _secondaryWalls.Values) wall.HideView();
+        ClearSearch();
+        Surface.ResetSearchInput();
+        foreach (var wall in _secondaryWalls.Values) wall.Surface.ResetSearchInput();
         UpdatePuzzleGate();
     }
 

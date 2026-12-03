@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">정보</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">데스크톱 타일 실행 프로그램입니다. 이미지 조정 시 원본 파일은 변경하지 않고 위치와 배율을 저장합니다.</x:String>
-  <x:String x:Key="Clock.Create">시간 및 날짜 추가</x:String>
-  <x:String x:Key="Clock.Edit">시간 및 날짜 편집</x:String>
-  <x:String x:Key="Clock.TimeFormat">시간 형식</x:String>
-  <x:String x:Key="Clock.DateFormat">날짜 형식</x:String>
-  <x:String x:Key="Clock.FormatInvalid">지원하는 시간 및 날짜 형식을 선택하세요.</x:String>
-  <x:String x:Key="Clock.SizeInvalid">시계 크기가 사용 가능한 공간을 초과합니다.</x:String>
-  <x:String x:Key="Clock.Time24">24시간제(시:분)</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24시간제(시:분:초)</x:String>
-  <x:String x:Key="Clock.Time12">12시간제(시:분 오전/오후)</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12시간제(시:분:초 오전/오후)</x:String>
-  <x:String x:Key="Clock.DateFull">연/월/일 및 요일</x:String>
-  <x:String x:Key="Clock.DateNumeric">연/월/일</x:String>
-  <x:String x:Key="Clock.DateShort">월/일 및 요일</x:String>
-  <x:String x:Key="Clock.DateChinese">중국어 연, 월, 일 및 요일</x:String>
   <x:String x:Key="Tile.Create">새 타일</x:String>
   <x:String x:Key="Tile.Edit">타일 편집</x:String>
   <x:String x:Key="Entry.Title">제목 / 실행 항목 이름</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">크기</x:String>
   <x:String x:Key="Wall.NextImage">다음 이미지</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">이 앨범에 다른 이미지가 없습니다.</x:String>
-  <x:String x:Key="Wall.NewClock">시간 및 날짜 추가</x:String>
+  <x:String x:Key="Wall.NewClock">시계 추가</x:String>
   <x:String x:Key="Menu.AddComponent">구성 요소 추가</x:String>
   <x:String x:Key="Wall.Import">가져오기 및 내보내기</x:String>
   <x:String x:Key="Wall.Settings">설정</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">그룹 {0} 끌기</x:String>
   <x:String x:Key="Wall.Tile">타일</x:String>
   <x:String x:Key="Wall.Puzzle">퍼즐</x:String>
-  <x:String x:Key="Wall.Clock">시간 및 날짜</x:String>
+  <x:String x:Key="Wall.Clock">시계</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">기본 디스플레이의 작업 영역을 읽을 수 없습니다.</x:String>
   <x:String x:Key="Wall.OpenFailed">타일 벽 데이터를 열 수 없습니다({0}): {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">다시 열기 시도</x:String>
@@ -434,7 +420,7 @@
   <x:String x:Key="Editor.ImageRatio">이미지 배율</x:String>
   <x:String x:Key="Editor.SelectCurrentFolder">현재 폴더 선택</x:String>
   <x:String x:Key="Editor.ConfirmingSource">전경 이미지 검증 중…</x:String>
-  <x:String x:Key="Wall.TimeAndDate">시간 및 날짜</x:String>
+  <x:String x:Key="Wall.TimeAndDate">시계</x:String>
   <x:String x:Key="Settings.ResetHotKey">기본 단축키 복원(Win+`)</x:String>
   <x:String x:Key="Settings.ResetSecondaryHotKey">기본 단축키 복원(Win+Ctrl+`)</x:String>
   <x:String x:Key="Editor.NoImage">사용 가능한 이미지가 없습니다</x:String>
@@ -935,4 +921,17 @@
     <x:String x:Key="Wall.CaptureRead">바탕 화면 이미지를 읽지 못했습니다.</x:String>
     <x:String x:Key="Wall.CaptureCrop">화면별 배경을 잘라내지 못했습니다.</x:String>
     <x:String x:Key="Wall.CapturePresentation">시뮬레이션한 아크릴 배경을 준비하지 못했습니다.</x:String>
+    <x:String x:Key="Search.Input">입력하여 타일을 필터링하세요. Enter 키로 Windows 검색을 엽니다.</x:String>
+    <x:String x:Key="Search.DragHandle">끌어서 필터 및 검색 이동</x:String>
+    <x:String x:Key="Search.Component">필터 및 검색</x:String>
+    <x:String x:Key="Search.Compact">좁게</x:String>
+    <x:String x:Key="Search.FullWidth">넓게</x:String>
+    <x:String x:Key="Search.Duplicate">이 벽에는 필터 및 검색 구성 요소가 이미 있습니다.</x:String>
+    <x:String x:Key="Search.Failed">Windows 검색에 검색어를 전달하지 못했습니다.</x:String>
+    <x:String x:Key="Clock.Night">한밤중</x:String>
+    <x:String x:Key="Clock.EarlyMorning">이른 아침</x:String>
+    <x:String x:Key="Clock.Morning">오전</x:String>
+    <x:String x:Key="Clock.Midday">정오</x:String>
+    <x:String x:Key="Clock.Afternoon">오후</x:String>
+    <x:String x:Key="Clock.Evening">저녁</x:String>
 </ResourceDictionary>

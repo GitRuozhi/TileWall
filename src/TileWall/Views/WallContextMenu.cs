@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using TileWall.Core.Components;
 using TileWall.Core.Grid;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
@@ -32,10 +33,24 @@ internal static class WallContextMenu
         new(MenuAction.NewTile, "Menu.New", ActionIcon.Add),
         new(MenuAction.AddComponent, "Menu.AddComponent", ActionIcon.Add)
         {
-            Children = [new(MenuAction.NewClock, "Wall.TimeAndDate", ActionIcon.Clock)],
+            Children = [new(MenuAction.NewClock, "Wall.TimeAndDate", ActionIcon.Clock),
+                new(MenuAction.NewSearch, "Search.Component", ActionIcon.Search)],
         },
         new(MenuAction.Import, "Wall.Import", ActionIcon.Share),
         new(MenuAction.Settings, "Wall.Settings", ActionIcon.Settings),
+    ];
+
+    internal static IReadOnlyList<WallMenuItemDefinition> SearchActions { get; } =
+    [
+        new(MenuAction.Size, "Wall.Size", ActionIcon.PresetWide)
+        {
+            Children =
+            [
+                new(MenuAction.SearchCompact, "Search.Compact", ActionIcon.PresetMedium) { Size = new(4, 1) },
+                new(MenuAction.SearchFullWidth, "Search.FullWidth", ActionIcon.PresetWide) { Size = new(8, 1) },
+            ],
+        },
+        new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
 
     internal static IReadOnlyList<WallMenuItemDefinition> MemberActions { get; } =
@@ -43,17 +58,14 @@ internal static class WallContextMenu
         new(MenuAction.NextImage, "Wall.NextImage", ActionIcon.Next),
         new(MenuAction.Admin, "Wall.Admin", "\uE7EF"),
         new(MenuAction.Location, "Wall.Location", ActionIcon.Browse),
-        new(MenuAction.Size, "Wall.Size", ActionIcon.PresetMedium)
-        {
-            Children =
-            [
-                SizeItem(MenuAction.SizeSmall, TileSizePreset.Small, ActionIcon.PresetSmall),
-                SizeItem(MenuAction.SizeMedium, TileSizePreset.Medium, ActionIcon.PresetMedium),
-                SizeItem(MenuAction.SizeWide, TileSizePreset.Wide, ActionIcon.PresetWide),
-                SizeItem(MenuAction.SizeLarge, TileSizePreset.Large, ActionIcon.PresetLarge),
-            ],
-        },
+        TileSizeAction(Enum.GetValues<TileSizePreset>()),
         new(MenuAction.Edit, "Wall.Edit", ActionIcon.Edit),
+        new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
+    ];
+
+    internal static IReadOnlyList<WallMenuItemDefinition> ClockActions { get; } =
+    [
+        TileSizeAction(ClockComponentRules.SizePresets),
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
 
@@ -115,6 +127,19 @@ internal static class WallContextMenu
         var bounds = MemberSizeRules.TileBounds(preset);
         return new(id, $"Editor.Preset{preset}", glyph) { Size = new(bounds.Width, bounds.Height) };
     }
+
+    private static WallMenuItemDefinition TileSizeAction(IEnumerable<TileSizePreset> sizes) =>
+        new(MenuAction.Size, "Wall.Size", ActionIcon.PresetMedium)
+        {
+            Children = sizes.Select(size => size switch
+            {
+                TileSizePreset.Small => SizeItem(MenuAction.SizeSmall, size, ActionIcon.PresetSmall),
+                TileSizePreset.Medium => SizeItem(MenuAction.SizeMedium, size, ActionIcon.PresetMedium),
+                TileSizePreset.Wide => SizeItem(MenuAction.SizeWide, size, ActionIcon.PresetWide),
+                TileSizePreset.Large => SizeItem(MenuAction.SizeLarge, size, ActionIcon.PresetLarge),
+                _ => throw new ArgumentOutOfRangeException(nameof(sizes)),
+            }).ToArray(),
+        };
 
     private static void SetDescription(MenuFlyoutItemBase item, string id, string label, string tooltip)
     {

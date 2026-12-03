@@ -79,7 +79,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _window.HideRequested += () => Request(WallShowTrigger.Hide);
         _window.AutomaticHideRequested += () =>
         {
-            if (!_window.Settings.StayVisibleOnFocusLoss) Request(WallShowTrigger.Hide);
+            if (!_window.SearchDefersAutomaticHide && !_window.Settings.StayVisibleOnFocusLoss)
+                Request(WallShowTrigger.Hide);
         };
         _window.SettingsRequested += OpenSettings;
         _window.TrustedWallOpened += () =>

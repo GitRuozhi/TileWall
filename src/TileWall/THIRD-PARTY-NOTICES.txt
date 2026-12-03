@@ -1,11 +1,13 @@
 Third-Party Notices
 
-ReStart taskbar activation and recovery implementation
+ReStart taskbar integration
 Copyright (c) 2026 ReStart contributors
 MIT License. See Licenses\ReStartLicense.txt.
 Source: https://github.com/LastResolution/ReStart
 Adapted from commits 297c8f5 and b9c2718 (PR #63, released in v2.1.1),
 including the taskbar backend, scoped recovery, and bounded retry behavior.
+The search handoff uses the Windows Search host list and focus verification
+approach from f200cbf3e14259d244494c2840ae14d6d4826f98.
 
 Inno Setup Simplified Chinese translation (EXE installer)
 Copyright (c) 2019 - 2020 kirakira
@@ -18,6 +20,17 @@ Copyright © 2016-2026 Washi
 MIT License. See Licenses\AsmResolverLicense.txt.
 Source: https://github.com/Washi1337/AsmResolver/blob/master/LICENSE.md
 Packages: AsmResolver, AsmResolver.PE, AsmResolver.PE.File, AsmResolver.PE.Win32Resources.
+
+TinyPinyin.Net 1.0.2
+Copyright (c) 2017 Jay.M.Hu
+MIT License. See Licenses\TinyPinyinNetLicense.txt.
+Source: https://github.com/hstarorg/TinyPinyin.Net
+
+Roboto Condensed
+Copyright 2011 The Roboto Project Authors
+SIL Open Font License 1.1. See Licenses\RobotoCondensedOFL.txt.
+Source: https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/robotocondensed
+Unmodified upright variable font, version 3.008.
 
 Microsoft .NET Runtime 10.0.15
 MIT License and third-party notices: Licenses\DotNetRuntimeLicense.txt and Licenses\DotNetRuntimeThirdPartyNotices.txt.

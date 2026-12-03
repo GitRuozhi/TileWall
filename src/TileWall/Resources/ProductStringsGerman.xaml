@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">Info</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">Ein Kachelstarter für den Desktop. Bildanpassungen speichern Position und Skalierung, ohne die Originaldateien zu verändern.</x:String>
-  <x:String x:Key="Clock.Create">Uhrzeit und Datum hinzufügen</x:String>
-  <x:String x:Key="Clock.Edit">Uhrzeit und Datum bearbeiten</x:String>
-  <x:String x:Key="Clock.TimeFormat">Zeitformat</x:String>
-  <x:String x:Key="Clock.DateFormat">Datumsformat</x:String>
-  <x:String x:Key="Clock.FormatInvalid">Wählen Sie ein unterstütztes Zeit- und Datumsformat.</x:String>
-  <x:String x:Key="Clock.SizeInvalid">Die Uhr ist größer als der verfügbare Platz.</x:String>
-  <x:String x:Key="Clock.Time24">24 Stunden (Stunden:Minuten)</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24 Stunden (Stunden:Minuten:Sekunden)</x:String>
-  <x:String x:Key="Clock.Time12">12 Stunden (Stunden:Minuten AM/PM)</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12 Stunden (Stunden:Minuten:Sekunden AM/PM)</x:String>
-  <x:String x:Key="Clock.DateFull">Jahr/Monat/Tag und Wochentag</x:String>
-  <x:String x:Key="Clock.DateNumeric">Jahr/Monat/Tag</x:String>
-  <x:String x:Key="Clock.DateShort">Monat/Tag und Wochentag</x:String>
-  <x:String x:Key="Clock.DateChinese">Jahr, Monat, Tag und Wochentag auf Chinesisch</x:String>
   <x:String x:Key="Tile.Create">Neue Kachel</x:String>
   <x:String x:Key="Tile.Edit">Kachel bearbeiten</x:String>
   <x:String x:Key="Entry.Title">Titel / Name des Eintrags</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">Größe</x:String>
   <x:String x:Key="Wall.NextImage">Nächstes Bild</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">In diesem Album ist kein weiteres Bild verfügbar.</x:String>
-  <x:String x:Key="Wall.NewClock">Uhrzeit und Datum hinzufügen</x:String>
+  <x:String x:Key="Wall.NewClock">Uhr hinzufügen</x:String>
   <x:String x:Key="Menu.AddComponent">Komponente hinzufügen</x:String>
   <x:String x:Key="Wall.Import">Import und Export</x:String>
   <x:String x:Key="Wall.Settings">Einstellungen</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">Gruppe {0} ziehen</x:String>
   <x:String x:Key="Wall.Tile">Kachel</x:String>
   <x:String x:Key="Wall.Puzzle">Puzzle</x:String>
-  <x:String x:Key="Wall.Clock">Uhrzeit und Datum</x:String>
+  <x:String x:Key="Wall.Clock">Uhr</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">Der Arbeitsbereich des Hauptbildschirms kann nicht gelesen werden.</x:String>
   <x:String x:Key="Wall.OpenFailed">Daten der Kachelwand können nicht geöffnet werden ({0}): {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">Erneut öffnen versuchen</x:String>
@@ -434,7 +420,7 @@ Fortfahren?</x:String>
   <x:String x:Key="Editor.ImageRatio">Bildskalierung</x:String>
   <x:String x:Key="Editor.SelectCurrentFolder">Aktuellen Ordner auswählen</x:String>
   <x:String x:Key="Editor.ConfirmingSource">Vordergrundbild wird überprüft…</x:String>
-  <x:String x:Key="Wall.TimeAndDate">Uhrzeit und Datum</x:String>
+  <x:String x:Key="Wall.TimeAndDate">Uhr</x:String>
   <x:String x:Key="Settings.ResetHotKey">Standardtastenkürzel wiederherstellen (Win+`)</x:String>
   <x:String x:Key="Settings.ResetSecondaryHotKey">Standardtastenkürzel wiederherstellen (Win+Ctrl+`)</x:String>
   <x:String x:Key="Editor.NoImage">Kein Bild verfügbar</x:String>
@@ -935,4 +921,17 @@ Fortfahren?</x:String>
     <x:String x:Key="Wall.CaptureRead">Das Desktopbild konnte nicht gelesen werden.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Die Bildschirmhintergründe konnten nicht zugeschnitten werden.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Der simulierte Acrylhintergrund konnte nicht vorbereitet werden.</x:String>
+    <x:String x:Key="Search.Input">Kacheln durch Eingabe filtern. Enter öffnet die Windows-Suche.</x:String>
+    <x:String x:Key="Search.DragHandle">Zum Verschieben des Filter- und Suchfelds ziehen</x:String>
+    <x:String x:Key="Search.Component">Filtern und suchen</x:String>
+    <x:String x:Key="Search.Compact">Schmal</x:String>
+    <x:String x:Key="Search.FullWidth">Breit</x:String>
+    <x:String x:Key="Search.Duplicate">Diese Wand hat bereits ein Filter- und Suchfeld.</x:String>
+    <x:String x:Key="Search.Failed">Die Suchanfrage konnte nicht an die Windows-Suche übergeben werden.</x:String>
+    <x:String x:Key="Clock.Night">Nachts</x:String>
+    <x:String x:Key="Clock.EarlyMorning">Früh</x:String>
+    <x:String x:Key="Clock.Morning">Vormittag</x:String>
+    <x:String x:Key="Clock.Midday">Mittag</x:String>
+    <x:String x:Key="Clock.Afternoon">Nachmittag</x:String>
+    <x:String x:Key="Clock.Evening">Abend</x:String>
 </ResourceDictionary>

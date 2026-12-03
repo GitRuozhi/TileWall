@@ -25,4 +25,7 @@ public enum WallContextMenuActions : uint
     RenameGroup = 1 << 17,
     EditGroup = 1 << 18,
     UnpinGroup = 1 << 19,
+    NewSearch = 1 << 20,
+    SearchCompact = 1 << 21,
+    SearchFullWidth = 1 << 22,
 }

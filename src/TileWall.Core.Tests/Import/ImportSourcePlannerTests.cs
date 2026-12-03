@@ -28,6 +28,32 @@ public sealed class ImportSourcePlannerTests
     private static StartGroup Destination(ImportSourcePlan plan, string? title = null) => plan.Proposal!.Document.Lanes
         .SelectMany(lane => lane.Groups).Single(group => title is null || group.Title == title);
 
+    [Fact]
+    public void SearchImportsAllowOneAndRejectDuplicatesAgainstTheCurrentWall()
+    {
+        var wall = WallDocument.Empty(1, 8);
+        ImportSourceCandidate Search(string id) => Item(id, "Search", size: true) with
+        {
+            Member = new SearchMember { Id = id, LocalBounds = new(0, 0, 8, 1) },
+            SourceKind = ImportPageSourceKind.WallPackage,
+            Policy = ImportSourcePolicy.Attributed,
+        };
+        var sources = new[] { Search("one"), Search("two") };
+        var projection = ImportSourcePlanner.Project(wall, sources);
+        Assert.Equal("SEARCH_DUPLICATE", Plan(wall, projection, ["one", "two"]).Detail);
+        var plan = Plan(wall, projection, ["one"]);
+        var active = Assert.IsType<WallProposal>(plan.Proposal).Document;
+        Assert.IsType<SearchMember>(Assert.Single(active.EnumerateAllMembers()));
+        var duplicate = ImportSourcePlanner.Project(active, sources);
+        Assert.All(duplicate.Candidates, row =>
+        {
+            Assert.True(row.Visible);
+            Assert.False(row.CanAdd);
+            Assert.Equal("SEARCH_DUPLICATE", row.ErrorCode);
+        });
+        Assert.Equal("SEARCH_DUPLICATE", Plan(active, duplicate, ["two"]).Detail);
+    }
+
     [Theory]
     [InlineData(ImportPageSourceKind.CurrentWall)]
     [InlineData(ImportPageSourceKind.WallPackage)]

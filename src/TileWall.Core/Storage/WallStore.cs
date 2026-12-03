@@ -232,7 +232,7 @@ public sealed partial class WallStore
                     planned[id] = null;
                     continue;
                 }
-                if (after is null || after is ClockMember)
+                if (after is not (TileMember or PuzzleMember))
                     throw new InvalidDataException($"Entry operation has no eligible member: {id}");
                 var entry = before?.Entry;
                 var replacement = ops.SingleOrDefault(o => o is EntryChange.CopyShortcut or EntryChange.FromPackage or EntryChange.CreateLink or EntryChange.CreateShellLink or EntryChange.CreateUrl);
@@ -1593,6 +1593,7 @@ public sealed partial class WallStore
                         TileMember tile => tile with { Entry = entry },
                         PuzzleMember puzzle => puzzle with { Entry = entry },
                         ClockMember clock => clock with { Entry = entry },
+                        SearchMember search => search with { Entry = entry },
                         _ => throw new InvalidDataException("Unknown member type.")
                     }
                     : m).ToArray()

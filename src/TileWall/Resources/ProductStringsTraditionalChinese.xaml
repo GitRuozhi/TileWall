@@ -97,20 +97,6 @@
     <x:String x:Key="Settings.About">關於</x:String>
     <x:String x:Key="Settings.Version">TileWall {0}</x:String>
     <x:String x:Key="Settings.Description">桌面磁貼啟動牆。圖片調整僅儲存相對位置和縮放，不修改原檔案。</x:String>
-    <x:String x:Key="Clock.Create">新增時間日期</x:String>
-    <x:String x:Key="Clock.Edit">編輯時間日期</x:String>
-    <x:String x:Key="Clock.TimeFormat">時間格式</x:String>
-    <x:String x:Key="Clock.DateFormat">日期格式</x:String>
-    <x:String x:Key="Clock.FormatInvalid">請選擇受支援的時間和日期格式。</x:String>
-    <x:String x:Key="Clock.SizeInvalid">時鐘尺寸超出可用範圍。</x:String>
-    <x:String x:Key="Clock.Time24">24 小時（時:分）</x:String>
-    <x:String x:Key="Clock.Time24Seconds">24 小時（時:分:秒）</x:String>
-    <x:String x:Key="Clock.Time12">12 小時（時:分 上午/下午）</x:String>
-    <x:String x:Key="Clock.Time12Seconds">12 小時（時:分:秒 上午/下午）</x:String>
-    <x:String x:Key="Clock.DateFull">年/月/日 星期</x:String>
-    <x:String x:Key="Clock.DateNumeric">年/月/日</x:String>
-    <x:String x:Key="Clock.DateShort">月/日 星期</x:String>
-    <x:String x:Key="Clock.DateChinese">年、月、日與星期</x:String>
     <x:String x:Key="Tile.Create">新建磁貼</x:String>
     <x:String x:Key="Tile.Edit">編輯磁貼</x:String>
     <x:String x:Key="Entry.Title">標題 / 入口名</x:String>
@@ -201,7 +187,7 @@
     <x:String x:Key="Wall.Size">大小</x:String>
     <x:String x:Key="Wall.NextImage">下一張</x:String>
     <x:String x:Key="Wall.NextImageUnavailable">目前相簿沒有可切換的圖片。</x:String>
-    <x:String x:Key="Wall.NewClock">新增時間日期</x:String>
+    <x:String x:Key="Wall.NewClock">新增時鐘</x:String>
     <x:String x:Key="Menu.AddComponent">新增元件</x:String>
     <x:String x:Key="Wall.Import">匯入和匯出</x:String>
     <x:String x:Key="Wall.Settings">設定</x:String>
@@ -233,7 +219,7 @@
     <x:String x:Key="Wall.DragGroup">拖動分組 {0}</x:String>
     <x:String x:Key="Wall.Tile">磁貼</x:String>
     <x:String x:Key="Wall.Puzzle">拼圖</x:String>
-    <x:String x:Key="Wall.Clock">時間日期</x:String>
+    <x:String x:Key="Wall.Clock">時鐘</x:String>
     <x:String x:Key="Wall.ReadWorkAreaFailed">無法讀取主屏工作區。</x:String>
     <x:String x:Key="Wall.OpenFailed">牆面資料無法開啟（{0}）：{1}</x:String>
     <x:String x:Key="Wall.RetryOpen">重新嘗試開啟</x:String>
@@ -433,7 +419,7 @@
     <x:String x:Key="Editor.ImageRatio">圖片比例</x:String>
     <x:String x:Key="Editor.SelectCurrentFolder">選擇當前資料夾</x:String>
     <x:String x:Key="Editor.ConfirmingSource">正在確認前景圖片，請稍候。</x:String>
-    <x:String x:Key="Wall.TimeAndDate">時間和日期</x:String>
+    <x:String x:Key="Wall.TimeAndDate">時鐘</x:String>
     <x:String x:Key="Settings.ResetHotKey">恢復預設快捷鍵（Win+`）</x:String>
     <x:String x:Key="Settings.ResetSecondaryHotKey">恢復預設快捷鍵（Win+Ctrl+`）</x:String>
     <x:String x:Key="Editor.NoImage">沒有可用圖片</x:String>
@@ -613,7 +599,7 @@
     <x:String x:Key="Recycle.Untitled">未命名</x:String>
     <x:String x:Key="Recycle.KindTile">普通磁貼</x:String>
     <x:String x:Key="Recycle.KindPuzzle">拼圖</x:String>
-    <x:String x:Key="Recycle.KindClock">時間日期元件</x:String>
+    <x:String x:Key="Recycle.KindClock">時鐘元件</x:String>
     <x:String x:Key="Recycle.DeleteConfirm">確定永久刪除以下 {0} 項？刪除後無法從資源回收筒恢復。</x:String>
     <x:String x:Key="Recycle.OverflowConfirm">本次取消固定將超過資源回收筒的 {1} 項上限。繼續會永久刪除以下最早的 {0} 項（可能包含本批內容）；取消則本次操作全部不生效。</x:String>
     <x:String x:Key="Recycle.PhysicalRetention">故障恢復所需的前代副本可能暫時保留，自動恢復前代時內容仍可能重現；相關保護結束後自動釋放磁碟資源。</x:String>
@@ -932,4 +918,17 @@
     <x:String x:Key="Wall.CaptureRead">無法讀取桌面畫面。</x:String>
     <x:String x:Key="Wall.CaptureCrop">無法裁切各螢幕背景。</x:String>
     <x:String x:Key="Wall.CapturePresentation">無法準備模擬毛玻璃背景。</x:String>
+    <x:String x:Key="Search.Input">輸入以篩選磁貼，按 Enter 開啟 Windows 搜尋。</x:String>
+    <x:String x:Key="Search.DragHandle">按住拖曳「篩選與搜尋」</x:String>
+    <x:String x:Key="Search.Component">篩選與搜尋</x:String>
+    <x:String x:Key="Search.Compact">窄</x:String>
+    <x:String x:Key="Search.FullWidth">寬</x:String>
+    <x:String x:Key="Search.Duplicate">此牆已有「篩選與搜尋」元件。</x:String>
+    <x:String x:Key="Search.Failed">無法將關鍵字交給 Windows Search。</x:String>
+    <x:String x:Key="Clock.Night">半夜</x:String>
+    <x:String x:Key="Clock.EarlyMorning">早上</x:String>
+    <x:String x:Key="Clock.Morning">上午</x:String>
+    <x:String x:Key="Clock.Midday">中午</x:String>
+    <x:String x:Key="Clock.Afternoon">下午</x:String>
+    <x:String x:Key="Clock.Evening">晚上</x:String>
 </ResourceDictionary>

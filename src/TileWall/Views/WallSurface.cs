@@ -23,6 +23,7 @@ namespace TileWall.Views;
 public sealed class WallSurface : Canvas
 {
     private const byte GridCellOpacity = 13;
+    private const double UnmatchedSearchOpacity = 0.12;
     private readonly WallMetrics _metrics = new();
     internal WallMetrics Metrics => _metrics;
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
@@ -54,6 +55,10 @@ public sealed class WallSurface : Canvas
     private double _heightGridProgress, _heightGridFromProgress;
     private readonly Dictionary<Canvas, double> _heightGridLayers = [];
     private readonly Dictionary<string, ClockMemberView> _clocks = new(StringComparer.Ordinal);
+    private SearchMemberView? _searchView;
+    private string? _searchId;
+    private string _searchQuery = string.Empty;
+    private IReadOnlySet<string>? _searchNonMatches;
     private WallDocument? _document;
     private string? _dragMemberId;
     private string? _dragGroupId;
@@ -86,6 +91,9 @@ public sealed class WallSurface : Canvas
     public event Action<string?, int>? NewTileRequested;
     public event Action<string>? MemberNextImageRequested;
     public event Action<string?, int>? NewClockRequested;
+    internal event Action<string?, int>? NewSearchRequested;
+    internal event Action<string>? SearchQueryChanged, SearchSubmitted;
+    internal event Action? SearchEscapeRequested;
     public event Action? SettingsRequested;
     public event Action<string?, int>? ImportRequested;
     public event Action? TitleEditFinished;
@@ -94,9 +102,30 @@ public sealed class WallSurface : Canvas
 
     public void FocusMember(string id)
     {
-        if (_buttons.TryGetValue(id, out var button)) button.Focus(FocusState.Programmatic);
+        if (id == _searchId) FocusSearch();
+        else if (_buttons.TryGetValue(id, out var button)) button.Focus(FocusState.Programmatic);
         else if (_puzzles.TryGetValue(id, out var canvas))
             canvas.Children.OfType<Button>().FirstOrDefault()?.Focus(FocusState.Programmatic);
+    }
+
+    internal bool FocusSearch() => !HasActiveTitleEdit && _searchView?.FocusInput() == true;
+    internal void ResetSearchInput() => _searchView?.ResetSession();
+
+    internal void ApplySearch(string query, IReadOnlySet<string>? nonMatches)
+    {
+        _searchQuery = query;
+        _searchView?.SetQuery(query);
+        if (ReferenceEquals(_searchNonMatches, nonMatches)) return;
+        _searchNonMatches = nonMatches;
+        foreach (var (id, view) in _puzzles) ApplySearchAppearance(id, view);
+    }
+
+    private void ApplySearchAppearance(string id, PuzzleCanvasView view)
+    {
+        var matches = _searchNonMatches?.Contains(id) != true;
+        view.Opacity = matches ? 1 : UnmatchedSearchOpacity;
+        if (!matches) view.StopTransientFeedback();
+        view.IsHitTestVisible = matches;
     }
 
     public WallSurface()
@@ -106,7 +135,7 @@ public sealed class WallSurface : Canvas
         AutomationProperties.SetAutomationId(this, "wall-surface");
         RightTapped += OnBackgroundRightTapped;
         AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler(OnWallDoubleTapped), true);
-        Unloaded += (_, _) => { StopClockFeedback(); ClearGroupFeedback(); EndAutomaticHeightPresentation(); };
+        Unloaded += (_, _) => { ClearGroupFeedback(); EndAutomaticHeightPresentation(); };
         ActualThemeChanged += (_, _) =>
         {
             RefreshGridBackground();
@@ -218,10 +247,32 @@ public sealed class WallSurface : Canvas
                     if (!_puzzles.TryGetValue(member.Id, out var view))
                     {
                         _puzzles.Add(member.Id, view = CreatePuzzle(member));
+                        ApplySearchAppearance(member.Id, view);
                         VisualCreationCount++;
                     }
                     view.SetTargetCommand(ResolveTargetCommand?.Invoke(member.Id));
                     AddAt(view, memberPlace.Bounds);
+                    _memberModels[member.Id] = member;
+                    continue;
+                }
+                if (member is SearchMember)
+                {
+                    if (_searchId != member.Id)
+                    {
+                        if (_searchId is { } previousId) RemoveMemberView(previousId);
+                        _searchId = member.Id;
+                        _searchView = new SearchMemberView(document.Settings.VisualStyle, interactive: true, canDrag: !IsSecondaryView)
+                        {
+                            Tag = "member:" + member.Id,
+                        };
+                        _searchView.SetQuery(_searchQuery);
+                        _searchView.QueryChanged += query => SearchQueryChanged?.Invoke(query);
+                        _searchView.Submitted += query => SearchSubmitted?.Invoke(query);
+                        _searchView.EscapeRequested += () => SearchEscapeRequested?.Invoke();
+                        if (!IsSecondaryView) AttachMemberContextMenu(_searchView, member);
+                        VisualCreationCount++;
+                    }
+                    AddAt(_searchView!, memberPlace.Bounds);
                     _memberModels[member.Id] = member;
                     continue;
                 }
@@ -260,6 +311,12 @@ public sealed class WallSurface : Canvas
         if (_memberInteractions.Remove(id, out var interaction)) interaction.Reset();
         if (_buttons.Remove(id, out var button)) Children.Remove(button);
         if (_puzzles.Remove(id, out var puzzle)) { puzzle.StopTransientFeedback(); Children.Remove(puzzle); }
+        if (_searchId == id)
+        {
+            Children.Remove(_searchView);
+            _searchId = null;
+            _searchView = null;
+        }
         _memberModels.Remove(id); _puzzleFrames.Remove(id); _cues.Remove(id); _clocks.Remove(id);
     }
 
@@ -277,7 +334,6 @@ public sealed class WallSurface : Canvas
     public void ResetProjection()
     {
         EndAutomaticHeightPresentation();
-        StopClockFeedback();
         foreach (var id in _memberModels.Keys.ToArray()) RemoveMemberView(id);
         foreach (var id in _titleViews.Keys.ToArray()) RemoveGroupView(id);
         if (_gridBackground is not null) Children.Remove(_gridBackground);
@@ -391,6 +447,7 @@ public sealed class WallSurface : Canvas
             foreach (var member in placement.Members)
             {
                 if (!Contains(member.Bounds, position)) continue;
+                if (_searchNonMatches?.Contains(member.MemberId) == true) return (null, placement.GroupId, false);
                 var model = _memberModels[member.MemberId];
                 if (model is PuzzleMember puzzle && !puzzle.Partitions.Any(p =>
                     ContainsPartition(p, member.Bounds, position)))
@@ -453,7 +510,6 @@ public sealed class WallSurface : Canvas
         if (wasDragging != dragging)
         {
             UpdateDropHover(null);
-            StopClockFeedback();
             foreach (var interaction in _memberInteractions.Values) interaction.Reset();
             foreach (var puzzle in _puzzles.Values) puzzle.StopTransientFeedback();
         }
@@ -470,8 +526,12 @@ public sealed class WallSurface : Canvas
         }
         foreach (var (id, puzzle) in _puzzles)
         {
-            puzzle.Opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
+            var opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
+            puzzle.Opacity = _searchNonMatches?.Contains(id) == true ? opacity * UnmatchedSearchOpacity : opacity;
         }
+        if (_searchView is { } search)
+            search.Opacity = !dragging ? 1 : _searchId == memberId ||
+                _searchId is { } searchId && groupMembers?.Contains(searchId) == true ? 0 : 0.42;
         foreach (var (id, title) in _titleViews) title.Opacity = !dragging ? 1 : id == groupId ? 0 : 0.42;
         if (groupId is not null && _groupTitleFeedback.TryGetValue(groupId, out var target))
         {
@@ -518,7 +578,6 @@ public sealed class WallSurface : Canvas
     {
         UpdateDropHover(null);
         ClearGroupFeedback();
-        StopClockFeedback();
         foreach (var interaction in _memberInteractions.Values) interaction.Reset();
         foreach (var puzzle in _puzzles.Values) puzzle.StopTransientFeedback();
     }
@@ -527,6 +586,11 @@ public sealed class WallSurface : Canvas
     {
         if (Geometry is null || _document is null) return null;
         if (memberId is not null && _puzzles.ContainsKey(memberId)) return ClonePuzzle(memberId);
+        if (memberId is not null && memberId == _searchId && _searchView is { } search)
+            return new SearchMemberView(_document.Settings.VisualStyle, interactive: false)
+            {
+                Width = search.Width, Height = search.Height,
+            };
         if (memberId is not null && _buttons.TryGetValue(memberId, out var button))
         {
             var placement = Geometry.Groups.SelectMany(g => g.Members)
@@ -569,7 +633,10 @@ public sealed class WallSurface : Canvas
         var view = WallMemberVisualFactory.Create(member, frame, _metrics, _renderScale,
             _document!.Settings.VisualStyle, (button, _) =>
             {
-                button.Click += (_, _) => MemberInvoked?.Invoke(member.Id);
+                button.Click += (_, _) =>
+                {
+                    if (_searchNonMatches?.Contains(member.Id) != true) MemberInvoked?.Invoke(member.Id);
+                };
                 AttachMemberContextMenu(button, member);
             });
         AutomationProperties.SetAutomationId(view, $"puzzle-{member.Id}");
@@ -709,6 +776,8 @@ public sealed class WallSurface : Canvas
             {
                 MenuAction.NewTile => new(() => NewTileRequested?.Invoke(hit.GroupId, lane), LogClick: true),
                 MenuAction.NewClock => new(() => NewClockRequested?.Invoke(hit.GroupId, lane)),
+                MenuAction.NewSearch => new(() => NewSearchRequested?.Invoke(hit.GroupId, lane),
+                    _searchId is null, "Search.Duplicate"),
                 MenuAction.Import => new(() => ImportRequested?.Invoke(hit.GroupId, lane), LogClick: true),
                 MenuAction.Settings => new(() => SettingsRequested?.Invoke(), LogClick: true),
                 _ => null,
@@ -898,8 +967,7 @@ public sealed class WallSurface : Canvas
     private Button CreateMember(WallMember member, DipRect bounds)
     {
         // Tile/puzzle content uses CreatePuzzle; clocks share the same body with previews.
-        var content = new ClockMemberView((ClockMember)member, _metrics,
-            _renderScale, _document!.Settings.VisualStyle);
+        var content = new ClockMemberView((ClockMember)member, _metrics, _document!.Settings.VisualStyle);
         var corners = content.CornerRadius;
         _clocks[member.Id] = content;
         var cue = new Border { CornerRadius = corners, BorderThickness = new Thickness(2),
@@ -912,19 +980,10 @@ public sealed class WallSurface : Canvas
             Background = new SolidColorBrush(Colors.Transparent), Tag = $"member:{member.Id}",
         };
         AutomationProperties.SetAutomationId(button, $"member-{member.Id}");
-        var title = WallMemberVisualFactory.ResolveTitle(member);
-        AutomationProperties.SetName(button, $"{ProductStrings.Get("Wall.Clock")}: {(string.IsNullOrWhiteSpace(title) ? member.Id : title)}");
-        button.Click += (_, _) => MemberInvoked?.Invoke(member.Id);
-        var interaction = WallMemberVisualFactory.ConfigureInteraction(button, content, corners, content.SetExternalHover);
-        _memberInteractions[member.Id] = interaction with { Reset = () => { interaction.Reset(); content.StopTransientFeedback(); } };
-        WallMemberVisualFactory.SetTargetTooltip(button, member);
+        AutomationProperties.SetName(button, ProductStrings.Get("Wall.Clock"));
+        _memberInteractions[member.Id] = WallMemberVisualFactory.ConfigureInteraction(button, content, corners);
         AttachMemberContextMenu(button, member);
         return button;
-    }
-
-    private void StopClockFeedback()
-    {
-        foreach (var clock in _clocks.Values) clock.StopTransientFeedback();
     }
 
     private MenuFlyout CreateContextMenu()
@@ -969,7 +1028,13 @@ public sealed class WallSurface : Canvas
         var settings = ReadCommittedMenuSettings?.Invoke() ?? _document?.Settings;
         var menu = CreateContextMenu();
         bool? entryExists = null;
-        WallContextMenu.AddItems(menu.Items, WallContextMenu.MemberActions,
+        var actions = member switch
+        {
+            SearchMember => WallContextMenu.SearchActions,
+            ClockMember => WallContextMenu.ClockActions,
+            _ => WallContextMenu.MemberActions,
+        };
+        WallContextMenu.AddItems(menu.Items, actions,
             settings?.HiddenMemberMenuActions ?? MenuAction.None, !IsSecondaryView && settings?.ShowUnavailableControls == true,
             ResolveCommand);
         return menu;
@@ -978,7 +1043,8 @@ public sealed class WallSurface : Canvas
         {
             if (IsSecondaryView && (member is not TileMember || item.Id != MenuAction.Admin)) return null;
             if (item.Size is { } size)
-                return member is TileMember ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
+                return member is TileMember or SearchMember or ClockMember
+                    ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
             return item.Id switch
             {
                 MenuAction.NextImage when member.Images.Kind == MemberImageSourceKind.Folder => NextImageCommand(),

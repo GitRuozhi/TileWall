@@ -88,7 +88,9 @@ internal static class WelcomeWallBuilder
                 Url("Bilibili", WebsiteUrls[0], new(4, 0, 1, 1)), Url("YouTube", WebsiteUrls[1], new(5, 0, 1, 1)),
                 Url("X", WebsiteUrls[2], new(6, 0, 1, 1)), Url("Steam", WebsiteUrls[3], new(7, 0, 1, 1)),
                 Url("OpenAI", WebsiteUrls[4], new(4, 1, 1, 1)), Url("DeepSeek", WebsiteUrls[5], new(5, 1, 1, 1)),
-                Url("Grok", WebsiteUrls[6], new(6, 1, 1, 1))],
+                Url("Grok", WebsiteUrls[6], new(6, 1, 1, 1)),
+                new SearchMember { Id = NewId(), LocalBounds = new(0, 2, 8, 1),
+                    RotationInterval = MemberPresentationRules.NewRotationInterval }],
         };
         var puzzle = new PuzzleMember
         {
@@ -116,6 +118,18 @@ internal static class WelcomeWallBuilder
         var layout = WallViewportPolicy.TryResize(seed, columns, rows, before.Settings, budget, metrics);
         if (!layout.Success && rows < budget.MaxRows)
             layout = WallViewportPolicy.TryResize(seed, columns, budget.MaxRows, before.Settings, budget, metrics);
+        if (!layout.Success)
+        {
+            // Recover one row without dropping the search component or any launch target.
+            GridRect[] compactToolBounds = [new(0, 0, 2, 1), new(2, 0, 1, 1), new(3, 0, 1, 1),
+                new(4, 0, 2, 1), new(6, 0, 1, 1), new(7, 0, 1, 1)];
+            var compactTools = tools with
+            {
+                Members = tools.Members.Select((member, index) => member with { LocalBounds = compactToolBounds[index] }).ToArray(),
+            };
+            var compactSeed = seed with { Lanes = [new WallLane { Groups = [windows, compactTools, internet] }, seed.Lanes[1]] };
+            layout = WallViewportPolicy.TryResize(compactSeed, columns, budget.MaxRows, before.Settings, budget, metrics);
+        }
         if (layout.Proposal is { } proposal)
             layout = layout with { Proposal = proposal with { ClearRecycleBin = true } };
         return (layout, layout.Success ? changes.ToArray() : []);

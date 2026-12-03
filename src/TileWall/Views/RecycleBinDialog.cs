@@ -8,8 +8,11 @@ namespace TileWall.Views;
 
 internal static class RecycleBinPresentation
 {
-    internal static string Title(WallMember member) => MemberPresentationRules.ResolveTitle(member) is { Length: > 0 } title
-        ? title : ProductStrings.Get("Recycle.Untitled");
+    internal static string Title(WallMember member) => member switch
+    {
+        ClockMember or SearchMember => WallMemberVisualFactory.ResolveTitle(member),
+        _ => MemberPresentationRules.ResolveTitle(member) is { Length: > 0 } title ? title : ProductStrings.Get("Recycle.Untitled"),
+    };
 }
 internal sealed class RecycleBinConfirmationDialog : IWallDialogSession
 {

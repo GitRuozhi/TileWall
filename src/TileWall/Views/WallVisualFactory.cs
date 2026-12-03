@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using TileWall.Core.Grid;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
+using TileWall.Resources;
 using Windows.UI;
 
 namespace TileWall.Views;
@@ -23,6 +24,8 @@ internal static class WallMemberVisualFactory
     private static readonly Windows.UI.ViewManagement.UISettings MotionSettings = new();
 
     internal static string ResolveTitle(WallMember member, bool? targetIsFolder = null) =>
+        member is SearchMember ? ProductStrings.Get("Search.Component") :
+        member is ClockMember ? ProductStrings.Get("Wall.Clock") :
         MemberPresentationRules.ResolveTitle(member, targetIsFolder ??
             (member.Visual.TitleMode == MemberTitleMode.Automatic && member.ResourceOrigin == MemberResourceOrigin.Local &&
                 Directory.Exists(member.SourceShortcutPath ?? member.TargetInput)));

@@ -235,6 +235,7 @@ public sealed record ImportSourceMetadata
 [JsonDerivedType(typeof(TileMember), "tile")]
 [JsonDerivedType(typeof(PuzzleMember), "puzzle")]
 [JsonDerivedType(typeof(ClockMember), "clock")]
+[JsonDerivedType(typeof(SearchMember), "search")]
 public abstract record WallMember
 {
     [JsonExtensionData]
@@ -267,4 +268,11 @@ public sealed record ClockMember : WallMember
 {
     public string TimeFormat { get; init; } = ClockFormatOptions.DefaultTimeFormat;
     public string DateFormat { get; init; } = ClockFormatOptions.DefaultDateFormat;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClockDisplayParts? DisplayParts { get; init; }
+}
+
+public sealed record SearchMember : WallMember
+{
+    public SearchMember() => Images = new() { Kind = MemberImageSourceKind.None };
 }

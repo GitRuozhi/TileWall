@@ -2,9 +2,11 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using TileWall.Core.Application;
+using TileWall.Core.Components;
 using TileWall.Core.Configuration;
 using TileWall.Core.Exchange;
 using TileWall.Core.Grid;
+using TileWall.Core.Import;
 using TileWall.Core.Storage;
 using TileWall.Core.Tests.Fixtures;
 using TileWall.Core.Wall;
@@ -19,6 +21,57 @@ public sealed class WallPackageExportTests : IDisposable
     private static readonly byte[] Shortcut = Encoding.UTF8.GetBytes("[InternetShortcut]\r\nURL=https://example.com/export\r\n");
     public WallPackageExportTests() => Directory.CreateDirectory(_directory);
     public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task ComponentsRoundTripWithoutLaunchEntries(int sourceClockHeight)
+    {
+        var files = new LocalFileStore();
+        var root = Path.Combine(_directory, "components");
+        var store = new WallStore(files, new FakeLinkFileService(files), root);
+        var initial = WallDocument.Empty(1, 8);
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+        var search = new SearchMember { Id = "search", LocalBounds = new(0, 0, 8, 1) };
+        var clock = new ClockMember { Id = "time", LocalBounds = new(0, 1, 4, sourceClockHeight),
+            DisplayParts = ClockDisplayParts.Digital | ClockDisplayParts.Alternate };
+        var proposed = initial with
+        {
+            Generation = 1,
+            Lanes = [new() { Groups = [new() { Id = "components", Members = [search, clock] }] }],
+        };
+        var committed = Assert.IsType<WallDocument>(store.Commit(initial, new(0, proposed, [])).CommittedDocument);
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException(),
+            (_, _, _) => Task.FromResult(false));
+        var path = Path.Combine(_directory, "components.zip");
+        using var snapshot = store.CapturePackageSnapshot(committed, 1, [search.Id, clock.Id]);
+        snapshot.CompleteAutomaticImages();
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.3");
+        Assert.True(written.Status == WallPackageWriteStatus.Saved, $"{written.Status}: {written.Diagnostic}");
+        var read = await reader.ReadPreviewAsync(path);
+        Assert.Equal(WallPackageReadStatus.Valid, read.Status);
+        var preview = read.Preview!;
+        Assert.Equal("search", preview.Content.Members[0].Kind);
+        Assert.Equal(new WallPackageBounds(0, 0, 8, 1), preview.Content.Members[0].LocalBounds);
+        Assert.Equal(new WallPackageBounds(0, 1, 4, sourceClockHeight), preview.Content.Members[1].LocalBounds);
+        Assert.Equal(clock.DisplayParts, preview.Content.Members[1].DisplayParts);
+        Assert.Single(preview.Manifest.Files);
+
+        var sourceGroup = new ImportSourceGroup("components", "Components", 0) { MemberCount = 2 };
+        var candidates = preview.Content.Members.Select(member => new ImportSourceCandidate(member.Id, member.Id, member.ToMember())
+        {
+            SourceKind = ImportPageSourceKind.WallPackage,
+            Policy = ImportSourcePolicy.Attributed,
+            SourceGroup = sourceGroup,
+            HasRecordedPosition = true,
+            HasRecordedSize = true,
+        }).ToArray();
+        var projection = ImportSourcePlanner.Project(initial, candidates);
+        var plan = ImportSourcePlanner.TryPlan(initial, initial.Generation, projection, [search.Id, clock.Id], new(1, 1));
+        var imported = Assert.IsType<WallProposal>(plan.Proposal).Document.EnumerateAllMembers();
+        Assert.Equal(new GridRect(0, 1, 4, 2), Assert.Single(imported.OfType<ClockMember>()).LocalBounds);
+        Assert.Equal(search.LocalBounds, Assert.Single(imported.OfType<SearchMember>()).LocalBounds);
+    }
 
     private (WallStore Store, WallDocument Document, string Root, WallPackageReader Reader) Seed(
         Func<ReadOnlyMemory<byte>, string, CancellationToken, Task<bool>>? verifyImage = null)

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TileWall.ApplicationModel;
 using TileWall.Core.Application;
+using TileWall.Core.Components;
 using TileWall.Core.Entries;
 using TileWall.Core.Grid;
 using TileWall.Core.Shell;
@@ -148,6 +149,10 @@ public sealed partial class MainWindow : Window
             _puzzles.Advance(id);
         };
         Surface.NewClockRequested += (groupId, lane) => _ = CreateClockAsync(groupId, lane);
+        Surface.NewSearchRequested += (groupId, lane) => _ = CreateSearchAsync(groupId, lane);
+        Surface.SearchQueryChanged += UpdateSearchQuery;
+        Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, ShowTransientStatus);
+        Surface.SearchEscapeRequested += HandleSearchEscape;
         Surface.SettingsRequested += () => SettingsRequested?.Invoke();
         Surface.ImportRequested += (groupId, lane) => _ = OpenImportAsync(groupId, lane);
         Surface.TitleEditFinished += () =>
@@ -196,7 +201,12 @@ public sealed partial class MainWindow : Window
             var active = e.WindowActivationState != WindowActivationState.Deactivated;
             // The new native commit must include the activation Z-order changes.
             // Keep the prior opaque cover while the window is raised.
-            if (active) UpdateWindowZOrder(IsForegroundWallSession(), raise: true);
+            if (active)
+            {
+                var foregroundInSession = IsForegroundWallSession();
+                if (foregroundInSession) _searchHandoffFailedOutsideWall = false;
+                UpdateWindowZOrder(foregroundInSession, raise: true);
+            }
             SetBackdropActive(active);
             TraceInput($"Activated state={e.WindowActivationState} phase={_gesture.Phase}");
             if (e.WindowActivationState == WindowActivationState.Deactivated)
@@ -399,6 +409,7 @@ public sealed partial class MainWindow : Window
             (_environmentWallShown || _userDataUpgradeInProgress && AppWindow.IsVisible)) PlaceWall();
         RefreshEnvironmentStatus();
         if (!keepDropPresentation) RestoreCommittedScrollAnchor(document, scrollAnchor);
+        RefreshSearch(document);
         OnSecondaryCommit(document);
         UpdatePuzzleGate();
         RefreshWallClocks();
@@ -789,23 +800,13 @@ public sealed partial class MainWindow : Window
     private async Task EditMemberAsync(string id, bool isNewPlaceholder = false)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || FindMember(id) is not { } member ||
-            member is not (TileMember or PuzzleMember or ClockMember)) return;
+            member is not (TileMember or PuzzleMember)) return;
         string? duplicateToFocus = null;
         try
         {
             if (!await BeginModalAsync()) return;
             if (FindMember(id) is not { } latest) return;
             member = latest;
-            if (member is ClockMember clock)
-            {
-                var clockDialog = new ClockEditorDialog(DialogOwner, clock, MaxMemberRows(), _clock,
-                    _metrics, Settings.VisualStyle,
-                    (DialogOwner.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1,
-                    replacement => Apply(new ReplaceMemberAction(Document.Generation, id, replacement)));
-                ActiveDialog = clockDialog;
-                await clockDialog.ShowAsync();
-                return;
-            }
             (LinkFields? Link, string? Url, string Sha256)? managedEntry = null;
             try { managedEntry = _session.ObserveManagedEntry(id); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
@@ -918,10 +919,16 @@ public sealed partial class MainWindow : Window
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || _windowClosing || ShutdownStarted) return;
         _ = QueueUserMutationAsync(() =>
         {
-            if (PersistenceMutationBlocked || _modal || _viewBlocked || FindMember(id) is not TileMember current)
+            if (PersistenceMutationBlocked || _modal || _viewBlocked) return Task.CompletedTask;
+            var current = FindMember(id);
+            if (current is not (TileMember or SearchMember or ClockMember))
+                return Task.CompletedTask;
+            if (current is ClockMember && !ClockComponentRules.IsCurrentSize(size))
                 return Task.CompletedTask;
             var replacement = current with { LocalBounds = current.LocalBounds with { Width = size.Columns, Height = size.Rows } };
-            var error = SaveSharedMember(replacement, [], isNewPlaceholder: false, static _ => { });
+            var error = current is SearchMember or ClockMember
+                ? Apply(new ReplaceMemberAction(Document.Generation, id, replacement))
+                : SaveSharedMember(replacement, [], isNewPlaceholder: false, static _ => { });
             if (error is not null) Status(error);
             return Task.CompletedTask;
         });
@@ -1001,12 +1008,13 @@ public sealed partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Handled) return;
         if (PersistenceInteractionBlocked) { e.Handled = true; return; }
         if (e.Key == Windows.System.VirtualKey.Escape && CancelDeferredGesturePress()) { e.Handled = true; return; }
         if (e.Key == Windows.System.VirtualKey.Escape && !_modal && _gesture.Phase == GesturePhase.Idle)
         {
             if (_resizing) CancelResize();
-            else if (!WithinTextBox(e.OriginalSource as DependencyObject)) HideRequested?.Invoke();
+            else if (!WithinTextBox(e.OriginalSource as DependencyObject)) HandleSearchEscape();
             e.Handled = true;
             return;
         }
@@ -1027,6 +1035,7 @@ public sealed partial class MainWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (SearchMemberView.ContainsInput(e.OriginalSource as DependencyObject)) return;
         _tracedMovePointerId = 0;
         _tracedMovePhase = GesturePhase.Idle;
         TraceInput($"Press source={e.OriginalSource?.GetType().Name} pointer={e.Pointer.PointerId} phase={_gesture.Phase} left={e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed}");

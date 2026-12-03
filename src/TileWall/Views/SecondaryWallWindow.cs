@@ -60,7 +60,7 @@ internal sealed class SecondaryWallWindow : Window
     private double _renderScale, _captureScale;
     private WallLanguageMode _language = ProductStrings.Language;
     private bool _dark, _highContrast, _reduced, _fallback = true, _materialReduced, _active, _closing;
-    private bool _preparedToShow, _sharedCapture;
+    private bool _preparedToShow, _sharedCapture, _focusSearchOnActivation;
     private bool _tileMenuOpen, _sidebarMenuOpen, _interactionEnabled = true;
 
     internal SecondaryWallWindow(DisplayMonitor display, SemaphoreSlim snapshotSlot, Action<Task> trackAppearance, bool isTest,
@@ -122,7 +122,7 @@ internal sealed class SecondaryWallWindow : Window
         {
             if (!_interactionEnabled || e.Key != Windows.System.VirtualKey.Escape || MenuOpen) return;
             e.Handled = true;
-            HideRequested?.Invoke();
+            SearchEscapeRequested?.Invoke();
         };
         _scroll.ViewChanged += (_, _) => ViewChanged?.Invoke();
         _scroll.SizeChanged += (_, _) => ViewChanged?.Invoke();
@@ -138,6 +138,7 @@ internal sealed class SecondaryWallWindow : Window
         Activated += (_, args) =>
         {
             _active = args.WindowActivationState != WindowActivationState.Deactivated;
+            if (_active && _focusSearchOnActivation) FocusContent();
             _backdrop.SetFocusIntent(_active);
             if (AppWindow.IsVisible)
             {
@@ -160,7 +161,7 @@ internal sealed class SecondaryWallWindow : Window
     internal nint WindowHandle => _hwnd;
     internal bool MenuOpen => _tileMenuOpen || _sidebarMenuOpen;
     internal event Action<string>? MenuEntryInvoked;
-    internal event Action? HideRequested, ForegroundChanged, ViewChanged;
+    internal event Action? HideRequested, SearchEscapeRequested, ForegroundChanged, ViewChanged;
 
     internal void ShowStatus(string message) => _status.Show(message, transient: true);
 
@@ -305,6 +306,7 @@ internal sealed class SecondaryWallWindow : Window
 
     internal void FocusView()
     {
+        _focusSearchOnActivation = true;
         Activate();
         Win32Api.SetForegroundWindow(_hwnd);
         FocusContent();
@@ -312,12 +314,18 @@ internal sealed class SecondaryWallWindow : Window
 
     private void FocusContent()
     {
+        if (_active && _root.XamlRoot is not null && _focusSearchOnActivation)
+        {
+            _focusSearchOnActivation = false;
+            if (_interactionEnabled && Surface.FocusSearch()) return;
+        }
         if (_root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is null)
             _scroll.Focus(FocusState.Programmatic);
     }
 
     internal void HideView()
     {
+        _focusSearchOnActivation = false;
         if (!IsVisible && !_preparedToShow) return;
         _preparedToShow = false;
         if (IsVisible) AppWindow.Hide();

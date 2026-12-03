@@ -130,7 +130,7 @@ public static class WallJson
         return frozen switch
         {
             PuzzleMember puzzle => puzzle with { Partitions = ReadOnly(puzzle.Partitions) },
-            TileMember or ClockMember => frozen,
+            TileMember or ClockMember or SearchMember => frozen,
             _ => throw new JsonException("Unknown member type.")
         };
     }

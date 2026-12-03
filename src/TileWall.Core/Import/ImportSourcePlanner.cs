@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using TileWall.Core.Components;
 using TileWall.Core.Entries;
 using TileWall.Core.Exchange;
 using TileWall.Core.Grid;
@@ -22,9 +23,13 @@ public static class ImportSourcePlanner
             candidates.Select(candidate => candidate.SourceKey).Distinct(StringComparer.Ordinal).Count() != candidates.Count)
             throw new ArgumentException("Source keys must be nonempty and unique.", nameof(candidates));
         existingIdentityKeys ??= new Dictionary<string, string>();
+        var hasSearch = current.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+            .Any(member => member is SearchMember);
         var sourceRows = candidates.OrderBy(candidate => candidate.SourcePriority)
             .ThenBy(candidate => candidate.SourceOrder).ThenBy(candidate => candidate.SourceKey, StringComparer.Ordinal)
-            .Select(candidate => new SourceRow(candidate, SourceError(candidate), [candidate.SourceKey])).ToArray();
+            .Select(candidate => new SourceRow(candidate,
+                hasSearch && candidate.Member is SearchMember && candidate.SourceKind != ImportPageSourceKind.CurrentWall
+                    ? "SEARCH_DUPLICATE" : SourceError(candidate), [candidate.SourceKey])).ToArray();
         var representatives = new Dictionary<string, int>(StringComparer.Ordinal);
         var duplicateKeys = new Dictionary<int, List<string>>();
         for (var index = 0; index < sourceRows.Length; index++)
@@ -224,6 +229,10 @@ public static class ImportSourcePlanner
         if (rows.Any(candidate => candidate.ErrorCode is not null))
             return Reject(WallRejection.InvalidAction, rows.First(candidate => candidate.ErrorCode is not null).ErrorCode);
         rows = rows.Where(candidate => candidate.CanAdd).ToArray();
+        var searchCount = rows.Count(row => row.Source.Member is SearchMember);
+        if (searchCount > 1 || searchCount == 1 &&
+            current.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members).Any(member => member is SearchMember))
+            return Reject(WallRejection.InvalidAction, "SEARCH_DUPLICATE");
         if (rows.Length == 0) return new(ImportPlanStatus.NoChange, null, []);
         var existingGroups = current.Lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var usedIds = current.EnumerateAllMembers().Select(member => member.Id)
@@ -253,11 +262,21 @@ public static class ImportSourcePlanner
         var preserveExistingGroups = rows.All(candidate => candidate.Source.SourceKind == ImportPageSourceKind.WallPackage);
         var preferCurrentHeight = rows.All(candidate =>
             candidate.Source.Policy != ImportSourcePolicy.Attributed && !candidate.Source.HasRecordedPosition);
-        var layout = StartMenuImportPlanner.TryPlan(current, expectedGeneration, incoming, metrics, budget, insertionPosition,
-            preserveExistingGroups, preferCurrentHeight);
+        var layout = PlanPlacement(incoming);
+        if (!layout.Success)
+        {
+            var compact = incoming.Select(group => ClockComponentRules.UpgradeGroup(group,
+                retainFootprint: existingGroups.ContainsKey(group.Id))).ToArray();
+            if (!compact.SequenceEqual(incoming)) layout = PlanPlacement(compact);
+        }
+        layout = ClockComponentRules.UpgradePlacement(layout, metrics);
         return layout.Proposal is { } proposal ? new(ImportPlanStatus.Ready, proposal, accepted.Select(item => item with
             { GroupId = proposal.Document.Lanes.SelectMany(lane => lane.Groups).Single(group => group.Members.Any(member => member.Id == item.MemberId)).Id }).ToArray()) :
             Reject(layout.Rejection, layout.Detail);
+
+        WallLayoutResult PlanPlacement(IReadOnlyList<StartGroup> groups) =>
+            StartMenuImportPlanner.TryPlan(current, expectedGeneration, groups, metrics, budget, insertionPosition,
+                preserveExistingGroups, preferCurrentHeight);
 
         StartGroup RemapEmpty(StartGroup source) => source with
         {
@@ -280,7 +299,7 @@ public static class ImportSourcePlanner
         {
             var id = projectedGroup.PreserveSourceGroup && projectedGroup.SourceGroupId is { } sourceId && used.Add(sourceId)
                 ? sourceId : AllocateId("preview-group-", projectedGroup.Key, used);
-            var rows = projectedGroup.Candidates.Select(candidate => candidate.ErrorCode is null ? candidate : candidate with
+            var rows = projectedGroup.Candidates.Select(candidate => candidate.ErrorCode is null or "SEARCH_DUPLICATE" ? candidate : candidate with
             {
                 Source = candidate.Source with
                 {
@@ -298,7 +317,7 @@ public static class ImportSourcePlanner
             if (projectedGroup.PreserveSourceGroup && sourceDescriptor is not null)
                 foreach (var empty in sourceDescriptor.LeadingEmptyGroups)
                     AddEmptyPreview(empty);
-            groups.Add((projectedGroup, built.Group));
+            groups.Add((projectedGroup, ClockComponentRules.UpgradeGroup(built.Group)));
             if (projectedGroup.PreserveSourceGroup && sourceDescriptor is not null)
                 foreach (var empty in sourceDescriptor.TrailingEmptyGroups)
                     AddEmptyPreview(empty);
@@ -465,7 +484,7 @@ public static class ImportSourcePlanner
             candidate.SourceGroup is { } geometry && geometry.LeadingEmptyGroups.Concat(geometry.TrailingEmptyGroups)
                 .Any(group => group is null || group.Members is not { Count: 0 } || group.ReservedRows is not (> 0 and <= 256)))
             return "INVALID_SOURCE_FACTS";
-        if (candidate.Member is not (TileMember or PuzzleMember or ClockMember)) return "INVALID_SOURCE_MEMBER";
+        if (candidate.Member is not (TileMember or PuzzleMember or ClockMember or SearchMember)) return "INVALID_SOURCE_MEMBER";
         if (candidate.RequiresIdentity && candidate.Identity is null) return "InvalidTarget";
         var bounds = candidate.Member.LocalBounds;
         if (candidate.HasRecordedSize && (!MemberSizeRules.IsValid(candidate.Member) || bounds.Width is < 1 or > 8 || bounds.Height is < 1 or > 12))

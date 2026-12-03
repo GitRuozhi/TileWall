@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using TileWall.Core.Application;
+using TileWall.Core.Components;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
 using TileWall.Core.Grid;
@@ -65,6 +66,42 @@ public sealed partial class WallSessionTests
             Id = "tile1", LocalBounds = new GridRect(0, 0, 1, 1),
             Visual = new MemberVisual { Title = "First" },
         }, null, 0, 0, "group1"), 500, 500);
+
+    [Fact]
+    public void OpeningOldClocksCommitsAnInPlaceUpgradeOnce()
+    {
+        var (session, _, _) = Harness();
+        Assert.Equal(WallOpenStatus.Loaded, session.Open(1, 12).Status);
+        var first = new ClockMember { Id = "blocked", LocalBounds = new(0, 0, 3, 2) };
+        var neighbor = new TileMember { Id = "neighbor", LocalBounds = new(3, 0, 1, 1) };
+        var oldLarge = new ClockMember { Id = "old-large", LocalBounds = new(4, 0, 4, 4),
+            DisplayParts = ClockDisplayParts.Analog | ClockDisplayParts.Digital | ClockDisplayParts.Gregorian };
+        var last = new ClockMember { Id = "last", LocalBounds = new(0, 0, 4, 1) };
+        var wall = session.Current with
+        {
+            Generation = 1,
+            Lanes = [new() { Groups =
+                [new() { Id = "first", Members = [first, neighbor, oldLarge] }, new() { Id = "last-group", Members = [last] }] }],
+        };
+        var originalGeometry = WallLayoutEngine.Measure(wall);
+        Assert.True(session.Commit(new(wall, originalGeometry), []).Committed);
+        var upgraded = session.Open(1, 12);
+        Assert.True(upgraded.WasUpgraded);
+        Assert.Equal(2, session.Current.Generation);
+        var groups = session.Current.Lanes[0].Groups;
+        var firstClock = Assert.IsType<ClockMember>(groups[0].Members[0]);
+        Assert.Equal(first.Id, firstClock.Id);
+        Assert.Equal(new GridRect(0, 0, 2, 2), firstClock.LocalBounds);
+        Assert.Equal(ClockComponentRules.DefaultParts(TileSizePreset.Medium), firstClock.DisplayParts);
+        Assert.Equal(neighbor, groups[0].Members[1]);
+        Assert.Equal(oldLarge with { LocalBounds = new(4, 0, 4, 2) }, Assert.IsType<ClockMember>(groups[0].Members[2]));
+        Assert.Equal(originalGeometry.Groups[1].Bounds.Y, WallLayoutEngine.Measure(session.Current).Groups[1].Bounds.Y);
+        var lastClock = Assert.IsType<ClockMember>(Assert.Single(groups[1].Members));
+        Assert.Equal(last.Id, lastClock.Id);
+        Assert.Equal(new GridRect(0, 0, 4, 2), lastClock.LocalBounds);
+        Assert.False(session.Open(1, 12).WasUpgraded);
+        Assert.Equal(2, session.Current.Generation);
+    }
 
     [Fact]
     public void ManagedShortcutObservationReadsCommittedEntryAndRechecksItsActualPath()

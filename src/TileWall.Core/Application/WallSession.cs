@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using TileWall.Core.Components;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
 using TileWall.Core.Exchange;
@@ -327,7 +328,8 @@ internal sealed class WallSession
 
     private static bool NeedsStartupConversion(WallOpenResult result) =>
         result.Status is WallOpenStatus.Loaded or WallOpenStatus.RecoveredPrevious &&
-        result.Document is { } document && (UserDataSnapshotJson.RequiresUpgrade(document) || !document.RecycleBinEnabled);
+        result.Document is { } document && (UserDataSnapshotJson.RequiresUpgrade(document) || !document.RecycleBinEnabled ||
+            ClockComponentRules.RequiresUpgrade(document));
 
     private WallOpenResult UpgradeOpenResult(WallOpenResult result)
     {
@@ -340,7 +342,7 @@ internal sealed class WallSession
                 return new(WallOpenStatus.OpenFailed, null, ["Data upgrade generation overflow."])
                     { BlockReason = WallOpenBlockReason.StorageAccess };
             var upgraded = _store.Commit(document, new(document.Generation,
-                document with { Generation = document.Generation + 1, RecycleBinEnabled = true }, [])
+                ClockComponentRules.UpgradeActive(document) with { Generation = document.Generation + 1, RecycleBinEnabled = true }, [])
                 { ExpectedManifestSha256 = result.ManifestSha256 });
             if (upgraded.Status is WallCommitStatus.Committed or WallCommitStatus.CommittedNeedsCleanup &&
                 upgraded.CommittedDocument is { } committed)

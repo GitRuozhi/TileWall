@@ -20,6 +20,24 @@ public sealed class RecycleBinRulesTests
         WallLayoutEngine.TryApply(current, action, Metrics.WallWidth(4), Metrics.WallHeight(60), Metrics);
 
     [Fact]
+    public void RecycleCanRetainMultipleSearchesButRestoresOnlyOneActive()
+    {
+        var current = Wall() with
+        {
+            InactiveMembers = [new SearchMember { Id = "search1", LocalBounds = new(0, 0, 8, 1) },
+                new SearchMember { Id = "search2", LocalBounds = new(0, 0, 4, 1) }],
+        };
+        RestoreRecycledMembersAction Restore(WallDocument wall, params string[] ids) =>
+            new(wall.Generation, ids, "restored-" + wall.Generation, "Restored", new Dictionary<string, string>());
+
+        Assert.Equal("SEARCH_DUPLICATE", Apply(current, Restore(current, "search1", "search2")).Detail);
+        var active = Assert.IsType<WallProposal>(Apply(current, Restore(current, "search1")).Proposal).Document;
+        Assert.Equal("search1", Assert.Single(active.ActiveView().EnumerateAllMembers()).Id);
+        Assert.Equal("search2", Assert.Single(active.InactiveMembers).Id);
+        Assert.Equal("SEARCH_DUPLICATE", Apply(active, Restore(active, "search2")).Detail);
+    }
+
+    [Fact]
     public void LegacyDisabledUnpinRemovesTheMemberAndItsEmptyGroup()
     {
         var current = Wall(false, 0, Tile("member"));

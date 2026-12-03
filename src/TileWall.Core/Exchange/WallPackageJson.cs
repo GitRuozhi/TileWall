@@ -201,7 +201,7 @@ internal static class WallPackageJson
             if (member.EntryKind is { } kind && !Enum.IsDefined(kind) ||
                 member.Kind == "puzzle" && member.Partitions is null ||
                 member.Kind != "puzzle" && member.Partitions is not null ||
-                member.Kind != "clock" && (member.TimeFormat is not null || member.DateFormat is not null))
+                member.Kind != "clock" && (member.TimeFormat is not null || member.DateFormat is not null || member.DisplayParts is not null))
                 throw new InvalidDataException("Invalid member type data.");
             if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null ||
                 member.Images.Media is { } media && (member.Images.Kind != MemberImageSourceKind.Single || !PreparedMediaAsset.IsValidReference(media)))

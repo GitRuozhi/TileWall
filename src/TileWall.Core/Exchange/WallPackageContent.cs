@@ -114,11 +114,17 @@ public sealed record WallPackageMember
     public IReadOnlyList<WallPackageBounds>? Partitions { get; init; }
     public string? TimeFormat { get; init; }
     public string? DateFormat { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ClockDisplayParts? DisplayParts { get; init; }
 
     internal static WallPackageMember FromMember(WallMember member) => new()
     {
         Id = member.Id,
-        Kind = member switch { TileMember => "tile", PuzzleMember => "puzzle", ClockMember => "clock", _ => throw new InvalidDataException("Unknown member kind.") },
+        Kind = member switch
+        {
+            TileMember => "tile", PuzzleMember => "puzzle", ClockMember => "clock",
+            SearchMember => "search", _ => throw new InvalidDataException("Unknown member kind."),
+        },
         LocalBounds = member.LocalBounds, Visual = member.Visual, EntryKind = member.Entry?.Kind,
         TargetInput = member.TargetInput, SourceShortcutPath = member.SourceShortcutPath,
         TargetDisplayName = member.TargetDisplayName ?? MemberPresentationRules.AutomaticTitle(member.SourceShortcutPath ?? member.TargetInput),
@@ -127,6 +133,7 @@ public sealed record WallPackageMember
         Partitions = member is PuzzleMember puzzle ? puzzle.Partitions.Select(part => (WallPackageBounds)part).ToArray() : null,
         TimeFormat = member is ClockMember clock ? clock.TimeFormat : null,
         DateFormat = member is ClockMember clock2 ? clock2.DateFormat : null,
+        DisplayParts = (member as ClockMember)?.DisplayParts,
     };
 
     public WallMember ToMember(string? remappedId = null)
@@ -136,7 +143,13 @@ public sealed record WallPackageMember
         {
             "tile" => new TileMember { Id = id, LocalBounds = LocalBounds },
             "puzzle" => new PuzzleMember { Id = id, LocalBounds = LocalBounds, Partitions = Partitions?.Select(p => (GridRect)p).ToArray() ?? throw new InvalidDataException("Missing partitions.") },
-            "clock" => new ClockMember { Id = id, LocalBounds = LocalBounds, TimeFormat = TimeFormat ?? ClockFormatOptions.DefaultTimeFormat, DateFormat = DateFormat ?? ClockFormatOptions.DefaultDateFormat },
+            "clock" => new ClockMember
+            {
+                Id = id, LocalBounds = LocalBounds, DisplayParts = DisplayParts,
+                TimeFormat = TimeFormat ?? ClockFormatOptions.DefaultTimeFormat,
+                DateFormat = DateFormat ?? ClockFormatOptions.DefaultDateFormat,
+            },
+            "search" => new SearchMember { Id = id, LocalBounds = LocalBounds },
             _ => throw new InvalidDataException("Unknown member kind."),
         };
         return member with

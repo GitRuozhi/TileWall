@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">Acerca de</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">Un lanzador de mosaicos para el escritorio. Los ajustes de imagen guardan la posición y la escala sin modificar los archivos originales.</x:String>
-  <x:String x:Key="Clock.Create">Añadir hora y fecha</x:String>
-  <x:String x:Key="Clock.Edit">Editar hora y fecha</x:String>
-  <x:String x:Key="Clock.TimeFormat">Formato de hora</x:String>
-  <x:String x:Key="Clock.DateFormat">Formato de fecha</x:String>
-  <x:String x:Key="Clock.FormatInvalid">Elige un formato de hora y fecha compatible.</x:String>
-  <x:String x:Key="Clock.SizeInvalid">El tamaño del reloj supera el espacio disponible.</x:String>
-  <x:String x:Key="Clock.Time24">24 horas (horas:minutos)</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24 horas (horas:minutos:segundos)</x:String>
-  <x:String x:Key="Clock.Time12">12 horas (horas:minutos a. m./p. m.)</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12 horas (horas:minutos:segundos a. m./p. m.)</x:String>
-  <x:String x:Key="Clock.DateFull">Año/mes/día y día de la semana</x:String>
-  <x:String x:Key="Clock.DateNumeric">Año/mes/día</x:String>
-  <x:String x:Key="Clock.DateShort">Mes/día y día de la semana</x:String>
-  <x:String x:Key="Clock.DateChinese">Año, mes, día y día de la semana en chino</x:String>
   <x:String x:Key="Tile.Create">Nuevo mosaico</x:String>
   <x:String x:Key="Tile.Edit">Editar mosaico</x:String>
   <x:String x:Key="Entry.Title">Título / nombre del acceso</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">Tamaño</x:String>
   <x:String x:Key="Wall.NextImage">Siguiente imagen</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">No hay otra imagen disponible en este álbum.</x:String>
-  <x:String x:Key="Wall.NewClock">Añadir hora y fecha</x:String>
+  <x:String x:Key="Wall.NewClock">Añadir reloj</x:String>
   <x:String x:Key="Menu.AddComponent">Añadir componente</x:String>
   <x:String x:Key="Wall.Import">Importar y exportar</x:String>
   <x:String x:Key="Wall.Settings">Configuración</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">Arrastrar grupo {0}</x:String>
   <x:String x:Key="Wall.Tile">Mosaico</x:String>
   <x:String x:Key="Wall.Puzzle">Puzle</x:String>
-  <x:String x:Key="Wall.Clock">Hora y fecha</x:String>
+  <x:String x:Key="Wall.Clock">Reloj</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">No se puede leer el área de trabajo de la pantalla principal.</x:String>
   <x:String x:Key="Wall.OpenFailed">No se pueden abrir los datos del panel ({0}): {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">Intentar abrir de nuevo</x:String>
@@ -434,7 +420,7 @@ Nuevo destino:
   <x:String x:Key="Editor.ImageRatio">Escala de imagen</x:String>
   <x:String x:Key="Editor.SelectCurrentFolder">Seleccionar carpeta actual</x:String>
   <x:String x:Key="Editor.ConfirmingSource">Validando la imagen de primer plano…</x:String>
-  <x:String x:Key="Wall.TimeAndDate">Hora y fecha</x:String>
+  <x:String x:Key="Wall.TimeAndDate">Reloj</x:String>
   <x:String x:Key="Settings.ResetHotKey">Restaurar atajo predeterminado (Win+`)</x:String>
   <x:String x:Key="Settings.ResetSecondaryHotKey">Restaurar atajo predeterminado (Win+Ctrl+`)</x:String>
   <x:String x:Key="Editor.NoImage">No hay ninguna imagen disponible</x:String>
@@ -935,4 +921,17 @@ Nuevo destino:
     <x:String x:Key="Wall.CaptureRead">No se pudo leer la imagen del escritorio.</x:String>
     <x:String x:Key="Wall.CaptureCrop">No se pudieron recortar los fondos de las pantallas.</x:String>
     <x:String x:Key="Wall.CapturePresentation">No se pudo preparar el fondo acrílico simulado.</x:String>
+    <x:String x:Key="Search.Input">Escribe para filtrar mosaicos. Intro abre la búsqueda de Windows.</x:String>
+    <x:String x:Key="Search.DragHandle">Arrastra para mover el componente de filtro y búsqueda</x:String>
+    <x:String x:Key="Search.Component">Filtrar y buscar</x:String>
+    <x:String x:Key="Search.Compact">Estrecho</x:String>
+    <x:String x:Key="Search.FullWidth">Ancho</x:String>
+    <x:String x:Key="Search.Duplicate">Este muro ya tiene un componente de filtro y búsqueda.</x:String>
+    <x:String x:Key="Search.Failed">No se pudo enviar la consulta a la búsqueda de Windows.</x:String>
+    <x:String x:Key="Clock.Night">Madrugada</x:String>
+    <x:String x:Key="Clock.EarlyMorning">Temprano</x:String>
+    <x:String x:Key="Clock.Morning">Mañana</x:String>
+    <x:String x:Key="Clock.Midday">Mediodía</x:String>
+    <x:String x:Key="Clock.Afternoon">Tarde</x:String>
+    <x:String x:Key="Clock.Evening">Noche</x:String>
 </ResourceDictionary>

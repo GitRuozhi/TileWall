@@ -38,7 +38,9 @@ internal sealed partial class GroupEditorDialog
             UpdateDetailTitle(member.Id, title);
             IReadOnlyList<Grid> selectionSurfaces = [tile];
             if (member is ClockMember clock)
-                tile.Children.Add(new ClockMemberView(clock, _metrics, scale, _settings.VisualStyle));
+                tile.Children.Add(new ClockMemberView(clock, _metrics, _settings.VisualStyle));
+            else if (member is SearchMember)
+                tile.Children.Add(new SearchMemberView(_settings.VisualStyle, interactive: false));
             else
             {
                 var view = WallMemberVisualFactory.Create(member, frame,

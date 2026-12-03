@@ -31,6 +31,7 @@ public static class MemberSizeRules
     {
         TileMember => IsTileSize(member.LocalBounds.Width, member.LocalBounds.Height),
         PuzzleMember puzzle => IsPuzzleSize(puzzle.LocalBounds.Width, puzzle.LocalBounds.Height) && puzzle.Partitions is not null && puzzle.Partitions.All(p => IsPartitionSize(p.Width, p.Height)),
+        SearchMember search => search.LocalBounds.Height == 1 && search.LocalBounds.Width is 4 or 8,
         null => false,
         _ => true,
     };

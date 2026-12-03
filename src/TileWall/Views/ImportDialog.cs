@@ -630,7 +630,10 @@ internal sealed class ImportDialog : IWallDialogSession
         return candidate.Visible && (query.Length == 0 || candidate.Source.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase));
     }
     private ImportProjectedCandidate[] FilteredAddableCandidates() => _projection?.Candidates
-        .Where(candidate => candidate.CanAdd && MatchesFilter(candidate)).ToArray() ?? [];
+        .Where(candidate => CanSelectCandidate(candidate) && MatchesFilter(candidate)).ToArray() ?? [];
+    private bool CanSelectCandidate(ImportProjectedCandidate candidate) => candidate.CanAdd &&
+        (candidate.Source.Member is not SearchMember || IsSelected(candidate) ||
+            _projection?.Candidates.Any(other => other.Source.Member is SearchMember && IsSelected(other)) != true);
     private string[] FilteredSelectedSourceKeys()
     {
         var keys = FilteredAddableCandidates().SelectMany(candidate => candidate.SourceKeys).ToHashSet(StringComparer.Ordinal);
@@ -646,7 +649,7 @@ internal sealed class ImportDialog : IWallDialogSession
     private void Select(ImportProjectedCandidate candidate, bool selected)
     {
         if (selected && IsSelected(candidate)) return;
-        if (selected && candidate.CanAdd && MatchesFilter(candidate)) _selected[candidate.SelectionKey] = candidate.Source.SelectionIdentity;
+        if (selected && CanSelectCandidate(candidate) && MatchesFilter(candidate)) _selected[candidate.SelectionKey] = candidate.Source.SelectionIdentity;
         else foreach (var key in candidate.SourceKeys) _selected.Remove(key);
     }
     private void SelectionChanged() { _plan = null; UpdateSelectionFeedback(); UpdateAvailability(); UpdateStatus(); }
@@ -819,7 +822,7 @@ internal sealed class ImportDialog : IWallDialogSession
         return (member, other) switch
         {
             (PuzzleMember puzzle, PuzzleMember next) => puzzle.Partitions.SequenceEqual(next.Partitions),
-            (ClockMember clock, ClockMember next) => clock.TimeFormat == next.TimeFormat && clock.DateFormat == next.DateFormat,
+            (ClockMember clock, ClockMember next) => clock.DisplayParts == next.DisplayParts,
             _ => true,
         };
     }
@@ -871,7 +874,8 @@ internal sealed class ImportDialog : IWallDialogSession
         var card = new Grid { Width = item.Bounds.Width, Height = item.Bounds.Height };
         var isPuzzle = member is PuzzleMember;
         PuzzleCanvasView? view = null; ClockMemberView? clock = null;
-        if (member is ClockMember clockMember) { clock = new ClockMemberView(clockMember, _metrics, _dialog.XamlRoot?.RasterizationScale ?? 1, _style); card.Children.Add(clock); }
+        if (member is ClockMember clockMember) { clock = new ClockMemberView(clockMember, _metrics, _style); card.Children.Add(clock); }
+        else if (member is SearchMember) card.Children.Add(new SearchMemberView(_style, interactive: false));
         else { view = WallMemberVisualFactory.Create(member, null, _metrics, _dialog.XamlRoot?.RasterizationScale ?? 1, _style,
             interactive: false, externalInteraction: !isPuzzle, targetIsFolder: candidate.Source.TargetKind == ImportTargetKind.Folder,
             previewHover: isPuzzle);
@@ -891,7 +895,6 @@ internal sealed class ImportDialog : IWallDialogSession
             {
                 if (!isPuzzle) view?.SetExternalHover(hover);
                 else if (!hover) view?.SetHoveredPartition(null);
-                clock?.SetExternalHover(hover);
                 if (!isPuzzle && row is { } current)
                 {
                     if (hover)
@@ -911,7 +914,7 @@ internal sealed class ImportDialog : IWallDialogSession
         RoutedEventHandler changed = (_, _) =>
         {
             if (_synchronizingSelection) return;
-            if (!CanSelectPreview || row is null || !row.Candidate.CanAdd || !MatchesFilter(row.Candidate))
+            if (!CanSelectPreview || row is null || !CanSelectCandidate(row.Candidate) || !MatchesFilter(row.Candidate))
             { UpdateSelectionFeedback(); return; }
             Select(row.Candidate, toggle.IsChecked == true); _error = null; _feedback.Clear(); SelectionChanged();
         };
@@ -977,7 +980,7 @@ internal sealed class ImportDialog : IWallDialogSession
         var displayName = candidate.Source.DisplayName == candidate.Source.Member.Id
             ? ProductStrings.Get(candidate.Source.Member switch
             {
-                ClockMember => "Wall.Clock", PuzzleMember => "Wall.Puzzle", _ => "Wall.Tile",
+                ClockMember => "Wall.Clock", SearchMember => "Search.Component", PuzzleMember => "Wall.Puzzle", _ => "Wall.Tile",
             }) : candidate.Source.DisplayName;
         var diagnostics = new List<string>();
         if (_sourceData?.StartMenuSources.TryGetValue(candidate.SelectionKey, out var source) == true && source.Stale)
@@ -1105,7 +1108,7 @@ internal sealed class ImportDialog : IWallDialogSession
         if (ReferenceEquals(_tipRow, row)) ClosePreviewTip();
         row.RemoveTipHandlers?.Invoke();
         row.Toggle.Checked -= row.Changed; row.Toggle.Unchecked -= row.Changed;
-        row.Reset(); row.View?.StopTransientFeedback(); row.View?.UpdateFrame(null); row.Clock?.StopTransientFeedback();
+        row.Reset(); row.View?.StopTransientFeedback(); row.View?.UpdateFrame(null);
     }
     private void CancelPreview()
     {
@@ -2053,7 +2056,7 @@ internal sealed class ImportDialog : IWallDialogSession
         _cancel.IsEnabled = !_closed && !_dismissRequested;
         foreach (var row in _rows)
         {
-            var enabled = canSelectPreview && row.Candidate.CanAdd && MatchesFilter(row.Candidate);
+            var enabled = canSelectPreview && CanSelectCandidate(row.Candidate) && MatchesFilter(row.Candidate);
             var changed = row.Toggle.IsEnabled != enabled;
             // The toggle also renders the candidate tile. Keep it visible when selection is unavailable.
             row.Toggle.IsEnabled = enabled;
@@ -2112,6 +2115,8 @@ internal sealed class ImportDialog : IWallDialogSession
         if (InteractionBlockedReason() is { } busy) return busy;
         if (!CanSelectPreview) return PreviewContextBlockedReason();
         if (row.Candidate.ErrorCode is { } error) return ErrorText(error);
+        if (row.Candidate.Source.Member is SearchMember && !CanSelectCandidate(row.Candidate))
+            return ProductStrings.Get("Search.Duplicate");
         if (row.Candidate.FilterReason != ImportFilterReason.None) return FilterText(row.Candidate.FilterReason);
         return ProductStrings.Get("Import.NoSelectableItems");
     }
@@ -2171,6 +2176,7 @@ internal sealed class ImportDialog : IWallDialogSession
             {
                 "PACKAGE_HEIGHT_LIMIT" => "Import.LayoutHeight",
                 "PACKAGE_WIDTH_LIMIT" => "Import.LayoutWidth",
+                "SEARCH_DUPLICATE" => "Search.Duplicate",
                 "LAYOUT_LOCKED" or "LAYOUT_LOCKED_NO_SPACE" => "Wall.LayoutLocked",
                 _ => "Import.LayoutRejected",
             }));
@@ -2281,6 +2287,7 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         "InvalidTarget" => "Import.InvalidTarget", "UnsupportedProtocol" => "Import.UnsupportedProtocol",
         "SourceNotApplicable" => "Import.SourceNotApplicable",
+        "SEARCH_DUPLICATE" => "Search.Duplicate",
         "SourceChanged" => "Import.SourceChanged", "SourceTooLarge" => "Import.SourceTooLarge", "UnsafeSource" => "Import.UnsafeSource",
         "INVALID_SOURCE_GEOMETRY" or "MEMBER_SIZE_LIMIT" or "SOURCE_LAYOUT_LIMIT" => "Import.LayoutRejected",
         "CacheInvalid" or "CacheWriteFailed" => "Import.CacheUnavailable", "RefreshFailed" => "Import.RefreshFailed", _ => "Import.SourceUnavailable",

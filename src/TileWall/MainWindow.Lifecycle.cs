@@ -73,6 +73,7 @@ public sealed partial class MainWindow
 
     internal void HideWall()
     {
+        CancelSearchHandoff();
         PauseEnvironmentForHide();
         ClearTransientStatus();
         _focusCheckRetry?.Stop();
@@ -160,6 +161,8 @@ public sealed partial class MainWindow
             {
                 Activate();
                 var activated = SetForegroundWindow(hwnd);
+                if (!_modal && !_viewBlocked && !PersistenceInteractionBlocked && GetForegroundWindow() == hwnd)
+                    Surface.FocusSearch();
                 if (_traceInput) TileWall.Core.Shell.AppLog.Info("WindowFocus", $"Explicit foreground requested hwnd={hwnd} accepted={activated}");
             }
         }
@@ -323,7 +326,11 @@ public sealed partial class MainWindow
     private async Task CreateClockAsync(string? groupId, int lane)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
-        var clock = new ClockMember { Id = $"clock-{Guid.NewGuid():N}", LocalBounds = new(0, 0, 2, 2) };
+        var clock = new ClockMember
+        {
+            Id = $"clock-{Guid.NewGuid():N}", LocalBounds = MemberSizeRules.TileBounds(TileSizePreset.Medium),
+            DisplayParts = TileWall.Core.Components.ClockComponentRules.DefaultParts(TileSizePreset.Medium),
+        };
         await QueueUserMutationAsync(() =>
         {
             var error = AddDefaultMember(clock, groupId, lane);
@@ -337,6 +344,7 @@ public sealed partial class MainWindow
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
         var titleError = Surface.FinishActiveTitleEdit(save: true);
         if (titleError is not null) { Status(titleError); return false; }
+        CancelSearchHandoff();
         // A tray-opened page can be the first visible TileWall window. Reuse the
         // hidden capture entry before creating/showing its host; F preparation
         // remains asynchronous and never delays modal admission.

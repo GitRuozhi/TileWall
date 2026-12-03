@@ -1,4 +1,5 @@
 using TileWall.Core.Grid;
+using TileWall.Core.Components;
 using TileWall.Core.Import;
 
 namespace TileWall.Core.Wall;
@@ -121,6 +122,9 @@ public static class RecycleBinRules
         var selected = action.MemberIds.ToHashSet(StringComparer.Ordinal);
         var members = current.InactiveMembers.Where(member => selected.Contains(member.Id)).ToArray();
         if (members.Length != selected.Count) return new(null, WallRejection.ObjectNotFound);
+        if (members.Count(member => member is SearchMember) + current.Lanes.SelectMany(lane => lane.Groups)
+            .SelectMany(group => group.Members).Count(member => member is SearchMember) > 1)
+            return new(null, WallRejection.InvalidAction, "SEARCH_DUPLICATE");
         var identities = new HashSet<string>(StringComparer.Ordinal);
         var placed = new List<WallMember>();
         foreach (var member in members)
@@ -137,10 +141,20 @@ public static class RecycleBinRules
             placed.Add(member with { LocalBounds = bounds.Value });
         }
         var detached = current with { InactiveMembers = current.InactiveMembers.Where(member => !selected.Contains(member.Id)).ToArray() };
-        var group = new StartGroup { Id = action.NewGroupId, Title = UniqueGroupTitle(current, action.GroupTitle), Members = placed.ToArray() };
+        var group = new StartGroup
+            { Id = action.NewGroupId, Title = UniqueGroupTitle(current, action.GroupTitle), Members = placed.ToArray() };
         var budget = new WallViewportBudget(width, height, WallViewportPolicy.CompleteColumns(width, metrics),
             Math.Clamp((int)Math.Floor((height - metrics.TopMargin - metrics.Margin + metrics.Gap) / metrics.Pitch + 1e-8), 0, 256), current.Settings.FullScreen);
-        return StartMenuImportPlanner.TryPlan(detached, current.Generation, [group], metrics, budget, ImportInsertionPosition.Tail);
+        var layout = PlanPlacement(group);
+        if (!layout.Success)
+        {
+            var compact = ClockComponentRules.UpgradeGroup(group, retainFootprint: false);
+            if (!ReferenceEquals(group, compact)) layout = PlanPlacement(compact);
+        }
+        return ClockComponentRules.UpgradePlacement(layout, metrics);
+
+        WallLayoutResult PlanPlacement(StartGroup incoming) => StartMenuImportPlanner.TryPlan(detached, current.Generation,
+            [incoming], metrics, budget, ImportInsertionPosition.Tail);
     }
 
     private static bool ValidSelection(IReadOnlyList<string>? ids) => ids is { Count: > 0 } &&

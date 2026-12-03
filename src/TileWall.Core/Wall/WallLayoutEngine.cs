@@ -344,6 +344,7 @@ public static partial class WallLayoutEngine
 
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var hasSearch = false;
         foreach (var lane in document.Lanes)
         {
             if (lane?.Groups is null) { errors.Add("LANE_NULL"); continue; }
@@ -367,6 +368,11 @@ public static partial class WallLayoutEngine
                     token.ThrowIfCancellationRequested();
                     var member = members[i];
                     if (member is null) { errors.Add("MEMBER_NULL"); continue; }
+                    if (member is SearchMember)
+                    {
+                        if (hasSearch) errors.Add("SEARCH_DUPLICATE");
+                        hasSearch = true;
+                    }
                     CheckId(member.Id, ids, errors);
                     var b = member.LocalBounds;
                     ValidateMember(member, errors);
@@ -717,7 +723,7 @@ public static partial class WallLayoutEngine
         return WallRejection.None;
     }
 
-    private static int MaxMemberRowsForGroup(IReadOnlyList<StartGroup> groups, int targetIndex,
+    internal static int MaxMemberRowsForGroup(IReadOnlyList<StartGroup> groups, int targetIndex,
         int wallRows, WallMetrics metrics)
     {
         if (wallRows < 1) return 0;
@@ -991,12 +997,13 @@ public static partial class WallLayoutEngine
         TileMember tile => tile with { LocalBounds = bounds },
         PuzzleMember puzzle => puzzle with { LocalBounds = bounds },
         ClockMember clock => clock with { LocalBounds = bounds },
+        SearchMember search => search with { LocalBounds = bounds },
         _ => throw new InvalidOperationException("Unknown member type."),
     };
 
     private static void ValidateMember(WallMember member, List<string> errors)
     {
-        if (member is not (TileMember or PuzzleMember or ClockMember)) errors.Add("MEMBER_KIND");
+        if (member is not (TileMember or PuzzleMember or ClockMember or SearchMember)) errors.Add("MEMBER_KIND");
         var b = member.LocalBounds;
         if (b.Column < 0 || b.Row < 0 || b.Width < 1 || b.Height < 1 ||
             (long)b.Column + b.Width > CellsPerLane || (long)b.Row + b.Height > MaxRows)
@@ -1013,9 +1020,11 @@ public static partial class WallLayoutEngine
              !entry.RelativePath.EndsWith(entry.Kind == ManagedEntryKind.Lnk ? ".lnk" : ".url",
                  StringComparison.OrdinalIgnoreCase))) errors.Add("ENTRY_REFERENCE");
         if (member is ClockMember && member.Entry is not null) errors.Add("CLOCK_ENTRY");
-        if (member is ClockMember clock &&
-            !ClockFormatOptions.IsValid(clock.TimeFormat, clock.DateFormat))
+        if (member is ClockMember clock && !ClockComponentRules.IsValid(clock))
             errors.Add("CLOCK_FORMAT");
+        if (member is SearchMember &&
+            (member.Entry is not null || member.TargetInput is not null || member.Images is not { Kind: MemberImageSourceKind.None }))
+            errors.Add("SEARCH_COMPONENT");
         if (member is PuzzleMember puzzle)
         {
             if (!MemberSizeRules.IsPuzzleSize(b.Width, b.Height) || puzzle.Partitions is null)

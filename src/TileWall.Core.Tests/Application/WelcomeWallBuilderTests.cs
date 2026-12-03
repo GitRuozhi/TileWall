@@ -41,7 +41,9 @@ public sealed class WelcomeWallBuilderTests
         Assert.True(WallViewportPolicy.Validate(proposal, Budget(columns, rows)).Success);
         Assert.Equal(columns, proposal.Document.Columns);
         Assert.Equal(4, proposal.Document.Lanes.Sum(lane => lane.Groups.Count));
-        Assert.Equal(29, proposal.Document.EnumerateAllMembers().Count());
+        Assert.Equal(30, proposal.Document.EnumerateAllMembers().Count());
+        var search = Assert.IsType<SearchMember>(proposal.Document.Lanes[0].Groups[2].Members[^1]);
+        Assert.Equal(new TileWall.Core.Grid.GridRect(0, 2, 8, 1), search.LocalBounds);
         Assert.All(proposal.Document.EnumerateAllMembers(), member => Assert.Equal(ImageRotationInterval.Seconds5, member.RotationInterval));
         var puzzle = Assert.Single(proposal.Document.EnumerateAllMembers().OfType<PuzzleMember>());
         Assert.Equal(Gallery, puzzle.Images.Path);
@@ -97,7 +99,8 @@ public sealed class WelcomeWallBuilderTests
         var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(2, 19));
         var proposal = Assert.IsType<WallProposal>(prepared.Layout.Proposal);
         Assert.Equal(12, proposal.Document.Rows);
-        Assert.Equal(29, proposal.Document.EnumerateAllMembers().Count());
+        Assert.Equal(30, proposal.Document.EnumerateAllMembers().Count());
+        Assert.IsType<SearchMember>(proposal.Document.Lanes[0].Groups[^1].Members[^1]);
         Assert.Same(settings, proposal.Document.Settings);
         Assert.Equal(19, proposal.Document.Settings.WindowedRows);
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
@@ -205,7 +208,7 @@ public sealed class WelcomeWallBuilderTests
         var current = result.CommittedDocument!;
         Assert.Equal(before.Settings, current.Settings);
         Assert.Empty(current.InactiveMembers);
-        Assert.Equal(29, current.EnumerateAllMembers().Count());
+        Assert.Equal(30, current.EnumerateAllMembers().Count());
         var puzzle = Assert.Single(current.EnumerateAllMembers().OfType<PuzzleMember>());
         Assert.Equal(root, puzzle.TargetInput);
         Assert.Equal(ManagedEntryKind.Lnk, puzzle.Entry!.Kind);

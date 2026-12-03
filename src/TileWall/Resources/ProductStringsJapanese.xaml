@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">バージョン情報</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">デスクトップ用のタイルランチャーです。画像の調整では元のファイルを変更せず、位置と拡大率を保存します。</x:String>
-  <x:String x:Key="Clock.Create">時刻と日付を追加</x:String>
-  <x:String x:Key="Clock.Edit">時刻と日付を編集</x:String>
-  <x:String x:Key="Clock.TimeFormat">時刻の形式</x:String>
-  <x:String x:Key="Clock.DateFormat">日付の形式</x:String>
-  <x:String x:Key="Clock.FormatInvalid">対応する時刻と日付の形式を選択してください。</x:String>
-  <x:String x:Key="Clock.SizeInvalid">時計のサイズが利用可能な領域を超えています。</x:String>
-  <x:String x:Key="Clock.Time24">24 時間制（時:分）</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24 時間制（時:分:秒）</x:String>
-  <x:String x:Key="Clock.Time12">12 時間制（時:分 AM/PM）</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12 時間制（時:分:秒 AM/PM）</x:String>
-  <x:String x:Key="Clock.DateFull">年/月/日と曜日</x:String>
-  <x:String x:Key="Clock.DateNumeric">年/月/日</x:String>
-  <x:String x:Key="Clock.DateShort">月/日と曜日</x:String>
-  <x:String x:Key="Clock.DateChinese">中国語の年月日と曜日</x:String>
   <x:String x:Key="Tile.Create">新しいタイル</x:String>
   <x:String x:Key="Tile.Edit">タイルを編集</x:String>
   <x:String x:Key="Entry.Title">タイトル / 項目名</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">サイズ</x:String>
   <x:String x:Key="Wall.NextImage">次の画像</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">このアルバムにはほかに表示できる画像がありません。</x:String>
-  <x:String x:Key="Wall.NewClock">時刻と日付を追加</x:String>
+  <x:String x:Key="Wall.NewClock">時計を追加</x:String>
   <x:String x:Key="Menu.AddComponent">コンポーネントを追加</x:String>
   <x:String x:Key="Wall.Import">インポートとエクスポート</x:String>
   <x:String x:Key="Wall.Settings">設定</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">グループ {0} をドラッグ</x:String>
   <x:String x:Key="Wall.Tile">タイル</x:String>
   <x:String x:Key="Wall.Puzzle">パズル</x:String>
-  <x:String x:Key="Wall.Clock">時刻と日付</x:String>
+  <x:String x:Key="Wall.Clock">時計</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">メインディスプレイの作業領域を読み取れません。</x:String>
   <x:String x:Key="Wall.OpenFailed">ウォールデータを開けません（{0}）: {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">もう一度開く</x:String>
@@ -434,7 +420,7 @@
   <x:String x:Key="Editor.ImageRatio">画像の拡大率</x:String>
   <x:String x:Key="Editor.SelectCurrentFolder">現在のフォルダーを選択</x:String>
   <x:String x:Key="Editor.ConfirmingSource">前景画像を検証中…</x:String>
-  <x:String x:Key="Wall.TimeAndDate">時刻と日付</x:String>
+  <x:String x:Key="Wall.TimeAndDate">時計</x:String>
   <x:String x:Key="Settings.ResetHotKey">既定のショートカットに戻す（Win+`）</x:String>
   <x:String x:Key="Settings.ResetSecondaryHotKey">既定のショートカットに戻す（Win+Ctrl+`）</x:String>
   <x:String x:Key="Editor.NoImage">表示できる画像がありません</x:String>
@@ -935,4 +921,17 @@
     <x:String x:Key="Wall.CaptureRead">デスクトップの画像を読み取れませんでした。</x:String>
     <x:String x:Key="Wall.CaptureCrop">各ディスプレイの背景を切り出せませんでした。</x:String>
     <x:String x:Key="Wall.CapturePresentation">擬似アクリル背景を準備できませんでした。</x:String>
+    <x:String x:Key="Search.Input">入力してタイルを絞り込み、Enter キーで Windows 検索を開きます。</x:String>
+    <x:String x:Key="Search.DragHandle">ドラッグして絞り込みと検索を移動</x:String>
+    <x:String x:Key="Search.Component">絞り込みと検索</x:String>
+    <x:String x:Key="Search.Compact">狭い</x:String>
+    <x:String x:Key="Search.FullWidth">広い</x:String>
+    <x:String x:Key="Search.Duplicate">このウォールには絞り込みと検索のコンポーネントが既にあります。</x:String>
+    <x:String x:Key="Search.Failed">Windows 検索にキーワードを渡せませんでした。</x:String>
+    <x:String x:Key="Clock.Night">深夜</x:String>
+    <x:String x:Key="Clock.EarlyMorning">早朝</x:String>
+    <x:String x:Key="Clock.Morning">午前</x:String>
+    <x:String x:Key="Clock.Midday">正午</x:String>
+    <x:String x:Key="Clock.Afternoon">午後</x:String>
+    <x:String x:Key="Clock.Evening">夜</x:String>
 </ResourceDictionary>

@@ -392,23 +392,12 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     private static bool Supports(WallMember member, string field) => field switch
     {
         Size => member is TileMember,
-        Title => true,
         _ => member is TileMember or PuzzleMember,
     };
 
     private FrameworkElement BuildControl(string field, string[] ids, bool detail)
     {
         var members = ids.Select(id => _drafts[id].Member).ToArray();
-        if (field is Title && detail && members[0] is ClockMember clock)
-        {
-            var title = new TextBox { Text = WallMemberVisualFactory.ResolveTitle(clock), IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
-            title.TextChanging += (_, _) => Update([clock.Id], member => member with
-            {
-                Visual = member.Visual with { TitleMode = string.IsNullOrWhiteSpace(title.Text) ? MemberTitleMode.Automatic : MemberTitleMode.Manual,
-                    Title = string.IsNullOrWhiteSpace(title.Text) ? null : title.Text.Trim() },
-            }, refreshCards: false);
-            return title;
-        }
         if (detail && field is Target or Title or Foreground)
             return EmbeddedProperty(members[0].Id, field);
         return field switch

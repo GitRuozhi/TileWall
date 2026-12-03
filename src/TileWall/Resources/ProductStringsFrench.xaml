@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">À propos</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">Un lanceur de vignettes pour le bureau. Les ajustements d’image enregistrent la position et l’échelle sans modifier les fichiers d’origine.</x:String>
-  <x:String x:Key="Clock.Create">Ajouter l’heure et la date</x:String>
-  <x:String x:Key="Clock.Edit">Modifier l’heure et la date</x:String>
-  <x:String x:Key="Clock.TimeFormat">Format de l’heure</x:String>
-  <x:String x:Key="Clock.DateFormat">Format de la date</x:String>
-  <x:String x:Key="Clock.FormatInvalid">Choisissez un format d’heure et de date pris en charge.</x:String>
-  <x:String x:Key="Clock.SizeInvalid">L’horloge dépasse l’espace disponible.</x:String>
-  <x:String x:Key="Clock.Time24">24 heures (heures:minutes)</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24 heures (heures:minutes:secondes)</x:String>
-  <x:String x:Key="Clock.Time12">12 heures (heures:minutes AM/PM)</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12 heures (heures:minutes:secondes AM/PM)</x:String>
-  <x:String x:Key="Clock.DateFull">Année/mois/jour et jour de la semaine</x:String>
-  <x:String x:Key="Clock.DateNumeric">Année/mois/jour</x:String>
-  <x:String x:Key="Clock.DateShort">Mois/jour et jour de la semaine</x:String>
-  <x:String x:Key="Clock.DateChinese">Année, mois, jour et jour de la semaine chinois</x:String>
   <x:String x:Key="Tile.Create">Nouvelle vignette</x:String>
   <x:String x:Key="Tile.Edit">Modifier la vignette</x:String>
   <x:String x:Key="Entry.Title">Titre / nom de l’entrée</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">Taille</x:String>
   <x:String x:Key="Wall.NextImage">Image suivante</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">Aucune autre image n’est disponible dans cet album.</x:String>
-  <x:String x:Key="Wall.NewClock">Ajouter l’heure et la date</x:String>
+  <x:String x:Key="Wall.NewClock">Ajouter une horloge</x:String>
   <x:String x:Key="Menu.AddComponent">Ajouter un composant</x:String>
   <x:String x:Key="Wall.Import">Importer et exporter</x:String>
   <x:String x:Key="Wall.Settings">Paramètres</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">Faire glisser le groupe {0}</x:String>
   <x:String x:Key="Wall.Tile">Vignette</x:String>
   <x:String x:Key="Wall.Puzzle">Puzzle</x:String>
-  <x:String x:Key="Wall.Clock">Heure et date</x:String>
+  <x:String x:Key="Wall.Clock">Horloge</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">Impossible de lire la zone de travail de l’écran principal.</x:String>
   <x:String x:Key="Wall.OpenFailed">Impossible d’ouvrir les données du mur ({0}) : {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">Réessayer l’ouverture</x:String>
@@ -430,7 +416,7 @@
   <x:String x:Key="Editor.ImageRatio">Échelle de l’image</x:String>
   <x:String x:Key="Editor.SelectCurrentFolder">Sélectionner le dossier actuel</x:String>
   <x:String x:Key="Editor.ConfirmingSource">Vérification de l’image de premier plan…</x:String>
-  <x:String x:Key="Wall.TimeAndDate">Heure et date</x:String>
+  <x:String x:Key="Wall.TimeAndDate">Horloge</x:String>
   <x:String x:Key="Settings.ResetHotKey">Rétablir le raccourci par défaut (Win+`)</x:String>
   <x:String x:Key="Settings.ResetSecondaryHotKey">Rétablir le raccourci par défaut (Win+Ctrl+`)</x:String>
   <x:String x:Key="Editor.NoImage">Aucune image disponible</x:String>
@@ -610,7 +596,7 @@
   <x:String x:Key="Recycle.Untitled">Sans titre</x:String>
   <x:String x:Key="Recycle.KindTile">Vignette</x:String>
   <x:String x:Key="Recycle.KindPuzzle">Puzzle</x:String>
-  <x:String x:Key="Recycle.KindClock">Composant heure et date</x:String>
+  <x:String x:Key="Recycle.KindClock">Composant horloge</x:String>
   <x:String x:Key="Recycle.DeleteConfirm">Supprimer définitivement ces {0} éléments ? Ils ne pourront pas être restaurés depuis la corbeille.</x:String>
   <x:String x:Key="Recycle.OverflowConfirm">La suppression des épingles dépassera la limite de {1} éléments. Si vous continuez, les {0} éléments les plus anciens suivants seront supprimés définitivement, y compris éventuellement ceux de ce lot. Annuler laisse toute l’opération sans effet.</x:String>
   <x:String x:Key="Recycle.PhysicalRetention">Les copies précédentes nécessaires à la récupération après échec peuvent être conservées temporairement, et la récupération d’un état précédent peut faire réapparaître du contenu. Les ressources disque sont libérées à la fin de ces protections.</x:String>
@@ -931,4 +917,17 @@
     <x:String x:Key="Wall.CaptureRead">L’image du bureau n’a pas pu être lue.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Les arrière-plans des écrans n’ont pas pu être recadrés.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Impossible de préparer l’arrière-plan acrylique simulé.</x:String>
+    <x:String x:Key="Search.Input">Filtrer les vignettes. Entrée ouvre la recherche Windows.</x:String>
+    <x:String x:Key="Search.DragHandle">Faire glisser pour déplacer le composant de filtre et de recherche</x:String>
+    <x:String x:Key="Search.Component">Filtrer et rechercher</x:String>
+    <x:String x:Key="Search.Compact">Étroit</x:String>
+    <x:String x:Key="Search.FullWidth">Large</x:String>
+    <x:String x:Key="Search.Duplicate">Ce mur contient déjà un composant de filtre et de recherche.</x:String>
+    <x:String x:Key="Search.Failed">Impossible de transmettre la requête à la recherche Windows.</x:String>
+    <x:String x:Key="Clock.Night">Nuit</x:String>
+    <x:String x:Key="Clock.EarlyMorning">Aube</x:String>
+    <x:String x:Key="Clock.Morning">Matin</x:String>
+    <x:String x:Key="Clock.Midday">Midi</x:String>
+    <x:String x:Key="Clock.Afternoon">Après-midi</x:String>
+    <x:String x:Key="Clock.Evening">Soir</x:String>
 </ResourceDictionary>

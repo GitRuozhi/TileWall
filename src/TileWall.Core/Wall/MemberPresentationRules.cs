@@ -144,7 +144,8 @@ public static class MemberPresentationRules
         return (original, replacement) switch
         {
             (PuzzleMember a, PuzzleMember b) => !a.Partitions.SequenceEqual(b.Partitions),
-            (ClockMember a, ClockMember b) => a.TimeFormat != b.TimeFormat || a.DateFormat != b.DateFormat,
+            (ClockMember a, ClockMember b) => a.DisplayParts != b.DisplayParts ||
+                a.TimeFormat != b.TimeFormat || a.DateFormat != b.DateFormat,
             _ => false,
         };
     }

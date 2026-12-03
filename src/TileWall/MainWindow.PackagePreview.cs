@@ -80,7 +80,9 @@ public sealed partial class MainWindow
                 var member = projectedMembers[item.MemberId];
                 FrameworkElement view;
                 if (member is ClockMember clock)
-                    view = new ClockMemberView(clock, _metrics, rasterScale, settings.VisualStyle, initialUtcNow: instant);
+                    view = new ClockMemberView(clock, _metrics, settings.VisualStyle, initialUtcNow: instant);
+                else if (member is SearchMember)
+                    view = new SearchMemberView(settings.VisualStyle, interactive: false);
                 else
                 {
                     var frame = externalFrames.GetValueOrDefault(member.Id) ??

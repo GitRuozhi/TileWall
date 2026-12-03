@@ -209,6 +209,7 @@ public sealed partial class MainWindow
     internal void SuspendPersistenceAdmission()
     {
         _persistenceAdmissionClosed = true;
+        CancelSearchHandoff();
         YieldDeferredReclamation();
         _puzzles.SetPersistenceBusy(true);
         UpdateWallHitTesting();
@@ -279,6 +280,7 @@ public sealed partial class MainWindow
     private async Task ShutdownPersistenceCoreAsync()
     {
         _shutdownStarted = true;
+        CancelSearchHandoff();
         CloseSecondaryWalls();
         YieldDeferredReclamation();
         SuspendEnvironmentAdaptation();

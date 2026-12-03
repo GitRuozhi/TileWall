@@ -9,6 +9,9 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="TinyPinyin.Net" Version="1.0.2" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="TileWall" />
     <InternalsVisibleTo Include="TileWall.Core.Tests" />
   </ItemGroup>

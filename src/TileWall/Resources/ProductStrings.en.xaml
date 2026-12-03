@@ -94,20 +94,6 @@
   <x:String x:Key="Settings.About">About</x:String>
   <x:String x:Key="Settings.Version">TileWall {0}</x:String>
   <x:String x:Key="Settings.Description">A desktop tile launcher. Image adjustments save position and scale without changing the original files.</x:String>
-  <x:String x:Key="Clock.Create">Add time and date</x:String>
-  <x:String x:Key="Clock.Edit">Edit time and date</x:String>
-  <x:String x:Key="Clock.TimeFormat">Time format</x:String>
-  <x:String x:Key="Clock.DateFormat">Date format</x:String>
-  <x:String x:Key="Clock.FormatInvalid">Choose a supported time and date format.</x:String>
-  <x:String x:Key="Clock.SizeInvalid">The clock size exceeds the available space.</x:String>
-  <x:String x:Key="Clock.Time24">24-hour (hours:minutes)</x:String>
-  <x:String x:Key="Clock.Time24Seconds">24-hour (hours:minutes:seconds)</x:String>
-  <x:String x:Key="Clock.Time12">12-hour (hours:minutes AM/PM)</x:String>
-  <x:String x:Key="Clock.Time12Seconds">12-hour (hours:minutes:seconds AM/PM)</x:String>
-  <x:String x:Key="Clock.DateFull">Year/month/day and weekday</x:String>
-  <x:String x:Key="Clock.DateNumeric">Year/month/day</x:String>
-  <x:String x:Key="Clock.DateShort">Month/day and weekday</x:String>
-  <x:String x:Key="Clock.DateChinese">Chinese year, month, day and weekday</x:String>
   <x:String x:Key="Tile.Create">New tile</x:String>
   <x:String x:Key="Tile.Edit">Edit tile</x:String>
   <x:String x:Key="Entry.Title">Title / entry name</x:String>
@@ -198,7 +184,7 @@
   <x:String x:Key="Wall.Size">Size</x:String>
   <x:String x:Key="Wall.NextImage">Next image</x:String>
   <x:String x:Key="Wall.NextImageUnavailable">No other image is available in this album.</x:String>
-  <x:String x:Key="Wall.NewClock">Add time and date</x:String>
+  <x:String x:Key="Wall.NewClock">Add clock</x:String>
   <x:String x:Key="Menu.AddComponent">Add component</x:String>
     <x:String x:Key="Wall.Import">Import and export</x:String>
   <x:String x:Key="Wall.Settings">Settings</x:String>
@@ -230,7 +216,7 @@
   <x:String x:Key="Wall.DragGroup">Drag group {0}</x:String>
   <x:String x:Key="Wall.Tile">Tile</x:String>
   <x:String x:Key="Wall.Puzzle">Puzzle</x:String>
-  <x:String x:Key="Wall.Clock">Time and date</x:String>
+  <x:String x:Key="Wall.Clock">Clock</x:String>
   <x:String x:Key="Wall.ReadWorkAreaFailed">Cannot read the primary display work area.</x:String>
   <x:String x:Key="Wall.OpenFailed">Cannot open wall data ({0}): {1}</x:String>
   <x:String x:Key="Wall.RetryOpen">Try opening again</x:String>
@@ -430,7 +416,7 @@
     <x:String x:Key="Editor.ImageRatio">Image scale</x:String>
     <x:String x:Key="Editor.SelectCurrentFolder">Select current folder</x:String>
     <x:String x:Key="Editor.ConfirmingSource">Validating the foreground image…</x:String>
-    <x:String x:Key="Wall.TimeAndDate">Time and date</x:String>
+    <x:String x:Key="Wall.TimeAndDate">Clock</x:String>
     <x:String x:Key="Settings.ResetHotKey">Restore default shortcut (Win+`)</x:String>
     <x:String x:Key="Settings.ResetSecondaryHotKey">Restore default shortcut (Win+Ctrl+`)</x:String>
     <x:String x:Key="Editor.NoImage">No image is available</x:String>
@@ -931,4 +917,17 @@
     <x:String x:Key="Wall.CaptureRead">The desktop image could not be read.</x:String>
     <x:String x:Key="Wall.CaptureCrop">The display backgrounds could not be cropped.</x:String>
     <x:String x:Key="Wall.CapturePresentation">The simulated acrylic background could not be prepared.</x:String>
+    <x:String x:Key="Search.Input">Type to filter tiles. Press Enter to open Windows Search.</x:String>
+    <x:String x:Key="Search.DragHandle">Drag to move Filter and Search</x:String>
+    <x:String x:Key="Search.Component">Filter and Search</x:String>
+    <x:String x:Key="Search.Compact">Narrow</x:String>
+    <x:String x:Key="Search.FullWidth">Wide</x:String>
+    <x:String x:Key="Search.Duplicate">This wall already has a Filter and Search component.</x:String>
+    <x:String x:Key="Search.Failed">Windows Search could not receive the query.</x:String>
+    <x:String x:Key="Clock.Night">Late night</x:String>
+    <x:String x:Key="Clock.EarlyMorning">Early morning</x:String>
+    <x:String x:Key="Clock.Morning">Morning</x:String>
+    <x:String x:Key="Clock.Midday">Midday</x:String>
+    <x:String x:Key="Clock.Afternoon">Afternoon</x:String>
+    <x:String x:Key="Clock.Evening">Evening</x:String>
 </ResourceDictionary>
