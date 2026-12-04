@@ -204,14 +204,20 @@ public sealed partial class ImageFrameDecoder
         return best ?? throw new InvalidOperationException("ICO has no usable image frame.");
     }
 
+    private static Task<DecodedImageFrame?> DecodePlaneAsync(
+        BitmapFrame decoder, string path, long fileBytes, DateTime lastWriteUtc,
+        int rawWidth, int rawHeight, int orientedWidth, int orientedHeight,
+        int requiredWidthPx, int requiredHeightPx, CancellationToken ct, int maxEdge = MaxDecodedEdge) =>
+        DecodePlaneAsync(decoder, path, fileBytes, lastWriteUtc, rawWidth, rawHeight, orientedWidth, orientedHeight,
+            ImageDecodeSizing.Calculate(rawWidth, rawHeight, orientedWidth, orientedHeight,
+                requiredWidthPx, requiredHeightPx, maxEdge), ct);
+
     private static async Task<DecodedImageFrame?> DecodePlaneAsync(
         BitmapFrame decoder, string path, long fileBytes, DateTime lastWriteUtc,
         int rawWidth, int rawHeight, int orientedWidth, int orientedHeight,
-        int requiredWidthPx, int requiredHeightPx, CancellationToken ct, int maxEdge = MaxDecodedEdge)
+        ImageDecodeDimensions dimensions, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var dimensions = ImageDecodeSizing.Calculate(rawWidth, rawHeight, orientedWidth, orientedHeight,
-            requiredWidthPx, requiredHeightPx, maxEdge);
         var transform = dimensions.ScaledRawWidth != rawWidth || dimensions.ScaledRawHeight != rawHeight
             ? new BitmapTransform
             {

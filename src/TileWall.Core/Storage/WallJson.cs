@@ -64,6 +64,8 @@ public static class WallJson
         if (document.SchemaVersion < 6 && (!document.Settings.ActivateTaskbar || document.Settings.LayoutLocked ||
             document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.ReservedRows is not null)))
             throw new JsonException("Taskbar activation and reserved layout geometry require the current wall schema.");
+        if (document.SchemaVersion < 6 && document.EnumerateOwnedMembers().Any(member => member is CalendarMember))
+            throw new JsonException("Calendar components require wall schema 6.");
         document = document with { SchemaVersion = WallDocument.CurrentSchemaVersion };
         return Freeze(document);
     }
@@ -136,7 +138,7 @@ public static class WallJson
         return frozen switch
         {
             PuzzleMember puzzle => puzzle with { Partitions = ReadOnly(puzzle.Partitions) },
-            TileMember or ClockMember or SearchMember => frozen,
+            TileMember or ClockMember or SearchMember or CalendarMember => frozen,
             _ => throw new JsonException("Unknown member type.")
         };
     }

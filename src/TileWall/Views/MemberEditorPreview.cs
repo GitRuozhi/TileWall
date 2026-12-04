@@ -100,6 +100,15 @@ internal sealed partial class MemberEditorPreview : Grid
         Refresh(refitCamera: !IsGestureActive);
     }
 
+    internal void UpdateAnimatedFrame(PuzzleFrame? frame)
+    {
+        _latestFrame = frame;
+        if (IsGestureActive) return;
+        _frame = frame;
+        _formal.UpdateFrame(frame);
+        RefreshUnderlay();
+    }
+
     internal void FinishGesture(bool notifyCompleted = true)
         => CompleteGesture(cancel: false, notifyCompleted);
 

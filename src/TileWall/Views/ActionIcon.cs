@@ -25,7 +25,7 @@ internal static class ActionIcon
         Photo2 = "\uEB9F", GallerySet = "\uF5ED", Checkbox = "\uE739", CheckedBox = "\uE73A",
         OpenFolderHorizontal = "\uED25", Share = "\uE72D", Search = "\uE721",
         ImportAllMirrored = "\uEA53", PreviousItem = "\uE892", NextItem = "\uE893",
-        BackgroundBlur = "\uED5B", Color = "\uE790", Draw = "\uEC87", Erase = "\uE75C", Clock = "\uE121";
+        BackgroundBlur = "\uED5B", Color = "\uE790", Draw = "\uEC87", Erase = "\uE75C", Clock = "\uE121", Calendar = "\uE787";
 
     internal static FontIcon Glyph(string glyph, double size = 16) => new()
     {

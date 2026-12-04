@@ -168,7 +168,7 @@ public sealed class MemberVisualSceneTests
     }
 
     [Fact]
-    public void PuzzlePartitionsAndClockFormatsRemainPartOfTheScene()
+    public void MemberSpecificPropertiesRemainPartOfTheScene()
     {
         var puzzle = new PuzzleMember
         {
@@ -182,5 +182,7 @@ public sealed class MemberVisualSceneTests
         Assert.True(MemberPresentationRules.CanReuseVisualScene(clock, WallJson.Freeze(Document(clock)).Lanes[0].Groups[0].Members[0]));
         Assert.False(MemberPresentationRules.CanReuseVisualScene(clock, clock with { TimeFormat = "HH:mm:ss" }));
         Assert.False(MemberPresentationRules.CanReuseVisualScene(clock, clock with { DateFormat = "yyyy/M/d" }));
+        var calendar = new CalendarMember { Id = "calendar", LocalBounds = new(0, 0, 4, 6) };
+        Assert.False(MemberPresentationRules.CanReuseVisualScene(calendar, calendar with { SecondaryCalendar = "HebrewCalendar" }));
     }
 }

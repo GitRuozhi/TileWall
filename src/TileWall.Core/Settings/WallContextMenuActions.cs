@@ -30,4 +30,8 @@ public enum WallContextMenuActions : uint
     SearchFullWidth = 1 << 22,
     NewRecentlyUsedGroup = 1 << 23,
     RemoveRecentlyUsedGroup = 1 << 24,
+    NewCalendar = 1 << 25,
+    SizeExtraLarge = 1 << 26,
+    SecondaryCalendar = 1 << 27,
+    SizeCalendar6x8 = 1 << 28,
 }

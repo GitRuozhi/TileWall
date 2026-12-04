@@ -325,7 +325,7 @@ public static partial class WallLayoutEngine
             document.Lanes.Count != document.Columns) return [.. errors, "WALL_STRUCTURE"];
         if (document.Settings is null) errors.Add("SETTINGS_NULL");
         else if (!Enum.IsDefined(document.Settings.AnchorCorner) || !Enum.IsDefined(document.Settings.LanguageMode)
-            || !Enum.IsDefined(document.Settings.VisualStyle) || !Enum.IsDefined(document.Settings.DefaultTileSize) ||
+            || !Enum.IsDefined(document.Settings.VisualStyle) || !MemberSizeRules.TilePresets.Contains(document.Settings.DefaultTileSize) ||
             !Enum.IsDefined(document.Settings.ThemeMode) || !Enum.IsDefined(document.Settings.BackgroundMode) ||
             !Enum.IsDefined(document.Settings.DefaultTileBackground))
             errors.Add("SETTINGS_ENUM");
@@ -1071,12 +1071,13 @@ public static partial class WallLayoutEngine
         PuzzleMember puzzle => puzzle with { LocalBounds = bounds },
         ClockMember clock => clock with { LocalBounds = bounds },
         SearchMember search => search with { LocalBounds = bounds },
+        CalendarMember calendar => calendar with { LocalBounds = bounds },
         _ => throw new InvalidOperationException("Unknown member type."),
     };
 
     private static void ValidateMember(WallMember member, List<string> errors)
     {
-        if (member is not (TileMember or PuzzleMember or ClockMember or SearchMember)) errors.Add("MEMBER_KIND");
+        if (member is not (TileMember or PuzzleMember or ClockMember or SearchMember or CalendarMember)) errors.Add("MEMBER_KIND");
         var b = member.LocalBounds;
         if (b.Column < 0 || b.Row < 0 || b.Width < 1 || b.Height < 1 ||
             (long)b.Column + b.Width > CellsPerLane || (long)b.Row + b.Height > MaxRows)
@@ -1098,6 +1099,8 @@ public static partial class WallLayoutEngine
         if (member is SearchMember &&
             (member.Entry is not null || member.TargetInput is not null || member.Images is not { Kind: MemberImageSourceKind.None }))
             errors.Add("SEARCH_COMPONENT");
+        if (member is CalendarMember calendar && !CalendarComponentRules.HasValidContent(calendar))
+            errors.Add("CALENDAR_COMPONENT");
         if (member is PuzzleMember puzzle)
         {
             if (!MemberSizeRules.IsPuzzleSize(b.Width, b.Height) || puzzle.Partitions is null)

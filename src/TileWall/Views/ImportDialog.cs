@@ -187,7 +187,13 @@ internal sealed class ImportDialog : IWallDialogSession
         _clockTimer = owner.DispatcherQueue.CreateTimer(); _clockTimer.Interval = TimeSpan.FromSeconds(1);
         _clockTimer.Tick += (_, _) =>
         {
-            foreach (var row in _rows) row.Clock?.Refresh(DateTimeOffset.Now);
+            var instant = DateTimeOffset.Now;
+            var today = CalendarMemberView.LocalDate(instant);
+            foreach (var row in _rows)
+            {
+                row.Clock?.Refresh(instant);
+                row.Calendar?.RefreshDate(today);
+            }
             TracePreviewPreparationProgress();
         };
         var budget = OwnedDialogWindow.ContentBudget(owner, previewPage: true);
@@ -888,8 +894,13 @@ internal sealed class ImportDialog : IWallDialogSession
         host.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var card = new Grid { Width = item.Bounds.Width, Height = item.Bounds.Height };
         var isPuzzle = member is PuzzleMember;
-        PuzzleCanvasView? view = null; ClockMemberView? clock = null;
+        PuzzleCanvasView? view = null; ClockMemberView? clock = null; CalendarMemberView? calendar = null;
         if (member is ClockMember clockMember) { clock = new ClockMemberView(clockMember, _metrics, _style); card.Children.Add(clock); }
+        else if (member is CalendarMember calendarMember)
+        {
+            calendar = WallMemberVisualFactory.CreateCalendar(calendarMember, _metrics, _style);
+            card.Children.Add(calendar);
+        }
         else if (member is SearchMember) card.Children.Add(new SearchMemberView(_style, interactive: false));
         else { view = WallMemberVisualFactory.Create(member, null, _metrics, _dialog.XamlRoot?.RasterizationScale ?? 1, _style,
             interactive: false, externalInteraction: !isPuzzle, targetIsFolder: candidate.Source.TargetKind == ImportTargetKind.Folder,
@@ -933,7 +944,7 @@ internal sealed class ImportDialog : IWallDialogSession
             { UpdateSelectionFeedback(); return; }
             Select(row.Candidate, toggle.IsChecked == true); _error = null; _feedback.Clear(); SelectionChanged();
         };
-        row = new(candidate, member, view, clock, host, toggle, changed, interaction.Reset, selection) { IconStamp = IconStamp(candidate) };
+        row = new(candidate, member, view, clock, calendar, host, toggle, changed, interaction.Reset, selection) { IconStamp = IconStamp(candidate) };
         var tipRow = row;
         PointerEventHandler pointerInside = (_, args) => TrackPreviewPointer(tipRow, args);
         PointerEventHandler pointerOutside = (_, _) =>
@@ -995,7 +1006,8 @@ internal sealed class ImportDialog : IWallDialogSession
         var displayName = candidate.Source.DisplayName == candidate.Source.Member.Id
             ? ProductStrings.Get(candidate.Source.Member switch
             {
-                ClockMember => "Wall.Clock", SearchMember => "Search.Component", PuzzleMember => "Wall.Puzzle", _ => "Wall.Tile",
+                ClockMember => "Wall.Clock", CalendarMember => "Wall.Calendar", SearchMember => "Search.Component",
+                PuzzleMember => "Wall.Puzzle", _ => "Wall.Tile",
             }) : candidate.Source.DisplayName;
         var diagnostics = new List<string>();
         if (_sourceData?.StartMenuSources.TryGetValue(candidate.SelectionKey, out var source) == true && source.Stale)
@@ -1174,7 +1186,7 @@ internal sealed class ImportDialog : IWallDialogSession
 
     private void StartRowImage(CandidateRow row)
     {
-        if (_closed || _dismissRequested || _readsSuspended || _adding || _reading || _sourceData is null || row.Member is ClockMember) return;
+        if (_closed || _dismissRequested || _readsSuspended || _adding || _reading || _sourceData is null || row.Member is ClockMember or CalendarMember) return;
         if (!_previewMemberItems.TryGetValue(row.Candidate.SelectionKey, out var item) || item.Candidate is not { } projected ||
             BuildPreviewImageWork(projected, item, _sourceData) is not { } descriptor) return;
         if (row.RequestKey != descriptor.WorkKey && row.ShowingShellPreview)
@@ -2452,13 +2464,15 @@ internal sealed class ImportDialog : IWallDialogSession
         MemberImageDisplay? AutomaticDisplay = null);
     private sealed record PreviewTargetInference(string SourceFact, TargetImageSourceResult? Result);
     private enum PreviewImageOutcome { Frame, NoImageOrFallback, Failed }
-    private sealed class CandidateRow(ImportProjectedCandidate candidate, WallMember member, PuzzleCanvasView? view, ClockMemberView? clock,
+    private sealed class CandidateRow(ImportProjectedCandidate candidate, WallMember member, PuzzleCanvasView? view,
+        ClockMemberView? clock, CalendarMemberView? calendar,
         Grid host, ToggleButton toggle, RoutedEventHandler changed, Action reset, (Border Outline, Border Check)[] selection)
     {
         public ImportProjectedCandidate Candidate { get; set; } = candidate;
         public WallMember Member { get; set; } = member;
         public PuzzleCanvasView? View { get; } = view;
         public ClockMemberView? Clock { get; } = clock;
+        public CalendarMemberView? Calendar { get; } = calendar;
         public Grid Host { get; } = host;
         public ToggleButton Toggle { get; } = toggle;
         public RoutedEventHandler Changed { get; } = changed;

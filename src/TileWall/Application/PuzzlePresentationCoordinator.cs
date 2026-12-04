@@ -16,7 +16,7 @@ internal sealed record AutomaticIconSeriesBinding(WallMember Member, PreparedAut
     Func<bool> StillCurrent);
 
 /// <summary>Owns shared tile/puzzle frames and animation clocks; persisted state belongs to WallSession.</summary>
-internal sealed class PuzzlePresentationCoordinator : IDisposable
+internal sealed partial class PuzzlePresentationCoordinator : IDisposable
 {
     private sealed class State(WallMember member)
     {
@@ -24,6 +24,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         public PuzzleFrame? Frame;
         public PuzzleFrame? NextFrame;
         public PuzzleFrame? PreviousFrame;
+        public MemberImagePlayback? AnimatedImage;
         public MemberSwitchCapture? Capture;
         public MemberCarouselRuntime Runtime = new(false, 0, [], null);
         public IReadOnlyList<string>? Candidates;
@@ -134,6 +135,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
                 AddFrame(state.Frame);
                 AddFrame(state.NextFrame);
                 AddFrame(state.PreviousFrame);
+                AddFrame(state.AnimatedImage?.Current);
             }
             foreach (var seed in _recentSeedFrames.Values)
             {
@@ -216,10 +218,16 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         : null;
 
     /// <summary>Visibility controls presentation and carousel commits; the wall owns every current frame.</summary>
-    public void SetVisibleMembers(IReadOnlySet<string> ids)
+    public void SetVisibleMembers(IReadOnlySet<string> ids, IReadOnlySet<string> animationIds)
     {
         ArgumentNullException.ThrowIfNull(ids);
-        if (_disposed || _stopping || _visibleMembers.SetEquals(ids)) return;
+        if (_disposed || _stopping) return;
+        if (!_animationVisibleMembers.SetEquals(animationIds))
+        {
+            _animationVisibleMembers = new HashSet<string>(animationIds, StringComparer.Ordinal);
+            RefreshAnimatedImages();
+        }
+        if (_visibleMembers.SetEquals(ids)) return;
         var previous = _visibleMembers;
         _visibleMembers = new HashSet<string>(ids, StringComparer.Ordinal);
         foreach (var state in _states.Values)
@@ -275,6 +283,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             foreach (var state in _states.Values) Cancel(state);
             foreach (var seed in _recentSeedFrames.Values) seed.Request?.Cancel();
         }
+        RefreshAnimatedImages();
         QueueCheck(false);
     }
 
@@ -304,7 +313,12 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
 
     private void ApplyAnimationPreference()
     {
-        _animationsEnabled = ReadAnimationsEnabled();
+        var enabled = ReadAnimationsEnabled();
+        if (enabled != _animationsEnabled)
+        {
+            _animationsEnabled = enabled;
+            RefreshAnimatedImages();
+        }
         if (_animationsEnabled) return;
         foreach (var state in _states.Values.ToArray())
             if (state.Flipping) FinishFlip(state);
@@ -399,6 +413,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
                 if (partitionsChanged && state.Flipping) FinishFlip(state);
                 if (changed || sizeChanged || qualityChanged || blurChanged || selectedChanged && !state.Persisting)
                 {
+                    StopAnimatedImage(state);
                     Cancel(state);
                     // A captured next image is already the committed carousel image. Never
                     // leave its old half-frame behind when editing or replacing a source.
@@ -455,6 +470,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             }
             Trace("HideCancelOrSuspend");
         }
+        RefreshAnimatedImages();
         CancelUnusedGalleryRequests();
         UpdateAnimationClock();
         QueueCheck(gate == MemberCarouselGate.Ready && previousGate == MemberCarouselGate.Hidden);
@@ -510,6 +526,9 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         if (_disposed || _stopping) return;
         _timer.Stop();
         if (!_preparationAllowed) return;
+        // Also covers OS versions without the preference-change event.
+        if (_gate == MemberCarouselGate.Ready) ApplyAnimationPreference();
+        RefreshAnimatedImages();
         foreach (var seed in _recentSeedFrames.Values.ToArray())
             if (!seed.Prepared && seed.Request is null) TrackWork(PrepareRecentSeedFrameAsync(seed));
         EnsureAutomaticPreparationWave();
@@ -532,8 +551,6 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         if (_persistenceBusy || _gate != MemberCarouselGate.Ready) { ScheduleWake(wake); return; }
         explicitCheck = _queuedExplicit;
         _queuedExplicit = false;
-        // Also covers OS versions without the preference-change event.
-        ApplyAnimationPreference();
         CheckAutomaticSeriesBatch(explicitCheck, ref wake);
         if (_persistenceBusy || _automaticBatchPersisting) { ScheduleWake(wake); return; }
         foreach (var state in _states.Values.ToArray())
@@ -1154,7 +1171,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
             frame.CanonicalPath, DateTimeOffset.UtcNow) : null;
         if (!await PersistCaptureAsync(state) || !Current(state, generation)) return;
         state.NextFrame = frame;
-        _animationsEnabled = ReadAnimationsEnabled();
+        ApplyAnimationPreference();
         // Menu-only requests publish the committed frame immediately; invisible
         // wall regions do not run an animation clock.
         if (state.PreviousFrame is null || !_animationsEnabled || !IsPresented(state.Member.Id))
@@ -1267,6 +1284,7 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
 
     private void ReleaseFrames(State state)
     {
+        StopAnimatedImage(state);
         Cancel(state);
         state.Frame = state.NextFrame = state.PreviousFrame = null;
         state.Capture = null;
@@ -1308,7 +1326,8 @@ internal sealed class PuzzlePresentationCoordinator : IDisposable
         Trace($"Residency members={memory.Members} frames={memory.Frames} bitmaps={memory.Bitmaps} xamlBitmapBytes={memory.PixelBytes}");
     }
 
-    internal bool HasPendingPresentationWork => _work.Any(task => !task.IsCompleted);
+    internal bool HasPendingPresentationWork => _work.Any(task => !task.IsCompleted) ||
+        _states.Values.Any(state => state.AnimatedImage?.HasPendingRead == true);
 
     private void TrackWork(Task task)
     {

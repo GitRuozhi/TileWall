@@ -23,30 +23,41 @@ public sealed class WallPackageExportTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Theory]
-    [InlineData(2)]
-    [InlineData(4)]
-    public async Task ComponentsRoundTripWithoutLaunchEntries(int sourceClockHeight)
+    [InlineData(2, 4, 4, null)]
+    [InlineData(4, 4, 6, "PersianCalendar")]
+    [InlineData(4, 4, 6, "GregorianCalendar")]
+    [InlineData(2, 6, 8, "HebrewCalendar")]
+    public async Task ComponentsRoundTripWithoutLaunchEntries(int sourceClockHeight, int calendarWidth, int calendarHeight,
+        string? secondaryCalendar)
     {
         var files = new LocalFileStore();
         var root = Path.Combine(_directory, "components");
         var store = new WallStore(files, new FakeLinkFileService(files), root);
-        var initial = WallDocument.Empty(1, 8);
+        var initial = WallDocument.Empty(1, calendarWidth == 6 ? 12 : 8);
         Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
         var search = new SearchMember { Id = "search", LocalBounds = new(0, 0, 8, 1) };
         var clock = new ClockMember { Id = "time", LocalBounds = new(0, 1, 4, sourceClockHeight),
             DisplayParts = ClockDisplayParts.Digital | ClockDisplayParts.Alternate };
+        var calendar = new CalendarMember
+        {
+            Id = "calendar",
+            LocalBounds = calendarWidth == 6 ? new(0, 1 + sourceClockHeight, calendarWidth, calendarHeight)
+                : new(4, 1, calendarWidth, calendarHeight),
+            SecondaryCalendar = secondaryCalendar,
+        };
         var proposed = initial with
         {
             Generation = 1,
-            Lanes = [new() { Groups = [new() { Id = "components", Members = [search, clock] }] }],
+            Lanes = [new() { Groups = [new() { Id = "components", Members = [search, clock, calendar] }] }],
         };
         var committed = Assert.IsType<WallDocument>(store.Commit(initial, new(0, proposed, [])).CommittedDocument);
         var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException(),
             (_, _, _) => Task.FromResult(false));
         var path = Path.Combine(_directory, "components.zip");
-        using var snapshot = store.CapturePackageSnapshot(committed, 1, [search.Id, clock.Id]);
+        string[] selected = [search.Id, clock.Id, calendar.Id];
+        using var snapshot = store.CapturePackageSnapshot(committed, 1, selected);
         snapshot.CompleteAutomaticImages();
-        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.3");
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.5");
         Assert.True(written.Status == WallPackageWriteStatus.Saved, $"{written.Status}: {written.Diagnostic}");
         var read = await reader.ReadPreviewAsync(path);
         Assert.Equal(WallPackageReadStatus.Valid, read.Status);
@@ -55,22 +66,72 @@ public sealed class WallPackageExportTests : IDisposable
         Assert.Equal(new WallPackageBounds(0, 0, 8, 1), preview.Content.Members[0].LocalBounds);
         Assert.Equal(new WallPackageBounds(0, 1, 4, sourceClockHeight), preview.Content.Members[1].LocalBounds);
         Assert.Equal(clock.DisplayParts, preview.Content.Members[1].DisplayParts);
+        Assert.Contains(preview.Content.Members, member => member.Id == calendar.Id && member.Kind == "calendar" &&
+            member.LocalBounds == (WallPackageBounds)calendar.LocalBounds && member.EntryKind is null &&
+            member.SecondaryCalendar == secondaryCalendar);
         Assert.Single(preview.Manifest.Files);
 
-        var sourceGroup = new ImportSourceGroup("components", "Components", 0) { MemberCount = 2 };
+        var sourceGroup = new ImportSourceGroup("components", "Components", 0) { MemberCount = selected.Length };
         var candidates = preview.Content.Members.Select(member => new ImportSourceCandidate(member.Id, member.Id, member.ToMember())
         {
             SourceKind = ImportPageSourceKind.WallPackage,
             Policy = ImportSourcePolicy.Attributed,
             SourceGroup = sourceGroup,
+            HasLaunchTarget = false,
             HasRecordedPosition = true,
             HasRecordedSize = true,
         }).ToArray();
         var projection = ImportSourcePlanner.Project(initial, candidates);
-        var plan = ImportSourcePlanner.TryPlan(initial, initial.Generation, projection, [search.Id, clock.Id], new(1, 1));
+        var plan = ImportSourcePlanner.TryPlan(initial, initial.Generation, projection, selected, new(1, 1));
         var imported = Assert.IsType<WallProposal>(plan.Proposal).Document.EnumerateAllMembers();
         Assert.Equal(new GridRect(0, 1, 4, 2), Assert.Single(imported.OfType<ClockMember>()).LocalBounds);
         Assert.Equal(search.LocalBounds, Assert.Single(imported.OfType<SearchMember>()).LocalBounds);
+        var importedCalendar = Assert.Single(imported.OfType<CalendarMember>());
+        Assert.Equal(calendar.LocalBounds, importedCalendar.LocalBounds);
+        Assert.Equal(calendar.SecondaryCalendar, importedCalendar.SecondaryCalendar);
+    }
+
+    [Fact]
+    public async Task AnimatedSingleImageKeepsItsOriginalBytesAfterPackageRoundTripAndReopen()
+    {
+        var gif = Convert.FromBase64String("R0lGODlhDAAIAPIAAAAAAOYeLRTIXyBz9fq+HAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEBAAAh+QQFRgAAACwAAAAABgAIAAAIDgADCBxIsKDBgwgTDgwIACH5BAktAAAALAQAAAAIAAgAAAgYAAEIGEhQgMCCAw8iVFiQIUGHCRFGlBgQACH5BA1aAAAALAQAAgAEAAQAAAgJAAcIHEiw4ICAACH5BAVBAAAALAkAAgACAAMAAAgGAAkIHBgQADs=");
+        var files = new LocalFileStore();
+        var links = new FakeLinkFileService(files);
+        var sender = new WallStore(files, links, Path.Combine(_directory, "animation-sender"));
+        var receiver = new WallStore(files, links, Path.Combine(_directory, "animation-receiver"));
+        var initial = WallDocument.Empty(1, 8);
+        Assert.Equal(WallOpenStatus.Loaded, sender.InitializeFresh(initial).Status);
+        Assert.Equal(WallOpenStatus.Loaded, receiver.InitializeFresh(initial).Status);
+        var asset = PreparedMediaAsset.FromVerifiedImage(gif, ".gif");
+        var tile = new TileMember { Id = "animated", LocalBounds = new(0, 0, 2, 2),
+            Images = new() { Kind = MemberImageSourceKind.Single, Media = asset.Reference } };
+        var committed = Assert.IsType<WallDocument>(sender.Commit(initial, new(0, initial with
+        {
+            Generation = 1,
+            Lanes = [new() { Groups = [new() { Id = "gifs", Members = [tile] }] }],
+        }, [], [asset])).CommittedDocument);
+
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException(),
+            (bytes, extension, _) => Task.FromResult(extension == ".gif" && bytes.Span.SequenceEqual(gif)));
+        var path = Path.Combine(_directory, "animated.zip");
+        using var snapshot = sender.CapturePackageSnapshot(committed, 1, [tile.Id]);
+        snapshot.CompleteAutomaticImages();
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.5");
+        Assert.True(written.Status == WallPackageWriteStatus.Saved, written.Diagnostic);
+        var read = await reader.ReadPreviewAsync(path);
+        Assert.Equal(WallPackageReadStatus.Valid, read.Status);
+        var preview = read.Preview!;
+        var proposed = preview.Content.ToDocument() with { Generation = 1 };
+        var packagedMedia = Assert.IsType<ManagedMediaReference>(Assert.Single(proposed.EnumerateAllMembers()).Images.Media);
+        using var session = await reader.OpenImportAsync(preview);
+        var prepared = await session.PrepareResourcesAsync([packagedMedia], []);
+        Assert.Equal(asset.Reference, Assert.Single(prepared.MediaAssets).Reference);
+        var result = receiver.Commit(initial, new(0, proposed, [], prepared.MediaAssets));
+        Assert.Equal(WallCommitStatus.Committed, result.Status);
+        var reopened = Assert.IsType<WallDocument>(receiver.Open().Document);
+        var original = Assert.IsType<ManagedMediaReference>(Assert.Single(reopened.EnumerateAllMembers()).Images.Media);
+        Assert.Equal(asset.Reference, original);
+        Assert.Equal(gif, File.ReadAllBytes(receiver.ManagedMediaPath(original)));
     }
 
     private (WallStore Store, WallDocument Document, string Root, WallPackageReader Reader) Seed(

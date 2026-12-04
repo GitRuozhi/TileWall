@@ -182,7 +182,8 @@ public sealed partial class WallImageService
         StartImageRequest(token => LoadBackgroundCoreAsync(media, sourcePath, widthPixels, heightPixels, token), ct,
             new WallBackgroundResult(null, null, WallImageStatus.Cancelled));
 
-    private (FileStream? Lease, string? Diagnostic) OpenVerifiedMedia(string path, ManagedMediaReference media)
+    private (FileStream? Lease, string? Diagnostic) OpenVerifiedMedia(string path, ManagedMediaReference media,
+        Func<FileStream, bool>? acceptsHeader = null)
     {
         FileStream? lease = null;
         try
@@ -195,6 +196,7 @@ public sealed partial class WallImageService
             // and cache acceptance. The decoder must read this same file version.
             lease = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (lease.Length != media.Length) return (null, "ManagedMediaLengthMismatch");
+            if (acceptsHeader is not null && !acceptsHeader(lease)) return (null, "UnsupportedMediaHeader");
             var actualHash = Convert.ToHexString(SHA256.HashData(lease));
             lease.Position = 0;
             if (actualHash != media.Sha256) return (null, "ManagedMediaHashMismatch");

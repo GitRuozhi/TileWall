@@ -60,6 +60,8 @@ public sealed class WallPackageReader(
             var format = legacy ? manifest.FormatVersion : null;
             var content = WallPackageJson.Deserialize<WallPackageContent>(wallBytes, format);
             WallPackageJson.ValidateContent(content, limits, token);
+            if (legacy && content.Members.Any(member => member.Kind == "calendar"))
+                return new(WallPackageReadStatus.UnsupportedFormat, null, "Calendar components require the current wall package structure.");
             if (format is null or >= 5 && content.Members.Any(member =>
                 member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null))
                 throw new InvalidDataException("An automatic package source requires a complete embedded series.");

@@ -1,8 +1,9 @@
+using TileWall.Core.Components;
 using TileWall.Core.Grid;
 
 namespace TileWall.Core.Wall;
 
-public enum TileSizePreset { Small, Medium, Wide, Large }
+public enum TileSizePreset { Small, Medium, Wide, Large, ExtraLarge, Calendar6x8 }
 
 /// <summary>Shared creation, editing and persistence size contract.</summary>
 public static class MemberSizeRules
@@ -15,6 +16,9 @@ public static class MemberSizeRules
     public const int PuzzleMinimumRows = 2;
     public const int PuzzleMaximumColumns = 8;
     public const int PuzzleMaximumRows = 12;
+    public static IReadOnlyList<TileSizePreset> TilePresets { get; } = Array.AsReadOnly<TileSizePreset>(
+        [TileSizePreset.Small, TileSizePreset.Medium, TileSizePreset.Wide, TileSizePreset.Large]);
+
     public static GridRect TileBounds(TileSizePreset preset) => preset switch
     {
         TileSizePreset.Small => new(0, 0, 1, 1),
@@ -32,6 +36,7 @@ public static class MemberSizeRules
         TileMember => IsTileSize(member.LocalBounds.Width, member.LocalBounds.Height),
         PuzzleMember puzzle => IsPuzzleSize(puzzle.LocalBounds.Width, puzzle.LocalBounds.Height) && puzzle.Partitions is not null && puzzle.Partitions.All(p => IsPartitionSize(p.Width, p.Height)),
         SearchMember search => search.LocalBounds.Height == 1 && search.LocalBounds.Width is 4 or 8,
+        CalendarMember calendar => CalendarComponentRules.IsSize(calendar.LocalBounds.Size),
         null => false,
         _ => true,
     };

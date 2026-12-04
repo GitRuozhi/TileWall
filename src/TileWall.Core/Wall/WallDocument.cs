@@ -254,6 +254,7 @@ public sealed record ImportSourceMetadata
 [JsonDerivedType(typeof(PuzzleMember), "puzzle")]
 [JsonDerivedType(typeof(ClockMember), "clock")]
 [JsonDerivedType(typeof(SearchMember), "search")]
+[JsonDerivedType(typeof(CalendarMember), "calendar")]
 public abstract record WallMember
 {
     [JsonExtensionData]
@@ -293,4 +294,12 @@ public sealed record ClockMember : WallMember
 public sealed record SearchMember : WallMember
 {
     public SearchMember() => Images = new() { Kind = MemberImageSourceKind.None };
+}
+
+public sealed record CalendarMember : WallMember
+{
+    public CalendarMember() => Images = new() { Kind = MemberImageSourceKind.None };
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SecondaryCalendar { get; init; }
 }

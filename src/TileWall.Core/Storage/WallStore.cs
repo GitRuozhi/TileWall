@@ -1689,6 +1689,7 @@ public sealed partial class WallStore
                         PuzzleMember puzzle => puzzle with { Entry = entry },
                         ClockMember clock => clock with { Entry = entry },
                         SearchMember search => search with { Entry = entry },
+                        CalendarMember calendar => calendar with { Entry = entry },
                         _ => throw new InvalidDataException("Unknown member type.")
                     }
                     : m).ToArray()

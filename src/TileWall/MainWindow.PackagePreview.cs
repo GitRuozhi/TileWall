@@ -84,6 +84,8 @@ public sealed partial class MainWindow
                 FrameworkElement view;
                 if (member is ClockMember clock)
                     view = new ClockMemberView(clock, _metrics, settings.VisualStyle, initialUtcNow: instant);
+                else if (member is CalendarMember calendar)
+                    view = WallMemberVisualFactory.CreateCalendar(calendar, _metrics, settings.VisualStyle, instant: instant);
                 else if (member is SearchMember)
                     view = new SearchMemberView(settings.VisualStyle, interactive: false);
                 else

@@ -19,7 +19,7 @@ internal sealed class ClockMemberView : Grid
     private const double SecondsSize = 48;
     private const double MediumDaypartSpacing = 2;
     private const double WideDaypartSpacing = 0;
-    private static readonly FontFamily ClockFont = new("ms-appx:///Assets/Fonts/RobotoCondensed.ttf#Roboto Condensed");
+    internal static readonly FontFamily ClockFont = new("ms-appx:///Assets/Fonts/RobotoCondensed.ttf#Roboto Condensed");
 
     private readonly ClockMember _member;
     private readonly WallMetrics _metrics;

@@ -1,4 +1,5 @@
 using TileWall.Core.Application;
+using TileWall.Core.Components;
 using TileWall.Core.Entries;
 using TileWall.Core.Grid;
 using TileWall.Core.Storage;
@@ -69,6 +70,70 @@ public sealed class RecycleBinOnDemandTests
             throw new InvalidOperationException(string.Join("; ", committed.Diagnostics));
         var stored = committed.CommittedDocument;
         return (store, files, links, root, stored.ActiveView(), stored);
+    }
+
+    [Theory]
+    [InlineData(TileSizePreset.ExtraLarge)]
+    [InlineData(TileSizePreset.Calendar6x8)]
+    public async Task CalendarSizeAndSecondaryCalendarSurviveReopenAndRecycleRestoration(TileSizePreset preset)
+    {
+        var (_, files, links, root, _, _) = SeedRecycleBin([]);
+        var session = Open();
+        var calendar = new CalendarMember { Id = "calendar", LocalBounds = CalendarComponentRules.Bounds(CalendarComponentRules.DefaultSize) };
+        Apply(new AddMemberAction(session.Current.Generation, calendar, "active-group"));
+        var placed = Assert.IsType<CalendarMember>(Assert.Single(session.Current.EnumerateAllMembers(), member => member.Id == calendar.Id));
+        Assert.Equal(new GridSize(4, 4), placed.LocalBounds.Size);
+        Assert.Null(placed.SecondaryCalendar);
+        var size = CalendarComponentRules.Bounds(preset).Size;
+        Apply(new ReplaceMemberAction(session.Current.Generation, calendar.Id, placed with
+        {
+            LocalBounds = placed.LocalBounds with { Width = size.Columns, Height = size.Rows },
+        }));
+        var resized = Assert.IsType<CalendarMember>(Assert.Single(session.Current.EnumerateAllMembers(), member => member.Id == calendar.Id));
+        Apply(new ReplaceMemberAction(session.Current.Generation, calendar.Id, resized with
+        {
+            SecondaryCalendar = "HebrewCalendar",
+        }));
+
+        session = Open();
+        var reopened = Assert.IsType<CalendarMember>(Assert.Single(session.Current.EnumerateAllMembers(), member => member.Id == calendar.Id));
+        Assert.Equal(size, reopened.LocalBounds.Size);
+        Assert.Equal("HebrewCalendar", reopened.SecondaryCalendar);
+        await ApplyRecycleAsync(new UnpinMemberAction(session.Current.Generation, calendar.Id));
+
+        session = Open();
+        Assert.DoesNotContain(session.Current.EnumerateAllMembers(), member => member.Id == calendar.Id);
+        await ApplyRecycleAsync(new RestoreRecycledMembersAction(session.Current.Generation, [calendar.Id],
+            "restored-calendars", "Restored", new Dictionary<string, string>()));
+
+        var restored = Assert.IsType<CalendarMember>(Assert.Single(Open().Current.EnumerateAllMembers(), member => member.Id == calendar.Id));
+        Assert.Equal(reopened.LocalBounds.Size, restored.LocalBounds.Size);
+        Assert.Equal(reopened.SecondaryCalendar, restored.SecondaryCalendar);
+        Assert.Null(restored.Entry);
+        Assert.Equal(MemberImageSourceKind.None, restored.Images.Kind);
+
+        WallSession Open()
+        {
+            var opened = new WallSession(root, files, links);
+            Assert.Equal(WallOpenStatus.Loaded, opened.Open(1, 40).Status);
+            opened.ConfigureAsyncExecution(new InlineExecutor(), _ => Task.CompletedTask);
+            return opened;
+        }
+
+        void Apply(WallAction action) => Save(WallLayoutEngine.TryApply(session.Current, action, 1000, 1000));
+
+        async Task ApplyRecycleAsync(WallAction action)
+        {
+            var snapshot = await session.ReadRecycleBinAsync(session.Current.Generation);
+            Save(RecycleBinRules.Propose(session.Current, snapshot, action, 1000, 1000));
+        }
+
+        void Save(WallLayoutResult result)
+        {
+            Assert.True(result.Success, result.Detail);
+            var saved = session.Commit(result.Proposal!);
+            Assert.True(saved.Committed, string.Join("; ", saved.Diagnostics));
+        }
     }
 
     [Fact]

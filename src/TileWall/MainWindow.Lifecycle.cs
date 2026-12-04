@@ -4,6 +4,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using TileWall.Core.Components;
 using TileWall.Core.Wall;
 using TileWall.Core.Shell;
 using TileWall.Core.Entries;
@@ -336,6 +337,21 @@ public sealed partial class MainWindow
         await QueueUserMutationAsync(() =>
         {
             var error = AddDefaultMember(clock, groupId, lane);
+            if (error is not null) Status(error);
+            return Task.CompletedTask;
+        });
+    }
+
+    private Task CreateCalendarAsync(string? groupId, int lane)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return Task.CompletedTask;
+        return QueueUserMutationAsync(() =>
+        {
+            var error = AddDefaultMember(new CalendarMember
+            {
+                Id = $"calendar-{Guid.NewGuid():N}",
+                LocalBounds = MemberSizeRules.TileBounds(CalendarComponentRules.DefaultSize),
+            }, groupId, lane);
             if (error is not null) Status(error);
             return Task.CompletedTask;
         });

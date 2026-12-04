@@ -22,7 +22,7 @@ using TileWall.Shell.Interop;
 namespace TileWall.Views;
 
 /// <summary>One property/layout draft and one save transaction for ordinary tiles and puzzles.</summary>
-internal sealed class SharedMemberEditorDialog : IWallDialogSession
+internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
 {
     internal static IReadOnlyList<(TileSizePreset Preset, string Glyph)> TilePresets { get; } =
         [(TileSizePreset.Small, ActionIcon.PresetSmall), (TileSizePreset.Medium, ActionIcon.PresetMedium),
@@ -447,6 +447,7 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
                 if (_previewClosing)
                 {
                     _targetFeedbackFrame?.TrySetResult();
+                    StopPreviewAnimation();
                     CancelRequest(); CancelThumbnailRequests();
                     _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
                 }
@@ -458,6 +459,7 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
             _previewRoot = _dialog.XamlRoot;
             _previewRasterScale = PreviewRasterizationScale;
             if (_previewRoot is not null) _previewRoot.Changed += OnPreviewRootChanged;
+            ObservePreviewAnimations();
             if (_target.XamlRoot is not null && _target.IsEnabled) _target.Focus(FocusState.Programmatic);
             else if (_title.XamlRoot is not null && _title.IsEnabled) _title.Focus(FocusState.Programmatic);
             else _dialog.Focus(FocusState.Programmatic);
@@ -531,6 +533,7 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
             _targetFeedbackFrame?.TrySetResult();
             if (_previewRoot is not null) _previewRoot.Changed -= OnPreviewRootChanged;
             _previewRoot = null;
+            StopObservingPreviewAnimations();
             CancelRequest(); CancelThumbnailRequests(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
             // Replaced previews, source confirmations and thumbnail batches still
             // own UI continuations. Keep this page alive until all have returned.
@@ -748,8 +751,11 @@ internal sealed class SharedMemberEditorDialog : IWallDialogSession
         else if (!_ratioDirty) _imageRatio.Text = string.Empty;
         _refreshing = false;
         if (EmbeddedContent is null)
-            _preview.SetScene(_draft, _frame, PreviewRasterizationScale, _visualStyle,
+        {
+            SyncPreviewAnimation();
+            _preview.SetScene(_draft, _previewAnimation?.Current ?? _frame, PreviewRasterizationScale, _visualStyle,
                 LaunchCommandText.Format(_draft.TargetInput, _targetArguments));
+        }
         else EmbeddedPreviewChanged?.Invoke();
     }
     private double PreviewRasterizationScale => (EmbeddedContent?.XamlRoot ?? _dialog.XamlRoot)?.RasterizationScale ?? 1;

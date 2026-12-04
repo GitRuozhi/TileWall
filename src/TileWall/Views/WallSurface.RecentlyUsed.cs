@@ -132,13 +132,15 @@ public sealed partial class WallSurface
         foreach (var id in _recentViews.Keys.ToArray()) RemoveRecentItemView(id);
     }
 
-    internal void AddVisibleMembers(HashSet<string> ids, double left, double right, double top, double bottom)
+    internal void AddVisibleMembers(HashSet<string> ids, double left, double right, double top, double bottom,
+        bool includeRecent = true)
     {
         if (Geometry is null) return;
         foreach (var member in Geometry.Groups.SelectMany(group => group.Members))
             if (IsVisible(member.Bounds)) ids.Add(member.MemberId);
-        foreach (var (id, item) in _recentViews)
-            if (IsVisible(item.Area)) ids.Add(id);
+        if (includeRecent)
+            foreach (var (id, item) in _recentViews)
+                if (IsVisible(item.Area)) ids.Add(id);
 
         bool IsVisible(DipRect area) => area.X < right && area.X + area.Width > left && area.Y < bottom && area.Y + area.Height > top;
     }

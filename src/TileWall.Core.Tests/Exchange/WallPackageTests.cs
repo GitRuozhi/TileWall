@@ -157,6 +157,35 @@ public sealed class WallPackageTests : IDisposable
         Assert.Null(result.Preview!.Manifest.FormatVersion);
     }
 
+    [Theory]
+    [InlineData(false, WallPackageReadStatus.Valid)]
+    [InlineData(true, WallPackageReadStatus.UnsupportedFormat)]
+    public async Task LegacyFormatSixAcceptsItsEstablishedComponentKinds(bool useCalendar, WallPackageReadStatus expected)
+    {
+        const int formatVersion = 6;
+        var path = Path.Combine(_directory, "legacy-components.twpack");
+        CreatePackage(path);
+        Mutate(path, payloads =>
+        {
+            var content = WallPackageJson.Deserialize<WallPackageContent>(payloads["wall.json"]);
+            if (useCalendar)
+                content = content with { Members = content.Members.Select(member => member.Kind == "clock"
+                    ? member with { Kind = "calendar", TimeFormat = null, DateFormat = null, LocalBounds = new(0, 7, 4, 4),
+                        Images = new() { Kind = MemberImageSourceKind.None } } : member).ToArray() };
+            payloads["wall.json"] = WallPackageJson.Serialize(content, formatVersion);
+            RebuildManifest(payloads);
+            var manifest = WallPackageJson.Deserialize<WallPackageManifest>(payloads["manifest.json"]);
+            payloads["manifest.json"] = WallPackageJson.Serialize(manifest with
+            {
+                FormatVersion = formatVersion, WallSchemaVersion = 6,
+                ContentFingerprint = WallPackageJson.Fingerprint(content, manifest.Files, formatVersion),
+            });
+        });
+
+        var result = await Harness().ReadPreviewAsync(path);
+        Assert.Equal(expected, result.Status);
+    }
+
     [Fact]
     public async Task OrdinaryZipWithoutWallPackageStructureIsRejected()
     {

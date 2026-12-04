@@ -490,7 +490,9 @@ public static class ImportSourcePlanner
             candidate.SourceGroup is { } geometry && geometry.LeadingEmptyGroups.Concat(geometry.TrailingEmptyGroups)
                 .Any(group => group is null || group.Members is not { Count: 0 } || group.ReservedRows is not (> 0 and <= 256)))
             return "INVALID_SOURCE_FACTS";
-        if (candidate.Member is not (TileMember or PuzzleMember or ClockMember or SearchMember)) return "INVALID_SOURCE_MEMBER";
+        if (candidate.Member is not (TileMember or PuzzleMember or ClockMember or SearchMember or CalendarMember)) return "INVALID_SOURCE_MEMBER";
+        if (candidate.Member is CalendarMember calendar && !CalendarComponentRules.HasValidContent(calendar))
+            return "INVALID_SOURCE_MEMBER";
         if (candidate.RequiresIdentity && candidate.Identity is null) return "InvalidTarget";
         var bounds = candidate.Member.LocalBounds;
         if (candidate.HasRecordedSize && (!MemberSizeRules.IsValid(candidate.Member) || bounds.Width is < 1 or > 8 || bounds.Height is < 1 or > 12))

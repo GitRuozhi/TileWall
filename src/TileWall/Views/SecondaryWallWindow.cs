@@ -126,6 +126,8 @@ internal sealed class SecondaryWallWindow : Window
             e.Handled = true;
             SearchEscapeRequested?.Invoke();
         };
+        _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+            Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject)), true);
         _scroll.ViewChanged += (_, _) => ViewChanged?.Invoke();
         _scroll.SizeChanged += (_, _) => ViewChanged?.Invoke();
         _menu.Element.ViewChanged += (_, _) => ViewChanged?.Invoke();
@@ -249,6 +251,7 @@ internal sealed class SecondaryWallWindow : Window
         _reduced = reduced;
         var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
         if (_root.RequestedTheme != theme) _root.RequestedTheme = theme;
+        Surface.RefreshCalendarAppearance();
         var previous = _customImage;
         _customImage = customFrame;
         if (IsVisible) RefreshBackdrop();
@@ -368,14 +371,16 @@ internal sealed class SecondaryWallWindow : Window
         Close();
     }
 
-    internal void AddVisibleMembers(HashSet<string> members, WallMetrics metrics)
+    internal void AddVisibleMembers(HashSet<string> members, WallMetrics metrics, HashSet<string> animationVisible)
     {
         if (!IsVisible) return;
-        var left = _scroll.HorizontalOffset - metrics.LaneWidth / 2;
-        var right = _scroll.HorizontalOffset + _scroll.ActualWidth + metrics.LaneWidth / 2;
-        var top = _scroll.VerticalOffset - metrics.Pitch;
-        var bottom = _scroll.VerticalOffset + _scroll.ActualHeight + metrics.Pitch;
-        Surface.AddVisibleMembers(members, left, right, top, bottom);
+        var left = _scroll.HorizontalOffset;
+        var right = left + _scroll.ActualWidth;
+        var top = _scroll.VerticalOffset;
+        var bottom = top + _scroll.ActualHeight;
+        Surface.AddVisibleMembers(members, left - metrics.LaneWidth / 2, right + metrics.LaneWidth / 2,
+            top - metrics.Pitch, bottom + metrics.Pitch);
+        Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
         _menu.AddVisibleMembers(members);
     }
 
@@ -616,6 +621,7 @@ internal sealed class SecondaryWallWindow : Window
     {
         if (_closing) return;
         _closing = true;
+        Surface.DetachCalendarBrowsing();
         if (_xamlRoot is not null) _xamlRoot.Changed -= XamlRootChanged;
         _trackAppearance(_menu.ShutdownAsync());
         ClearSnapshot();

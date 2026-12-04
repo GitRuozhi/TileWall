@@ -113,6 +113,7 @@ public sealed partial class MainWindow : Window
         Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
         Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
         Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
+        ConnectAnimatedWallFrames();
         Surface.CanAdvanceMemberImage = _puzzles.CanAdvance;
         Title = $"TileWall {ProductVersion.Display}";
         if (AppWindow.Presenter is OverlappedPresenter presenter)
@@ -139,6 +140,7 @@ public sealed partial class MainWindow : Window
         Surface.MemberAdminRequested += id => LaunchMember(id, elevated: true);
         Surface.MemberLocationRequested += ShowMemberLocation;
         Surface.MemberSizeRequested += ResizeMemberPreset;
+        Surface.SecondaryCalendarRequested += ChangeSecondaryCalendar;
         Surface.GroupRenameRequested += RenameGroup;
         Surface.GroupEditRequested += id => _ = EditGroupAsync(id);
         Surface.GroupUnpinRequested += id => _ = UnpinGroupAsync(id);
@@ -153,6 +155,7 @@ public sealed partial class MainWindow : Window
             _puzzles.Advance(id);
         };
         Surface.NewClockRequested += (groupId, lane) => _ = CreateClockAsync(groupId, lane);
+        Surface.NewCalendarRequested += (groupId, lane) => _ = CreateCalendarAsync(groupId, lane);
         Surface.NewSearchRequested += (groupId, lane) => _ = CreateSearchAsync(groupId, lane);
         Surface.SearchQueryChanged += UpdateSearchQuery;
         Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, ShowTransientStatus);
@@ -192,6 +195,8 @@ public sealed partial class MainWindow : Window
             CancelDeferredGesturePress(e.Pointer.PointerId);
             TerminateGesture();
         };
+        WallRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+            Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject)), true);
         WallRoot.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnDropHoverPointerChanged), true);
         WallRoot.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnDropHoverPointerChanged), true);
         WallRoot.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDown), true);
@@ -739,7 +744,7 @@ public sealed partial class MainWindow : Window
         _puzzles.SetGate(hidden || _viewBlocked ? MemberCarouselGate.Hidden
             : _modal ? MemberCarouselGate.Modal
             : _resizing || _gesture.Phase != GesturePhase.Idle ? MemberCarouselGate.Gesture : MemberCarouselGate.Ready);
-        if (hidden || _viewBlocked || !(Surface.HasClocks || _secondaryWalls.Values.Any(wall => wall.IsVisible && wall.Surface.HasClocks)))
+        if (hidden || _viewBlocked || !(Surface.HasDateTimeComponents || _secondaryWalls.Values.Any(wall => wall.IsVisible && wall.Surface.HasDateTimeComponents)))
         {
             if (_traceInput && _clockTimer.IsRunning) AppLog.Info("ClockTimer", $"Stop visible={!hidden} utc={_clock.UtcNow:O}");
             _clockTimer.Stop();
@@ -934,18 +939,38 @@ public sealed partial class MainWindow : Window
         {
             if (PersistenceMutationBlocked || _modal || _viewBlocked) return Task.CompletedTask;
             var current = FindMember(id);
-            if (current is not (TileMember or SearchMember or ClockMember))
+            if (current is not (TileMember or SearchMember or ClockMember or CalendarMember))
                 return Task.CompletedTask;
-            if (current is ClockMember && !ClockComponentRules.IsCurrentSize(size))
+            if (current is ClockMember && !ClockComponentRules.IsCurrentSize(size) ||
+                current is CalendarMember && !CalendarComponentRules.IsSize(size))
                 return Task.CompletedTask;
             var replacement = current with { LocalBounds = current.LocalBounds with { Width = size.Columns, Height = size.Rows } };
-            var error = current is SearchMember or ClockMember
+            var error = current is SearchMember or ClockMember or CalendarMember
                 ? Apply(new ReplaceMemberAction(Document.Generation, id, replacement))
                 : SaveSharedMember(replacement, [], isNewPlaceholder: false, static _ => { });
             if (error is not null) Status(error);
             return Task.CompletedTask;
         });
     }
+
+    private void ChangeSecondaryCalendar(string id, string identifier)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked || _windowClosing || ShutdownStarted) return;
+        _ = QueueUserMutationAsync(() =>
+        {
+            if (PersistenceMutationBlocked || _modal || _viewBlocked || FindMember(id) is not CalendarMember calendar ||
+                !CalendarComponentRules.IsDualCalendar(CalendarComponentRules.GetSize(calendar.LocalBounds.Size)) ||
+                !CalendarSecondaryDates.Available.Any(option => option.Identifier == identifier) ||
+                CalendarSecondaryDates.GetEffectiveIdentifier(calendar.SecondaryCalendar) == identifier)
+                return Task.CompletedTask;
+
+            var replacement = calendar with { SecondaryCalendar = identifier };
+            var error = Apply(new ReplaceMemberAction(Document.Generation, id, replacement));
+            if (error is not null) Status(error);
+            return Task.CompletedTask;
+        });
+    }
+
     private void RemoveMember(string id)
     {
         BeginUnpinMembers([id]);
@@ -1054,7 +1079,8 @@ public sealed partial class MainWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (SearchMemberView.ContainsInput(e.OriginalSource as DependencyObject)) return;
+        var originalSource = e.OriginalSource as DependencyObject;
+        if (SearchMemberView.ContainsInput(originalSource) || CalendarMemberView.ContainsInput(originalSource)) return;
         _tracedMovePointerId = 0;
         _tracedMovePhase = GesturePhase.Idle;
         TraceInput($"Press source={e.OriginalSource?.GetType().Name} pointer={e.Pointer.PointerId} phase={_gesture.Phase} left={e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed}");

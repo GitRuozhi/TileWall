@@ -250,6 +250,10 @@ internal static class UserDataSnapshotJson
             }
             else if (!RecentUsageRules.IsValid(wall.RecentUsage))
                 throw new InvalidDataException("Invalid recently used activity.");
+            if ((wall.SchemaVersion < 3 || manifest.SchemaVersion < 6) && wall.Lanes.Any(lane =>
+                    lane?.Groups?.Any(group => group?.Members?.Any(member => member is CalendarMember) == true) == true) ||
+                manifest.SchemaVersion < 6 && recycle.Members.Any(member => member is CalendarMember))
+                throw new UnsupportedSnapshotStructureException("Calendar components require root format 6 and active-wall format 3; data remains untouched.");
             if (wall.SchemaVersion < 3)
             {
                 using var json = JsonDocument.Parse(wallBytes);

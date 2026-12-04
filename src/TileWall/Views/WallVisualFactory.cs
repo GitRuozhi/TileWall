@@ -26,9 +26,14 @@ internal static class WallMemberVisualFactory
     internal static string ResolveTitle(WallMember member, bool? targetIsFolder = null) =>
         member is SearchMember ? ProductStrings.Get("Search.Component") :
         member is ClockMember ? ProductStrings.Get("Wall.Clock") :
+        member is CalendarMember ? ProductStrings.Get("Wall.Calendar") :
         MemberPresentationRules.ResolveTitle(member, targetIsFolder ??
             (member.Visual.TitleMode == MemberTitleMode.Automatic && member.ResourceOrigin == MemberResourceOrigin.Local &&
                 Directory.Exists(member.SourceShortcutPath ?? member.TargetInput)));
+
+    internal static CalendarMemberView CreateCalendar(CalendarMember member, WallMetrics metrics, WallVisualStyle style,
+        bool interactive = false, bool canDrag = false, DateTimeOffset? instant = null, CalendarBrowsePosition position = default) =>
+        new(member, metrics, style, interactive, canDrag, CalendarMemberView.LocalDate(instant ?? DateTimeOffset.Now), position);
 
     /// <summary>Uses an already observed command or the model target without resolving the entry.</summary>
     internal static void SetTargetTooltip(ButtonBase button, WallMember member, string? diagnostic = null,

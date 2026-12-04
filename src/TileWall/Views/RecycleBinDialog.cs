@@ -10,7 +10,7 @@ internal static class RecycleBinPresentation
 {
     internal static string Title(WallMember member) => member switch
     {
-        ClockMember or SearchMember => WallMemberVisualFactory.ResolveTitle(member),
+        ClockMember or CalendarMember or SearchMember => WallMemberVisualFactory.ResolveTitle(member),
         _ => MemberPresentationRules.ResolveTitle(member) is { Length: > 0 } title ? title : ProductStrings.Get("Recycle.Untitled"),
     };
 }
@@ -25,7 +25,8 @@ internal sealed class RecycleBinConfirmationDialog : IWallDialogSession
             DefaultButton = ContentDialogButton.Close };
         ActionIcon.DecorateDialog(_dialog, ActionIcon.Confirm, ActionIcon.Delete, ActionIcon.Cancel);
     }
-    internal async Task<bool> ShowAsync() => await OwnedDialogWindow.ShowAsync(_dialog) == ContentDialogResult.Primary;
+    internal async Task<bool> ShowAsync() =>
+        await OwnedDialogWindow.ShowAsync(_dialog, followWallBackground: true) == ContentDialogResult.Primary;
     public bool HasUnsavedDraft => false;
     public string? TrySaveNow() => null;
     public void DiscardDraft() { }

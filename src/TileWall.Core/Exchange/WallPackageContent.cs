@@ -120,6 +120,8 @@ public sealed record WallPackageMember
     public string? DateFormat { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ClockDisplayParts? DisplayParts { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SecondaryCalendar { get; init; }
 
     internal static WallPackageMember FromMember(WallMember member) => new()
     {
@@ -127,7 +129,7 @@ public sealed record WallPackageMember
         Kind = member switch
         {
             TileMember => "tile", PuzzleMember => "puzzle", ClockMember => "clock",
-            SearchMember => "search", _ => throw new InvalidDataException("Unknown member kind."),
+            SearchMember => "search", CalendarMember => "calendar", _ => throw new InvalidDataException("Unknown member kind."),
         },
         LocalBounds = member.LocalBounds, Visual = member.Visual, EntryKind = member.Entry?.Kind,
         TargetInput = member.TargetInput, SourceShortcutPath = member.SourceShortcutPath,
@@ -138,6 +140,7 @@ public sealed record WallPackageMember
         TimeFormat = member is ClockMember clock ? clock.TimeFormat : null,
         DateFormat = member is ClockMember clock2 ? clock2.DateFormat : null,
         DisplayParts = (member as ClockMember)?.DisplayParts,
+        SecondaryCalendar = (member as CalendarMember)?.SecondaryCalendar,
     };
 
     public WallMember ToMember(string? remappedId = null)
@@ -154,6 +157,7 @@ public sealed record WallPackageMember
                 DateFormat = DateFormat ?? ClockFormatOptions.DefaultDateFormat,
             },
             "search" => new SearchMember { Id = id, LocalBounds = LocalBounds },
+            "calendar" => new CalendarMember { Id = id, LocalBounds = LocalBounds, SecondaryCalendar = SecondaryCalendar },
             _ => throw new InvalidDataException("Unknown member kind."),
         };
         return member with

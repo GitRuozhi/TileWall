@@ -336,10 +336,12 @@ public sealed partial class MainWindow
     private static Func<WallMember, string> CaptureImportTitleResolver()
     {
         var clockTitle = ProductStrings.Get("Wall.Clock");
+        var calendarTitle = ProductStrings.Get("Wall.Calendar");
         var searchTitle = ProductStrings.Get("Search.Component");
         return member => member switch
         {
             ClockMember => clockTitle,
+            CalendarMember => calendarTitle,
             SearchMember => searchTitle,
             _ => WallMemberVisualFactory.ResolveTitle(member),
         };

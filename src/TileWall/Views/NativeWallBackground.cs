@@ -10,7 +10,7 @@ using ICompositionSupportsSystemBackdrop = Microsoft.UI.Composition.IComposition
 
 namespace TileWall.Views;
 
-/// <summary>One HWND composition target for all main-wall background content.</summary>
+/// <summary>One HWND composition target for native background content and the panel shadow.</summary>
 internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSystemBackdrop, IDisposable
 {
     internal sealed record Cover(Color Color, float Opacity, DecodedImageFrame? Image, RectInt32? DesktopBounds,
@@ -90,7 +90,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         if (_disposed || _frame == frame) return;
         if (_projection is null && dialog && frame is { DrawShadow: true })
             EnsureProjection(_localCompositor ??= new Compositor());
-        _projection?.ApplyFrame(frame);
+        _projection?.ApplyFrame(frame, _clientBounds);
         _frame = frame;
     }
 
@@ -138,8 +138,8 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         var pending = new Projection(compositor, _extent);
         try
         {
+            pending.ApplyFrame(_frame, _clientBounds);
             pending.ApplyCover(_cover, _clientBounds);
-            pending.ApplyFrame(_frame);
             // A HWND accepts one target at this layer. Prepare the replacement
             // graph before switching, and restore the old one on attach failure.
             previous?.Detach();
@@ -226,6 +226,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
         private CompositionSurfaceBrush? _imageBrush;
         private DecodedImageFrame? _image;
         private Vector2 _extent;
+        private FloatingPanelFrame? _dialogPanel;
 
         internal Projection(Compositor compositor, Vector2 extent)
         {
@@ -313,24 +314,27 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
             _cover.Brush = IsShowingImage ? _imageBrush! : _solid;
         }
 
-        internal void ApplyFrame(FrameStyle? style)
+        internal void ApplyFrame(FrameStyle? style, RectInt32 client)
         {
+            var dialogPanel = style is { Dialog: true } dialog ? dialog.Bounds : (FloatingPanelFrame?)null;
+            if (_dialogPanel != dialogPanel)
+            {
+                _dialogPanel = dialogPanel;
+                if (IsShowingImage && _imageBrush?.Stretch == CompositionStretch.UniformToFill) PositionCustom(client);
+            }
             if (style is not { } frame)
             {
                 if (_panelClip is not null) _body.Clip = null!;
                 _shadow?.Hide();
                 return;
             }
-            if (!frame.Dialog)
-            {
-                var bounds = frame.Bounds;
-                _panelGeometry ??= Compositor.CreateRoundedRectangleGeometry();
-                _panelClip ??= Compositor.CreateGeometricClip(_panelGeometry);
-                _panelGeometry.Offset = new(bounds.Left, bounds.Top);
-                _panelGeometry.Size = new(bounds.Width, bounds.Height);
-                _panelGeometry.CornerRadius = new(bounds.Radius);
-                if (_body.Clip != _panelClip) _body.Clip = _panelClip;
-            }
+            var bounds = frame.Bounds;
+            _panelGeometry ??= Compositor.CreateRoundedRectangleGeometry();
+            _panelClip ??= Compositor.CreateGeometricClip(_panelGeometry);
+            _panelGeometry.Offset = new(bounds.Left, bounds.Top);
+            _panelGeometry.Size = new(bounds.Width, bounds.Height);
+            _panelGeometry.CornerRadius = new(bounds.Radius);
+            if (_body.Clip != _panelClip) _body.Clip = _panelClip;
             if (frame.DrawShadow)
                 (_shadow ??= new FrameShadow(Compositor, _root)).Apply(frame.Bounds, frame.Dialog);
             else _shadow?.Hide();
@@ -341,6 +345,12 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
 
         internal void PositionCustom(RectInt32 client)
         {
+            if (_dialogPanel is { } panel)
+            {
+                _cover.Size = new(panel.Width, panel.Height);
+                _cover.Offset = new(panel.Left, panel.Top, 0);
+                return;
+            }
             _cover.Size = client.Width > 0 && client.Height > 0 ? new(client.Width, client.Height) : _extent;
             _cover.Offset = Vector3.Zero;
         }

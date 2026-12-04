@@ -64,12 +64,14 @@ public sealed partial class MainWindow
             wall = new SecondaryWallWindow(display, _snapshotSlot, TrackAppearanceWork, _runtimeScope.IsTest,
                 _images, _menuStart.ExpandedGroups);
             _secondaryWalls.Add(id, wall);
+            wall.Surface.UseCalendarBrowsing(Surface.CalendarBrowsing);
             wall.Surface.ReadRecentItems = () => _recentItems;
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
             wall.Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
             wall.Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
             wall.Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
+            wall.Surface.ResolveAnimatedPuzzleFrame = _puzzles.AnimatedFrameFor;
             wall.Surface.ReadCommittedMenuSettings = () => Settings;
             wall.Surface.MemberInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
             wall.MenuEntryInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
@@ -146,6 +148,7 @@ public sealed partial class MainWindow
     internal void HideSecondaryWalls()
     {
         foreach (var wall in _secondaryWalls.Values) wall.HideView();
+        Surface.ResetCalendarBrowsing();
         ClearSearch();
         Surface.ResetSearchInput();
         foreach (var wall in _secondaryWalls.Values) wall.Surface.ResetSearchInput();

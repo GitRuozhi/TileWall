@@ -91,6 +91,7 @@ public sealed partial class MainWindow
             (foreground.R * 299 + foreground.G * 587 + foreground.B * 114) > 128_000;
         var theme = _themeDark ? ElementTheme.Dark : ElementTheme.Light;
         if (WallRoot.RequestedTheme != theme) WallRoot.RequestedTheme = theme;
+        Surface.RefreshCalendarAppearance();
         VisualStyles.ApplyCommittedStyle(settings.VisualStyle);
         if (_wallOutline is not null || settings.VisualStyle == WallVisualStyle.Win11) UpdateNativeBackgroundViewport();
         if (!CanUseWallSnapshot)
@@ -128,6 +129,7 @@ public sealed partial class MainWindow
     private void RefreshDialogAppearance()
     {
         if (_dialogHost is not { } host) return;
+        var settings = Settings;
         var contrast = _accessibilitySettings.HighContrast
             ? _appearanceSettings.GetColorValue(UIColorType.Background) : (Color?)null;
         ImageSource? snapshot = null;
@@ -145,7 +147,14 @@ public sealed partial class MainWindow
             snapshot = _dialogSnapshotSource;
             bounds = new(captured.X, captured.Y, captured.W, captured.H);
         }
-        host.ApplyAppearance(WallRoot.RequestedTheme, Settings.VisualStyle, contrast, snapshot, bounds);
+        (DecodedImageFrame Image, RectInt32 Bounds)? wallSnapshot = null;
+        if (HasValidSnapshot && _snapshotFrame is { } frame && _snapshotKey?.Recipe is { } recipe &&
+            _snapshotCaptureGeometry is { } source &&
+            recipe.EffectiveOpacity == Math.Round((float)AcrylicSnapshotRecipe.BackgroundOpacity(settings.BackgroundTransparency) * 255) / 255d)
+            wallSnapshot = (frame, new(source.X, source.Y, source.W, source.H));
+        var wallAppearance = new OwnedDialogWindow.WallAppearance(settings.BackgroundMode, settings.BackgroundTransparency,
+            !_appearanceSettings.AdvancedEffectsEnabled, _backgroundFrame, wallSnapshot);
+        host.ApplyAppearance(WallRoot.RequestedTheme, settings.VisualStyle, contrast, snapshot, bounds, wallAppearance);
     }
 
     private async Task PrepareDialogSnapshotAsync(DesktopBackdropSnapshot.CapturedFrame capture, bool dark,

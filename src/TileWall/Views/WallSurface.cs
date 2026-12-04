@@ -55,6 +55,9 @@ public sealed partial class WallSurface : Canvas
     private double _heightGridProgress, _heightGridFromProgress;
     private readonly Dictionary<Canvas, double> _heightGridLayers = [];
     private readonly Dictionary<string, ClockMemberView> _clocks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CalendarMemberView> _calendars = new(StringComparer.Ordinal);
+    private CalendarBrowseSession _calendarBrowsing = new();
+    private DateOnly _calendarDate = CalendarMemberView.LocalDate(DateTimeOffset.Now);
     private SearchMemberView? _searchView;
     private string? _searchId;
     private string _searchQuery = string.Empty;
@@ -76,7 +79,7 @@ public sealed partial class WallSurface : Canvas
     internal Func<WallSettings>? ReadCommittedMenuSettings { get; set; }
     public bool ImagesActive { get; set; }
     internal bool IsSecondaryView { get; init; }
-    public bool HasClocks => _clocks.Count > 0;
+    internal bool HasDateTimeComponents => _clocks.Count > 0 || _calendars.Count > 0;
 
     public WallGeometry? Geometry { get; private set; }
     public event Action<string>? MemberInvoked;
@@ -85,12 +88,14 @@ public sealed partial class WallSurface : Canvas
     public event Action<string>? MemberAdminRequested;
     public event Action<string>? MemberLocationRequested;
     public event Action<string, GridSize>? MemberSizeRequested;
+    internal event Action<string, string>? SecondaryCalendarRequested;
     public event Func<string, string?, string?>? GroupRenameRequested;
     public event Action<string>? GroupEditRequested;
     public event Action<string>? GroupUnpinRequested;
     public event Action<string?, int>? NewTileRequested;
     public event Action<string>? MemberNextImageRequested;
     public event Action<string?, int>? NewClockRequested;
+    internal event Action<string?, int>? NewCalendarRequested;
     internal event Action<string?, int>? NewSearchRequested;
     internal event Action<string>? SearchQueryChanged, SearchSubmitted;
     internal event Action? SearchEscapeRequested;
@@ -104,6 +109,7 @@ public sealed partial class WallSurface : Canvas
     {
         if (id == _searchId) FocusSearch();
         else if (_buttons.TryGetValue(id, out var button)) button.Focus(FocusState.Programmatic);
+        else if (_calendars.TryGetValue(id, out var calendar)) calendar.FocusDragSurface();
         else if (_puzzles.TryGetValue(id, out var canvas))
             canvas.Children.OfType<Button>().FirstOrDefault()?.Focus(FocusState.Programmatic);
     }
@@ -131,6 +137,7 @@ public sealed partial class WallSurface : Canvas
 
     public WallSurface()
     {
+        _calendarBrowsing.Changed += ApplyCalendarPosition;
         Background = new SolidColorBrush(Colors.Transparent);
         XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
         AutomationProperties.SetAutomationId(this, "wall-surface");
@@ -141,6 +148,7 @@ public sealed partial class WallSurface : Canvas
         {
             RefreshGridBackground();
             foreach (var clock in _clocks.Values) clock.RefreshAppearance();
+            RefreshCalendarAppearance();
             foreach (var feedback in _groupTitleFeedback.Values)
                 feedback.Background = WallGroupVisualFactory.TitleFeedback(_document!.Settings.VisualStyle, ActualTheme == ElementTheme.Dark).Background;
             if (_dragGroupId is not null) ApplyDragCue(_dragMemberId, _dragAllowed, _dragGroupId);
@@ -251,6 +259,8 @@ public sealed partial class WallSurface : Canvas
                         ApplySearchAppearance(member.Id, view);
                         VisualCreationCount++;
                     }
+                    else if (member.Images.Kind == MemberImageSourceKind.Single)
+                        PresentAnimatedPuzzleFrame(member.Id, WallPuzzleFrameFor(member.Id));
                     view.SetTargetCommand(ResolveTargetCommand?.Invoke(member.Id));
                     AddAt(view, memberPlace.Bounds);
                     _memberModels[member.Id] = member;
@@ -274,6 +284,24 @@ public sealed partial class WallSurface : Canvas
                         VisualCreationCount++;
                     }
                     AddAt(_searchView!, memberPlace.Bounds);
+                    _memberModels[member.Id] = member;
+                    continue;
+                }
+                if (member is CalendarMember calendarMember)
+                {
+                    if (!_calendars.TryGetValue(member.Id, out var calendar))
+                    {
+                        calendar = WallMemberVisualFactory.CreateCalendar(calendarMember, _metrics, document.Settings.VisualStyle,
+                            interactive: true, canDrag: !IsSecondaryView, position: _calendarBrowsing.PositionFor(member.Id));
+                        calendar.Tag = $"member:{member.Id}";
+                        calendar.RefreshDate(_calendarDate);
+                        calendar.PositionChanged += position => _calendarBrowsing.SetPosition(member.Id, position);
+                        if (calendar.DragInteraction is { } interaction) _memberInteractions[member.Id] = interaction;
+                        if (!IsSecondaryView) AttachMemberContextMenu(calendar, member);
+                        _calendars.Add(member.Id, calendar);
+                        VisualCreationCount++;
+                    }
+                    AddAt(calendar, memberPlace.Bounds);
                     _memberModels[member.Id] = member;
                     continue;
                 }
@@ -304,7 +332,7 @@ public sealed partial class WallSurface : Canvas
             old.Images is { Kind: MemberImageSourceKind.Automatic, IconSeries: null } &&
             member.Images is { Kind: MemberImageSourceKind.Automatic, IconSeries: not null } &&
             _puzzleFrames.TryGetValue(member.Id, out var displayed) && displayed is not null &&
-            ReferenceEquals(displayed, ResolvePuzzleFrame?.Invoke(member.Id));
+            ReferenceEquals(displayed, WallPuzzleFrameFor(member.Id));
         return MemberPresentationRules.CanReuseVisualScene(old, member, retainsPreparedAutomaticFrame);
     }
 
@@ -312,6 +340,7 @@ public sealed partial class WallSurface : Canvas
     {
         if (_memberInteractions.Remove(id, out var interaction)) interaction.Reset();
         if (_buttons.Remove(id, out var button)) Children.Remove(button);
+        if (_calendars.Remove(id, out var calendar)) Children.Remove(calendar);
         if (_puzzles.Remove(id, out var puzzle)) { puzzle.StopTransientFeedback(); Children.Remove(puzzle); }
         if (_searchId == id)
         {
@@ -528,6 +557,8 @@ public sealed partial class WallSurface : Canvas
             button.Opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
             _cues[id].BorderBrush = new SolidColorBrush(Colors.Transparent);
         }
+        foreach (var (id, calendar) in _calendars)
+            calendar.Opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
         foreach (var (id, puzzle) in _puzzles)
         {
             var opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
@@ -583,6 +614,7 @@ public sealed partial class WallSurface : Canvas
         UpdateDropHover(null);
         ClearGroupFeedback();
         foreach (var interaction in _memberInteractions.Values) interaction.Reset();
+        foreach (var calendar in _calendars.Values) calendar.EndDateEdit();
         foreach (var puzzle in _puzzles.Values) puzzle.StopTransientFeedback();
         foreach (var item in _recentViews.Values) item.View.StopTransientFeedback();
     }
@@ -591,6 +623,7 @@ public sealed partial class WallSurface : Canvas
     {
         if (Geometry is null || _document is null) return null;
         if (memberId is not null && _puzzles.ContainsKey(memberId)) return ClonePuzzle(memberId);
+        if (memberId is not null && _calendars.TryGetValue(memberId, out var calendar)) return calendar.CloneForDrag();
         if (memberId is not null && memberId == _searchId && _searchView is { } search)
             return new SearchMemberView(_document.Settings.VisualStyle, interactive: false)
             {
@@ -626,14 +659,15 @@ public sealed partial class WallSurface : Canvas
         if (source is not (TileMember or PuzzleMember)) return null;
         var puzzle = WallMemberVisualFactory.Project(source);
         var copy = new PuzzleCanvasView { IsHitTestVisible = false, RevealTitles = true };
-        copy.SetScene(puzzle, ResolvePuzzleFrame?.Invoke(id), _metrics, XamlRoot?.RasterizationScale ?? 1,
+        copy.SetScene(puzzle, WallPuzzleFrameFor(id), _metrics, XamlRoot?.RasterizationScale ?? 1,
             _document!.Settings.VisualStyle);
         return copy;
     }
 
     private PuzzleCanvasView CreatePuzzle(WallMember member)
     {
-        var frame = ResolvePuzzleFrame?.Invoke(member.Id);
+        var animated = ResolveAnimatedPuzzleFrame?.Invoke(member.Id);
+        var frame = animated ?? ResolvePuzzleFrame?.Invoke(member.Id);
         _puzzleFrames[member.Id] = frame;
         var view = WallMemberVisualFactory.Create(member, frame, _metrics, _renderScale,
             _document!.Settings.VisualStyle, (button, _) =>
@@ -645,7 +679,7 @@ public sealed partial class WallSurface : Canvas
                 AttachMemberContextMenu(button, member);
             });
         AutomationProperties.SetAutomationId(view, $"puzzle-{member.Id}");
-        if (ResolvePuzzleTransition?.Invoke(member.Id) is { } transition) view.UpdateTransition(transition);
+        if (animated is null && ResolvePuzzleTransition?.Invoke(member.Id) is { } transition) view.UpdateTransition(transition);
         return view;
     }
 
@@ -653,6 +687,11 @@ public sealed partial class WallSurface : Canvas
     {
         var transition = ResolvePuzzleTransition?.Invoke(id);
         if (_recentViews.TryGetValue(id, out var recent)) UpdateRecentFrame(recent.View, frame, transition);
+        if (ResolveAnimatedPuzzleFrame?.Invoke(id) is { } animated)
+        {
+            PresentAnimatedPuzzleFrame(id, animated);
+            return;
+        }
         if (!_puzzles.TryGetValue(id, out var view)) return;
         if (frame is null && transition is null)
         {
@@ -685,6 +724,40 @@ public sealed partial class WallSurface : Canvas
     public void RefreshClocks(DateTimeOffset utcNow)
     {
         foreach (var clock in _clocks.Values) clock.Refresh(utcNow);
+        if (_calendars.Count == 0) return;
+        var today = CalendarMemberView.LocalDate(utcNow);
+        if (_calendarDate == today) return;
+        _calendarDate = today;
+        foreach (var calendar in _calendars.Values) calendar.RefreshDate(today);
+    }
+
+    internal CalendarBrowseSession CalendarBrowsing => _calendarBrowsing;
+
+    internal void UseCalendarBrowsing(CalendarBrowseSession browsing)
+    {
+        DetachCalendarBrowsing();
+        _calendarBrowsing = browsing;
+        _calendarBrowsing.Changed += ApplyCalendarPosition;
+    }
+
+    internal void DetachCalendarBrowsing() => _calendarBrowsing.Changed -= ApplyCalendarPosition;
+
+    internal void ResetCalendarBrowsing(DependencyObject? source = null)
+    {
+        var keepMemberId = CalendarMemberView.SourceMemberId(source);
+        foreach (var (memberId, calendar) in _calendars)
+            if (memberId != keepMemberId) calendar.EndDateEdit();
+        _calendarBrowsing.ResetExcept(keepMemberId);
+    }
+
+    private void ApplyCalendarPosition(string id, CalendarBrowsePosition position)
+    {
+        if (_calendars.TryGetValue(id, out var calendar)) calendar.SetPosition(position);
+    }
+
+    internal void RefreshCalendarAppearance()
+    {
+        foreach (var calendar in _calendars.Values) calendar.RefreshAppearance();
     }
 
     private static FrameworkElement CloneMember(Button button, double width, double height)
@@ -783,6 +856,7 @@ public sealed partial class WallSurface : Canvas
             {
                 MenuAction.NewTile => new(() => NewTileRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.NewClock => new(() => NewClockRequested?.Invoke(ordinaryGroupId, lane)),
+                MenuAction.NewCalendar => new(() => NewCalendarRequested?.Invoke(ordinaryGroupId, lane)),
                 MenuAction.NewSearch => new(() => NewSearchRequested?.Invoke(ordinaryGroupId, lane),
                     _searchId is null, "Search.Duplicate"),
                 MenuAction.NewRecentlyUsedGroup when _recentGroupId is null =>
@@ -1055,6 +1129,7 @@ public sealed partial class WallSurface : Canvas
             _ when recent is not null => WallContextMenu.RecentMemberActions,
             SearchMember => WallContextMenu.SearchActions,
             ClockMember => WallContextMenu.ClockActions,
+            CalendarMember calendar => WallContextMenu.CalendarActions(calendar),
             _ => WallContextMenu.MemberActions,
         };
         WallContextMenu.AddItems(menu.Items, actions,
@@ -1067,8 +1142,11 @@ public sealed partial class WallSurface : Canvas
             if (IsSecondaryView && (member is not TileMember || item.Id != MenuAction.Admin)) return null;
             if (recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
             if (item.Size is { } size)
-                return member is TileMember or SearchMember or ClockMember
+                return member is TileMember or SearchMember or ClockMember or CalendarMember
                     ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
+            if (item.CalendarIdentifier is { } identifier && member is CalendarMember calendar)
+                return new(() => SecondaryCalendarRequested?.Invoke(id, identifier),
+                    IsChecked: identifier == CalendarSecondaryDates.GetEffectiveIdentifier(calendar.SecondaryCalendar));
             return item.Id switch
             {
                 MenuAction.NextImage when member.Images.Kind == MemberImageSourceKind.Folder => NextImageCommand(),

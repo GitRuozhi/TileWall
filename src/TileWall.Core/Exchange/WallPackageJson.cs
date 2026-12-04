@@ -31,6 +31,7 @@ internal static class WallPackageJson
     private static readonly JsonSerializerOptions V2Options = CreateLegacyOptions(2);
     private static readonly JsonSerializerOptions LegacyOptions = CreateLegacyOptions(4);
     private static readonly JsonSerializerOptions V5Options = CreateLegacyOptions(5);
+    private static readonly JsonSerializerOptions V6Options = CreateLegacyOptions(6);
     private static JsonSerializerOptions CreateLegacyOptions(int version)
     {
         var resolver = new DefaultJsonTypeInfoResolver();
@@ -38,12 +39,14 @@ internal static class WallPackageJson
         {
             foreach (var property in typeInfo.Properties.Where(property => property.IsExtensionData).ToArray())
                 typeInfo.Properties.Remove(property);
-            if (typeInfo.Type == typeof(WallPackageGroup))
+            if (version < 6 && typeInfo.Type == typeof(WallPackageGroup))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "reservedRows"));
-            if (typeInfo.Type == typeof(WallPackageContent))
+            if (version < 6 && typeInfo.Type == typeof(WallPackageContent))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "hasRecentlyUsedGroup"));
             if (version < 5 && typeInfo.Type == typeof(WallPackageImageSource))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "iconSeries"));
+            if (typeInfo.Type == typeof(WallPackageMember))
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "secondaryCalendar"));
             if (version == 2 && typeInfo.Type == typeof(WallPackageMember))
                 foreach (var name in new[] { "sourceShortcutPath", "targetDisplayName" })
                     typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == name));
@@ -54,7 +57,7 @@ internal static class WallPackageJson
     internal static byte[] Serialize<T>(T value, int? formatVersion) =>
         JsonSerializer.SerializeToUtf8Bytes(value, FormatOptions(formatVersion));
     private static JsonSerializerOptions FormatOptions(int? version) => version switch
-    { 2 => V2Options, 3 or 4 => LegacyOptions, 5 => V5Options, _ => Options };
+    { 2 => V2Options, 3 or 4 => LegacyOptions, 5 => V5Options, 6 => V6Options, _ => Options };
     internal static T Deserialize<T>(byte[] bytes, int? formatVersion = null)
     {
         using var json = ReadJson(bytes);
@@ -203,7 +206,8 @@ internal static class WallPackageJson
             if (member.EntryKind is { } kind && !Enum.IsDefined(kind) ||
                 member.Kind == "puzzle" && member.Partitions is null ||
                 member.Kind != "puzzle" && member.Partitions is not null ||
-                member.Kind != "clock" && (member.TimeFormat is not null || member.DateFormat is not null || member.DisplayParts is not null))
+                member.Kind != "clock" && (member.TimeFormat is not null || member.DateFormat is not null || member.DisplayParts is not null) ||
+                member.Kind != "calendar" && member.SecondaryCalendar is not null)
                 throw new InvalidDataException("Invalid member type data.");
             if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null ||
                 member.Images.Media is { } media && (member.Images.Kind != MemberImageSourceKind.Single || !PreparedMediaAsset.IsValidReference(media)))

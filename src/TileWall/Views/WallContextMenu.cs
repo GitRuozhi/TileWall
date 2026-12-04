@@ -14,12 +14,17 @@ internal sealed record WallMenuItemDefinition(MenuAction Id, string ResourceKey,
 {
     internal IReadOnlyList<WallMenuItemDefinition> Children { get; init; } = [];
     internal GridSize? Size { get; init; }
+    internal string? CalendarIdentifier { get; init; }
 }
 
-internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, string? HelpResourceKey = null, bool LogClick = false);
+internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, string? HelpResourceKey = null,
+    bool LogClick = false, bool? IsChecked = null);
 
 internal static class WallContextMenu
 {
+    private static readonly WallMenuItemDefinition CalendarSize = TileSizeAction(CalendarComponentRules.SizePresets);
+    private static readonly WallMenuItemDefinition Remove = new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete);
+
     internal static MenuFlyout Create()
     {
         var menu = new MenuFlyout();
@@ -34,6 +39,7 @@ internal static class WallContextMenu
         new(MenuAction.AddComponent, "Menu.AddComponent", ActionIcon.Add)
         {
             Children = [new(MenuAction.NewClock, "Wall.TimeAndDate", ActionIcon.Clock),
+                new(MenuAction.NewCalendar, "Wall.Calendar", ActionIcon.Calendar),
                 new(MenuAction.NewSearch, "Search.Component", ActionIcon.Search),
                 new(MenuAction.NewRecentlyUsedGroup, "WallContextMenu.AddRecentlyUsedGroup.Text", ActionIcon.Tiles)],
         },
@@ -59,7 +65,7 @@ internal static class WallContextMenu
         new(MenuAction.NextImage, "Wall.NextImage", ActionIcon.Next),
         new(MenuAction.Admin, "Wall.Admin", "\uE7EF"),
         new(MenuAction.Location, "Wall.Location", ActionIcon.Browse),
-        TileSizeAction(Enum.GetValues<TileSizePreset>()),
+        TileSizeAction(MemberSizeRules.TilePresets),
         new(MenuAction.Edit, "Wall.Edit", ActionIcon.Edit),
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
@@ -74,6 +80,25 @@ internal static class WallContextMenu
         TileSizeAction(ClockComponentRules.SizePresets),
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
+
+    internal static IReadOnlyList<WallMenuItemDefinition> CalendarActions(CalendarMember calendar)
+    {
+        if (!CalendarComponentRules.IsDualCalendar(CalendarComponentRules.GetSize(calendar.LocalBounds.Size)) ||
+            CalendarSecondaryDates.Available.Count == 0)
+            return [CalendarSize, Remove];
+
+        return
+        [
+            CalendarSize,
+            new(MenuAction.SecondaryCalendar, "Calendar.SecondaryCalendar", ActionIcon.Calendar)
+            {
+                Children = CalendarSecondaryDates.Available.Select(option =>
+                    new WallMenuItemDefinition(MenuAction.SecondaryCalendar, option.ResourceKey, string.Empty)
+                    { CalendarIdentifier = option.Identifier }).ToArray(),
+            },
+            Remove,
+        ];
+    }
 
     internal static IReadOnlyList<WallMenuItemDefinition> GroupActions { get; } =
     [
@@ -110,9 +135,16 @@ internal static class WallContextMenu
                 if (definition.Size is { } size)
                 {
                     automationId = $"Size-{size.Columns}x{size.Rows}";
-                    tooltip = $"{label} ({size.Columns}×{size.Rows})";
+                    if (definition.Id is not (MenuAction.SizeExtraLarge or MenuAction.SizeCalendar6x8))
+                        tooltip = $"{label} ({size.Columns}×{size.Rows})";
                 }
-                var item = new MenuFlyoutItem { Text = label, Icon = ActionIcon.Glyph(definition.Glyph), IsEnabled = command.IsEnabled };
+                if (definition.CalendarIdentifier is { } identifier)
+                    automationId = $"SecondaryCalendar-{identifier}";
+                var item = new MenuFlyoutItem { Text = label, IsEnabled = command.IsEnabled };
+                var glyph = command.IsChecked == true ? ActionIcon.Confirm : definition.Glyph;
+                if (glyph.Length > 0) item.Icon = ActionIcon.Glyph(glyph);
+                if (command.IsChecked == true)
+                    AutomationProperties.SetItemStatus(item, ProductStrings.Get("Calendar.Selected"));
                 if (command.HelpResourceKey is { } helpKey)
                 {
                     tooltip = ProductStrings.Get(helpKey);
@@ -144,6 +176,10 @@ internal static class WallContextMenu
                 TileSizePreset.Medium => SizeItem(MenuAction.SizeMedium, size, ActionIcon.PresetMedium),
                 TileSizePreset.Wide => SizeItem(MenuAction.SizeWide, size, ActionIcon.PresetWide),
                 TileSizePreset.Large => SizeItem(MenuAction.SizeLarge, size, ActionIcon.PresetLarge),
+                TileSizePreset.ExtraLarge => new WallMenuItemDefinition(MenuAction.SizeExtraLarge, "Calendar.Dual4x6", ActionIcon.PresetLarge)
+                    { Size = CalendarComponentRules.Bounds(size).Size },
+                TileSizePreset.Calendar6x8 => new WallMenuItemDefinition(MenuAction.SizeCalendar6x8, "Calendar.Dual6x8", ActionIcon.PresetLarge)
+                    { Size = CalendarComponentRules.Bounds(size).Size },
                 _ => throw new ArgumentOutOfRangeException(nameof(sizes)),
             }).ToArray(),
         };

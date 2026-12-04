@@ -49,6 +49,7 @@ public sealed partial class WallStoreTests
             {
                 json["schemaVersion"] = 1;
                 json.AsObject().Remove("recentUsage");
+                json.AsObject().Remove("recentSeeds");
             }
             var members = name == "wall.json"
                 ? json["lanes"]!.AsArray().SelectMany(lane => lane!["groups"]!.AsArray()).SelectMany(group => group!["members"]!.AsArray())
