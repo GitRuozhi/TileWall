@@ -4,12 +4,16 @@ import re
 import subprocess
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unicodedata import east_asian_width
 
 
 REPO = "GitRuozhi/TileWall"
 LEDGER = "docs/GitHubReleaseAssets.md"
 KEEP = 5
+PROTECTED_RELEASES = json.loads(
+    (Path(__file__).resolve().parents[1] / "release-retention.json").read_text(encoding="utf-8")
+)
 BEIJING = timezone(timedelta(hours=8))
 HEADINGS = ("标签", "冻结提交", "发布日期", "文件名", "SHA-256", "累计下载量", "文件大小（字节）", "状态")
 PENDING = "待清理"
@@ -70,6 +74,11 @@ def release_assets(release_id):
     return list_api(f"releases/{release_id}/assets")
 
 
+def eligible_release_ids(releases):
+    return {release["id"] for release in releases[KEEP:]
+            if release["tag_name"] not in PROTECTED_RELEASES}
+
+
 def day_in_beijing(timestamp):
     return datetime.fromisoformat(timestamp).astimezone(BEIJING).date().isoformat()
 
@@ -108,7 +117,8 @@ def asset_key(tag, asset):
 def collect_records(releases, records):
     sources = {record.tag: record.source for record in records.values()}
     pending = []
-    for index, release in enumerate(releases):
+    eligible = eligible_release_ids(releases)
+    for release in releases:
         tag = release["tag_name"]
         release_id = release["id"]
         date = day_in_beijing(release["published_at"])
@@ -124,7 +134,7 @@ def collect_records(releases, records):
             current.add(key)
             records[key] = Record(tag, sources[tag], date, key[1], key[2],
                                   asset["download_count"], asset["size"], "")
-            if index >= KEEP:
+            if release_id in eligible:
                 pending.append((release_id, asset["id"], key))
 
         for key, record in records.items():
@@ -192,7 +202,7 @@ def main():
         snapshot = save_ledger(original, render_ledger(records, published, today))
 
     affected = {release_id: key[0] for release_id, _, key in pending}
-    eligible = {release["id"] for release in formal_releases()[KEEP:]}
+    eligible = eligible_release_ids(formal_releases())
     if not eligible.issuperset(affected):
         raise RuntimeError("Release eligibility changed during the run. Rerun to refresh the cleanup list.")
     try:

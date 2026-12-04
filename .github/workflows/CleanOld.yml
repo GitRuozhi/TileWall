@@ -10,6 +10,10 @@ jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
       - name: Delete old releases via gh CLI
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -17,7 +21,7 @@ jobs:
           set -euo pipefail
           REPO="${{ github.repository }}"
           KEEP=5
-          echo "将在 $REPO 中保留最新的 $KEEP 个已发布 Release（按发布时间），超出的连 tag 一起删除；草稿永不删除"
+          echo "将在 $REPO 中保留最新的 $KEEP 个已发布 Release（按发布时间）、草稿和清单内的受保护版本"
 
           # 1. 读取全部 Release，只保留已发布项，草稿全程排除
           list=$(gh release list -R "$REPO" --limit 100 --json tagName,publishedAt,isDraft)
@@ -30,8 +34,10 @@ jobs:
             exit 0
           fi
 
-          # 2. 按发布时间降序跳过前 KEEP 个已发布项，逐个删除 release 及其 tag
-          printf '%s' "$published" | jq -r "sort_by(.publishedAt) | reverse | .[$KEEP:] | .[].tagName" | while read -r tag; do
+          # 2. 跳过按发布时间排序的前 KEEP 项与受保护版本
+          printf '%s' "$published" | jq -r --argjson keep "$KEEP" \
+            --slurpfile protected .github/release-retention.json \
+            'sort_by(.publishedAt) | reverse | .[$keep:] | .[].tagName | . as $tag | select($protected[0] | has($tag) | not)' | while read -r tag; do
             echo "准备删除: $tag"
             gh release delete "$tag" -R "$REPO" --cleanup-tag --yes
             echo "已删除: $tag"
