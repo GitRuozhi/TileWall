@@ -1072,12 +1072,13 @@ public static partial class WallLayoutEngine
         ClockMember clock => clock with { LocalBounds = bounds },
         SearchMember search => search with { LocalBounds = bounds },
         CalendarMember calendar => calendar with { LocalBounds = bounds },
+        WeatherMember weather => weather with { LocalBounds = bounds },
         _ => throw new InvalidOperationException("Unknown member type."),
     };
 
     private static void ValidateMember(WallMember member, List<string> errors)
     {
-        if (member is not (TileMember or PuzzleMember or ClockMember or SearchMember or CalendarMember)) errors.Add("MEMBER_KIND");
+        if (member is not (TileMember or PuzzleMember or ClockMember or SearchMember or CalendarMember or WeatherMember)) errors.Add("MEMBER_KIND");
         var b = member.LocalBounds;
         if (b.Column < 0 || b.Row < 0 || b.Width < 1 || b.Height < 1 ||
             (long)b.Column + b.Width > CellsPerLane || (long)b.Row + b.Height > MaxRows)
@@ -1101,6 +1102,8 @@ public static partial class WallLayoutEngine
             errors.Add("SEARCH_COMPONENT");
         if (member is CalendarMember calendar && !CalendarComponentRules.HasValidContent(calendar))
             errors.Add("CALENDAR_COMPONENT");
+        if (member is WeatherMember weather && !WeatherComponentRules.HasValidContent(weather))
+            errors.Add("WEATHER_COMPONENT");
         if (member is PuzzleMember puzzle)
         {
             if (!MemberSizeRules.IsPuzzleSize(b.Width, b.Height) || puzzle.Partitions is null)

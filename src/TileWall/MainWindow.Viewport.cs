@@ -231,6 +231,7 @@ public sealed partial class MainWindow
             WallScroll.Margin = new Microsoft.UI.Xaml.Thickness(region.X, region.Y, 0, 0);
             PositionStatusViewport();
         }
+        else PositionFeedbackHost();
         // The document owns its complete row budget. A larger clip must not create phantom rows.
         if (updateSurface) Surface.SetViewportMinimum(fullScreen || scrolling ? region.Width : 0, 0);
         UpdateWindowsSidebar();

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TileWall.Views.Feedback;
 using Windows.Foundation;
 
 namespace TileWall.Views;
@@ -11,7 +12,7 @@ namespace TileWall.Views;
 /// <summary>Explains a disabled action without enabling it or executing its command.</summary>
 internal static class DialogActionFeedback
 {
-    private sealed record Reason(Func<string?> Read);
+    private sealed record Reason(Func<string?>? Read);
     private static readonly DependencyProperty ReasonProperty = DependencyProperty.RegisterAttached(
         "DisabledReason", typeof(object), typeof(DialogActionFeedback), new PropertyMetadata(null));
     private sealed class Host(Action<string> show, Func<string?> fallback)
@@ -25,6 +26,9 @@ internal static class DialogActionFeedback
 
     internal static void SetReason(FrameworkElement control, Func<string?> reason)
         => control.SetValue(ReasonProperty, new Reason(reason));
+
+    internal static void Suppress(FrameworkElement control) =>
+        control.SetValue(ReasonProperty, new Reason(Read: null));
 
     internal static void Attach(FrameworkElement root, Action<string> show, Func<string?> fallbackReason)
     {
@@ -129,17 +133,15 @@ internal static class DialogActionFeedback
     {
         for (DependencyObject? current = control; current is not null; current = VisualTreeHelper.GetParent(current))
         {
-            if (current.GetValue(ReasonProperty) is Reason reason &&
-                reason.Read() is { Length: > 0 } message) return message;
+            if (current.GetValue(ReasonProperty) is Reason reason)
+            {
+                if (reason.Read is null) return string.Empty;
+                if (reason.Read() is { Length: > 0 } message) return message;
+            }
             if (ReferenceEquals(current, root)) break;
         }
         var help = AutomationProperties.GetHelpText(control);
         if (!string.IsNullOrWhiteSpace(help)) return help;
-        return ToolTipService.GetToolTip(control) switch
-        {
-            string text when !string.IsNullOrWhiteSpace(text) => text,
-            ToolTip { Content: string text } when !string.IsNullOrWhiteSpace(text) => text,
-            _ => null,
-        };
+        return HoverTip.GetText(control);
     }
 }

@@ -15,6 +15,8 @@ internal sealed record WallMenuItemDefinition(MenuAction Id, string ResourceKey,
     internal IReadOnlyList<WallMenuItemDefinition> Children { get; init; } = [];
     internal GridSize? Size { get; init; }
     internal string? CalendarIdentifier { get; init; }
+    internal WeatherProvider? WeatherProvider { get; init; }
+    internal WeatherTemperatureUnit? WeatherUnit { get; init; }
 }
 
 internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, string? HelpResourceKey = null,
@@ -24,6 +26,7 @@ internal static class WallContextMenu
 {
     private static readonly WallMenuItemDefinition CalendarSize = TileSizeAction(CalendarComponentRules.SizePresets);
     private static readonly WallMenuItemDefinition Remove = new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete);
+    internal static bool ShowWeatherEntries => false;
 
     internal static MenuFlyout Create()
     {
@@ -41,6 +44,9 @@ internal static class WallContextMenu
             Children = [new(MenuAction.NewClock, "Wall.TimeAndDate", ActionIcon.Clock),
                 new(MenuAction.NewCalendar, "Wall.Calendar", ActionIcon.Calendar),
                 new(MenuAction.NewSearch, "Search.Component", ActionIcon.Search),
+                WeatherSource(WeatherProvider.VisualCrossing),
+                WeatherSource(WeatherProvider.UApiPro),
+                WeatherSource(WeatherProvider.Dwd),
                 new(MenuAction.NewRecentlyUsedGroup, "WallContextMenu.AddRecentlyUsedGroup.Text", ActionIcon.Tiles)],
         },
         new(MenuAction.Import, "Wall.Import", ActionIcon.Share),
@@ -81,6 +87,26 @@ internal static class WallContextMenu
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
 
+    private static WallMenuItemDefinition WeatherSource(WeatherProvider provider) =>
+        new(MenuAction.NewWeather, $"Weather.Add.{provider}", "\uE753") { WeatherProvider = provider };
+
+    internal static IReadOnlyList<WallMenuItemDefinition> WeatherActions { get; } =
+    [
+        new(MenuAction.WeatherLocation, "Weather.ChangeLocation", ActionIcon.Edit),
+        new(MenuAction.WeatherTemperatureUnit, "Weather.TemperatureUnit", "\uE753")
+        {
+            Children =
+            [
+                new(MenuAction.WeatherTemperatureUnit, "Weather.Celsius", string.Empty)
+                    { WeatherUnit = WeatherTemperatureUnit.Celsius },
+                new(MenuAction.WeatherTemperatureUnit, "Weather.Fahrenheit", string.Empty)
+                    { WeatherUnit = WeatherTemperatureUnit.Fahrenheit },
+            ],
+        },
+        TileSizeAction(MemberSizeRules.TilePresets),
+        Remove,
+    ];
+
     internal static IReadOnlyList<WallMenuItemDefinition> CalendarActions(CalendarMember calendar)
     {
         if (!CalendarComponentRules.IsDualCalendar(CalendarComponentRules.GetSize(calendar.LocalBounds.Size)) ||
@@ -114,7 +140,7 @@ internal static class WallContextMenu
         if ((hidden & MenuAction.MenuHidden) != 0) return;
         foreach (var definition in definitions)
         {
-            if ((hidden & definition.Id) != 0) continue;
+            if ((hidden & definition.Id) != 0 || (definition.Id == MenuAction.NewWeather && !ShowWeatherEntries)) continue;
             if (definition.Children.Count > 0)
             {
                 var submenu = new MenuFlyoutSubItem();
@@ -140,6 +166,10 @@ internal static class WallContextMenu
                 }
                 if (definition.CalendarIdentifier is { } identifier)
                     automationId = $"SecondaryCalendar-{identifier}";
+                if (definition.WeatherProvider is { } provider)
+                    automationId = $"NewWeather-{provider}";
+                if (definition.WeatherUnit is { } unit)
+                    automationId = $"WeatherTemperatureUnit-{unit}";
                 var item = new MenuFlyoutItem { Text = label, IsEnabled = command.IsEnabled };
                 var glyph = command.IsChecked == true ? ActionIcon.Confirm : definition.Glyph;
                 if (glyph.Length > 0) item.Icon = ActionIcon.Glyph(glyph);
@@ -188,6 +218,6 @@ internal static class WallContextMenu
     {
         AutomationProperties.SetAutomationId(item, $"wall-menu-{id}");
         AutomationProperties.SetName(item, label);
-        ToolTipService.SetToolTip(item, tooltip);
+        ActionIcon.SetTip(item, tooltip);
     }
 }

@@ -20,7 +20,7 @@ public sealed partial class MainWindow
             _updateNotice = new() { AllowDrop = true };
             _updateNotice.DragOver += OnWallDragOver;
             _updateNotice.Drop += OnWallDrop;
-            WallRoot.Children.Add(_updateNotice);
+            _feedbackHost.Children.Add(_updateNotice);
         }
         _updateNotice.Show(notice, open);
         return true;

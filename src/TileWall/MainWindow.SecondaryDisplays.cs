@@ -65,12 +65,14 @@ public sealed partial class MainWindow
                 _images, _menuStart.ExpandedGroups);
             _secondaryWalls.Add(id, wall);
             wall.Surface.UseCalendarBrowsing(Surface.CalendarBrowsing);
+            if (_weather is { } weather) wall.Surface.ResolveWeather = weather.DisplayFor;
             wall.Surface.ReadRecentItems = () => _recentItems;
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
             wall.Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
             wall.Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
             wall.Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
+            wall.Surface.ResolveRecentTransition = _puzzles.RecentTransitionFor;
             wall.Surface.ResolveAnimatedPuzzleFrame = _puzzles.AnimatedFrameFor;
             wall.Surface.ReadCommittedMenuSettings = () => Settings;
             wall.Surface.MemberInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);

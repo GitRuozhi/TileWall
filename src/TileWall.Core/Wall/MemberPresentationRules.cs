@@ -147,6 +147,8 @@ public static class MemberPresentationRules
             (ClockMember a, ClockMember b) => a.DisplayParts != b.DisplayParts ||
                 a.TimeFormat != b.TimeFormat || a.DateFormat != b.DateFormat,
             (CalendarMember a, CalendarMember b) => a.SecondaryCalendar != b.SecondaryCalendar,
+            (WeatherMember a, WeatherMember b) => a.Provider != b.Provider || a.LocationKey != b.LocationKey ||
+                a.LocationLabel != b.LocationLabel || a.TemperatureUnit != b.TemperatureUnit,
             _ => false,
         };
     }

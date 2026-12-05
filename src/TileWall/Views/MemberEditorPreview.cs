@@ -21,8 +21,6 @@ internal sealed partial class MemberEditorPreview : Grid
     private readonly PuzzleCanvasView _formal = new() { PreviewHover = true };
     private readonly Microsoft.UI.Xaml.Shapes.Path _underlay = new() { IsHitTestVisible = false, Opacity = 0.4 };
     private readonly Canvas _guides = new() { IsHitTestVisible = false }, _hint = new() { IsHitTestVisible = false };
-    private readonly TextBlock _pointerText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, MaxWidth = 300 };
-    private readonly Border _pointerTip;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _wheelTimer;
     private readonly WallMetrics _metrics = new();
     private WallMember? _member;
@@ -62,7 +60,6 @@ internal sealed partial class MemberEditorPreview : Grid
     internal event Action? StrokeCanceled;
     internal event Action<StrokeOutcome>? StrokeRejected;
     internal Func<WallEdge, EditTool, StrokePreview>? PreviewStroke { get; set; }
-    internal Func<EditTool, StrokePreview, string>? DescribeStroke { get; set; }
 
     internal MemberEditorPreview()
     {
@@ -70,9 +67,6 @@ internal sealed partial class MemberEditorPreview : Grid
         _scene.Children.Add(_underlay); _scene.Children.Add(_formal);
         _scene.Children.Add(_guides); _scene.Children.Add(_hint);
         _viewport.Children.Add(_scene); Children.Add(_viewport);
-        _pointerTip = VisualStyles.Card(_pointerText, useTileBackground: false); _pointerTip.Padding = new Thickness(8, 5, 8, 5);
-        _pointerTip.IsHitTestVisible = false; _pointerTip.Visibility = Visibility.Collapsed;
-        _viewport.Children.Add(_pointerTip);
         _wheelTimer = DispatcherQueue.CreateTimer(); _wheelTimer.IsRepeating = false;
         _wheelTimer.Interval = TimeSpan.FromMilliseconds(160);
         _wheelTimer.Tick += (_, _) => FinishGesture();
@@ -93,7 +87,8 @@ internal sealed partial class MemberEditorPreview : Grid
     internal void SetScene(WallMember member, PuzzleFrame? frame, double rasterScale, WallVisualStyle visualStyle,
         string targetText)
     {
-        _member = member; _latestFrame = frame; _targetText = targetText;
+        _member = member; _latestFrame = frame;
+        _targetText = WallMemberVisualFactory.TargetTooltip(member, targetText);
         if (!IsGestureActive) _frame = frame;
         _rasterScale = Math.Max(0.1, rasterScale);
         _visualStyle = visualStyle;
@@ -345,7 +340,7 @@ internal sealed partial class MemberEditorPreview : Grid
             ClearHover();
             TraceHover(reason, null); return;
         }
-        ClearPointerHint();
+        ClearAffectedEdges();
         _formal.SetHoveredPartition(_formal.PartitionAt(ObjectPoint(point)));
         var edge = EdgeAt(point);
         if (Tool is { } activeTool && edge is { } previewEdge && PreviewStroke?.Invoke(previewEdge, activeTool) is { } proposal)
@@ -354,8 +349,8 @@ internal sealed partial class MemberEditorPreview : Grid
             // even when the selected button's action is already satisfied.
             var opposite = PreviewStroke?.Invoke(previewEdge, Opposite(activeTool)) ?? proposal;
             var feedback = proposal.AffectedEdges.Count > 0 ? proposal : opposite;
-            _formal.SetPreviewTargetTooltips(null);
-            ShowAffected(feedback); ShowPointerHint(point, DescribeStroke?.Invoke(activeTool, feedback));
+            _formal.SetPreviewTargetTooltips(null, this);
+            ShowAffected(feedback);
             if (proposal.Outcome == StrokeOutcome.SizeLimit)
                 SetCursor(InputSystemCursorShape.UniversalNo);
             TraceHover(reason, previewEdge);
@@ -392,15 +387,15 @@ internal sealed partial class MemberEditorPreview : Grid
     {
         _formal.SetHoveredPartition(null);
         UpdateTargetTooltips();
-        ClearPointerHint();
+        ClearAffectedEdges();
     }
 
     private void UpdateTargetTooltips() => _formal.SetPreviewTargetTooltips(
-        IsGestureActive ? null : _targetText);
+        IsGestureActive || Tool is not null ? null : _targetText, this);
 
-    private void ClearPointerHint()
+    private void ClearAffectedEdges()
     {
-        _hint.Children.Clear(); _pointerTip.Visibility = Visibility.Collapsed; SetEdgeCursor(false);
+        _hint.Children.Clear(); SetEdgeCursor(false);
     }
 
     private void ForgetHover(string reason)
@@ -411,20 +406,10 @@ internal sealed partial class MemberEditorPreview : Grid
     private void TraceHover(string reason, WallEdge? edge)
     {
         if (!_traceHover) return;
-        var state = $"{Tool}:{edge}:{IsGestureActive}:{_hoverPoint is not null}:{_hint.Children.Count}:{_pointerTip.Visibility}";
+        var state = $"{Tool}:{edge}:{IsGestureActive}:{_hoverPoint is not null}:{_hint.Children.Count}";
         if (_hoverTraceState == state) return;
         _hoverTraceState = state;
-        AppLog.Warn("EditorHover", $"{reason} point={_hoverPoint} tool={Tool} edge={edge} gesture={IsGestureActive} lines={_hint.Children.Count} tip={_pointerTip.Visibility}");
-    }
-
-    private void ShowPointerHint(Point point, string? description)
-    {
-        if (string.IsNullOrWhiteSpace(description)) return;
-        _pointerText.Text = description;
-        _pointerTip.Visibility = Visibility.Visible;
-        _pointerTip.Measure(new Size(Math.Max(0, Math.Min(320, ActualWidth)), double.PositiveInfinity));
-        Canvas.SetLeft(_pointerTip, Math.Max(0, Math.Min(point.X + 16, ActualWidth - _pointerTip.DesiredSize.Width)));
-        Canvas.SetTop(_pointerTip, Math.Max(0, Math.Min(point.Y + 20, ActualHeight - _pointerTip.DesiredSize.Height)));
+        AppLog.Warn("EditorHover", $"{reason} point={_hoverPoint} tool={Tool} edge={edge} gesture={IsGestureActive} lines={_hint.Children.Count}");
     }
 
     private void SetCursor(InputSystemCursorShape? shape)

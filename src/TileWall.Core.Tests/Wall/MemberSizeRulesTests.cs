@@ -1,4 +1,5 @@
 using TileWall.Core.Grid;
+using TileWall.Core.Components;
 using TileWall.Core.Imaging;
 using TileWall.Core.Wall;
 using Xunit;
@@ -13,6 +14,24 @@ public sealed class MemberSizeRulesTests
     [InlineData(4, 5, false)]
     [InlineData(1, 1, true)]
     public void TileBoundaries(int width, int height, bool valid) => Assert.Equal(valid, MemberSizeRules.IsTileSize(width, height));
+
+    [Fact]
+    public void WeatherMemberAcceptsOnlyItsFourPresets()
+    {
+        var weather = new WeatherMember { Id = "weather", Provider = WeatherProvider.VisualCrossing,
+            LocalBounds = WeatherComponentRules.Bounds(WeatherComponentRules.DefaultSize) };
+        Assert.Equal(new GridSize(2, 2), weather.LocalBounds.Size);
+        Assert.Equal(new[] { new GridSize(1, 1), new(2, 2), new(4, 2), new(4, 4) },
+            WeatherComponentRules.SizePresets.Select(preset => WeatherComponentRules.Bounds(preset).Size));
+        Assert.All(WeatherComponentRules.SizePresets, preset =>
+        {
+            var bounds = WeatherComponentRules.Bounds(preset);
+            Assert.Equal(preset, WeatherComponentRules.GetSize(bounds.Size));
+            Assert.True(MemberSizeRules.IsValid(weather with { LocalBounds = bounds }));
+        });
+        Assert.False(MemberSizeRules.IsValid(weather with { LocalBounds = new(0, 0, 3, 3) }));
+        Assert.False(MemberSizeRules.IsValid(weather with { LocalBounds = new(0, 0, 4, 6) }));
+    }
 
     [Fact]
     public void PuzzleWholeSizeIsTwoThroughEightByTwelve()

@@ -48,6 +48,8 @@ public sealed partial class MainWindow : Window
     private readonly IClock _clock = SystemClock.Instance;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clockTimer;
     private readonly StatusOverlay _statusOverlay;
+    private readonly StatusOverlay _calendarFeedback = new();
+    private readonly FeedbackHost _feedbackHost;
     private string? _suppressClickMember;
     private Point _gestureScrollOffset;
     private ulong _gesturePressTimestamp;
@@ -68,10 +70,11 @@ public sealed partial class MainWindow : Window
         ExplorerContextMenu = ExplorerContextMenuController.Create(scope.DataRoot);
         _images = new WallImageService(_session.LinkFiles);
         InitializeComponent();
-        StatusViewport.Children.Remove(StatusActions);
-        _statusOverlay = new StatusOverlay(actions: StatusActions);
+        _statusOverlay = new StatusOverlay();
         _statusOverlay.TransientExpired += RestoreStatusAfterTransient;
-        StatusViewport.Children.Add(_statusOverlay);
+        _feedbackHost = new FeedbackHost(_statusOverlay, _calendarFeedback);
+        StatusViewport.Children.Add(_feedbackHost);
+        Surface.CalendarFeedbackChanged += message => _calendarFeedback.Show(message, kind: FeedbackKind.Failure);
         ActionIcon.Set(RetryViewButton, ProductStrings.Get("Wall.Retry"), ActionIcon.Refresh);
         ActionIcon.Set(RetryOpenButton, ProductStrings.Get("Wall.RetryOpen"), ActionIcon.Refresh);
         ActionIcon.Set(OpenDataFolderButton, ProductStrings.Get("Wall.OpenDataFolder"), ActionIcon.OpenFolderHorizontal);
@@ -101,11 +104,13 @@ public sealed partial class MainWindow : Window
             _pendingExpansionLane = null;
             _pendingCommittedScrollAnchor = null;
         });
+        HorizontalRail.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => PositionFeedbackHost());
         InitializeMenuStart();
         _session.SetViewRefresh(RenderCommitted);
         InitializePersistence();
         _session.RecentUsageChanged += RefreshAcceptedRecentUsage;
         Surface.ReadRecentItems = () => _recentItems;
+        ConnectRecentWallFrames();
         Surface.ResolveEntryPath = _session.ManagedEntryPath;
         Surface.ResolveTargetCommand = _session.TargetCommand;
         Surface.ReadCommittedMenuSettings = () => Settings;
@@ -156,6 +161,9 @@ public sealed partial class MainWindow : Window
         };
         Surface.NewClockRequested += (groupId, lane) => _ = CreateClockAsync(groupId, lane);
         Surface.NewCalendarRequested += (groupId, lane) => _ = CreateCalendarAsync(groupId, lane);
+        Surface.NewWeatherRequested += (groupId, lane, provider) => _ = CreateWeatherAsync(groupId, lane, provider);
+        Surface.WeatherLocationRequested += id => _ = OpenWeatherAsync(id, openMap: true);
+        Surface.WeatherUnitRequested += ChangeWeatherUnit;
         Surface.NewSearchRequested += (groupId, lane) => _ = CreateSearchAsync(groupId, lane);
         Surface.SearchQueryChanged += UpdateSearchQuery;
         Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, ShowTransientStatus);
@@ -196,7 +204,10 @@ public sealed partial class MainWindow : Window
             TerminateGesture();
         };
         WallRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
-            Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject)), true);
+        {
+            if (!_calendarFeedback.Owns(e.OriginalSource as DependencyObject))
+                Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject);
+        }), true);
         WallRoot.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnDropHoverPointerChanged), true);
         WallRoot.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnDropHoverPointerChanged), true);
         WallRoot.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDown), true);
@@ -332,7 +343,7 @@ public sealed partial class MainWindow : Window
         _userDataUpgradeInProgress = true;
         _upgradeOwnsStatus = true;
         RefreshAppearance();
-        DisplayStatus(ProductStrings.Get("Wall.UpgradingUserData"), transient: false);
+        DisplayStatus(ProductStrings.Get("Wall.UpgradingUserData"), transient: false, FeedbackKind.Waiting);
         _upgradeOwnsStatus = true;
         if (_showUpgradeProgress && !AppWindow.IsVisible)
         {
@@ -414,6 +425,7 @@ public sealed partial class MainWindow : Window
         Surface.Visibility = Visibility.Visible;
         Surface.IsHitTestVisible = !PersistenceInteractionBlocked;
         _viewBlocked = false;
+        SynchronizeWeather(document);
         // A carousel or automatic-icon commit can arrive while an operation notice is still visible.
         if (!_statusOverlay.HasTransient) ClearStatus();
         RetryViewButton.Visibility = Visibility.Collapsed;
@@ -459,7 +471,7 @@ public sealed partial class MainWindow : Window
         RetryOpenButton.Visibility = _initialOpenBlocked && !_session.ResultUnknown && !_session.RequiresReopen
             ? Visibility.Visible : Visibility.Collapsed;
         OpenDataFolderButton.Visibility = _initialOpenBlocked ? Visibility.Visible : Visibility.Collapsed;
-        DisplayStatus(message, transient: false);
+        DisplayStatus(message, transient: false, FeedbackKind.Error);
         AppWindow.MoveAndResize(new RectInt32(_workArea.Left, _workArea.Top,
             Math.Min(_workArea.Right - _workArea.Left, (int)(640 * Scale)),
             Math.Min(_workArea.Bottom - _workArea.Top, (int)(360 * Scale))));
@@ -564,41 +576,51 @@ public sealed partial class MainWindow : Window
         {
             RetryViewButton.Visibility = Visibility.Collapsed;
         }
-        else DisplayStatus(ProductStrings.Get("Wall.RebuildFailed"), transient: false);
+        else DisplayStatus(ProductStrings.Get("Wall.RebuildFailed"), transient: false, FeedbackKind.Error);
     }
 
-    private void Status(string message) => TransientStatus(message);
+    private void Status(string message) => TransientStatus(message, FeedbackKind.Failure);
 
-    private void PersistentStatus(string message)
+    private void PersistentStatus(string message, FeedbackKind kind = FeedbackKind.Information)
     {
         if (_viewBlocked) return;
-        DisplayStatus(message, transient: false);
+        DisplayStatus(message, transient: false, kind);
     }
 
-    private void TransientStatus(string message)
+    private void TransientStatus(string message, FeedbackKind kind = FeedbackKind.Information)
     {
         if (_viewBlocked) return;
-        DisplayStatus(message, transient: true);
+        DisplayStatus(message, transient: true, kind);
     }
 
-    private void DisplayStatus(string message, bool transient)
+    private void DisplayStatus(string message, bool transient, FeedbackKind kind = FeedbackKind.Information)
     {
         if (_windowClosing || ShutdownStarted || transient && _upgradeOwnsStatus) return;
         _upgradeOwnsStatus = false;
         PositionStatusViewport();
-        _statusOverlay.SetActionsVisible(_viewBlocked && (RetryViewButton.Visibility == Visibility.Visible ||
-            RetryOpenButton.Visibility == Visibility.Visible || OpenDataFolderButton.Visibility == Visibility.Visible));
-        _statusOverlay.Show(message, transient, renew: true);
+        _statusOverlay.Show(message, transient, renew: true, kind);
     }
 
     private void PositionStatusViewport()
     {
-        var useTileViewport = !_viewBlocked && _scrollRegion.Width > 0 && _scrollRegion.Height > 0;
+        var useTileViewport = HasStatusTileViewport;
         StatusViewport.HorizontalAlignment = useTileViewport ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         StatusViewport.VerticalAlignment = useTileViewport ? VerticalAlignment.Top : VerticalAlignment.Stretch;
         StatusViewport.Width = useTileViewport ? _scrollRegion.Width : double.NaN;
         StatusViewport.Height = useTileViewport ? _scrollRegion.Height : double.NaN;
         StatusViewport.Margin = useTileViewport ? new Thickness(_scrollRegion.X, _scrollRegion.Y, 0, 0) : new Thickness(0);
+        PositionFeedbackHost();
+    }
+
+    private bool HasStatusTileViewport => !_viewBlocked && _scrollRegion.Width > 0 && _scrollRegion.Height > 0;
+
+    private void PositionFeedbackHost()
+    {
+        var bottomInset = HasStatusTileViewport && HorizontalRail.Visibility == Visibility.Visible
+            ? Math.Max(0, _scrollRegion.Bottom - HorizontalRail.Margin.Top)
+            : 0;
+        if (_feedbackHost.Margin.Bottom != bottomInset)
+            _feedbackHost.Margin = new Thickness(0, 0, 0, bottomInset);
     }
 
     private void ClearStatus()
@@ -730,11 +752,13 @@ public sealed partial class MainWindow : Window
         var hidden = primaryHidden && !HasVisibleSecondaryWalls;
         var imagesWereActive = Surface.ImagesActive;
         Surface.ImagesActive = !primaryHidden && !_viewBlocked;
+        _weather?.SetVisible(!hidden && _hasDocument && !_viewBlocked && !_windowClosing && !ShutdownStarted);
         if (!Surface.ImagesActive) Surface.ClearTransientInteraction();
         else if (!imagesWereActive && _hasDocument)
         {
             RefreshRecentItemSnapshot(Document);
             Surface.Render(DropBasis);
+            Surface.RefreshWeather();
             _needsVisualRefresh = false;
         }
         UpdateVisibleWallFrames();
@@ -846,7 +870,7 @@ public sealed partial class MainWindow : Window
             if (duplicateToFocus is not null)
             {
                 Surface.FocusMember(duplicateToFocus);
-                Status(ProductStrings.Get("SharedEditor.DuplicateLocated"));
+                TransientStatus(ProductStrings.Get("SharedEditor.DuplicateLocated"), FeedbackKind.Discovery);
             }
         }
     }
@@ -939,13 +963,14 @@ public sealed partial class MainWindow : Window
         {
             if (PersistenceMutationBlocked || _modal || _viewBlocked) return Task.CompletedTask;
             var current = FindMember(id);
-            if (current is not (TileMember or SearchMember or ClockMember or CalendarMember))
+            if (current is not (TileMember or SearchMember or ClockMember or CalendarMember or WeatherMember))
                 return Task.CompletedTask;
             if (current is ClockMember && !ClockComponentRules.IsCurrentSize(size) ||
-                current is CalendarMember && !CalendarComponentRules.IsSize(size))
+                current is CalendarMember && !CalendarComponentRules.IsSize(size) ||
+                current is WeatherMember && !WeatherComponentRules.IsSize(size))
                 return Task.CompletedTask;
             var replacement = current with { LocalBounds = current.LocalBounds with { Width = size.Columns, Height = size.Rows } };
-            var error = current is SearchMember or ClockMember or CalendarMember
+            var error = current is SearchMember or ClockMember or CalendarMember or WeatherMember
                 ? Apply(new ReplaceMemberAction(Document.Generation, id, replacement))
                 : SaveSharedMember(replacement, [], isNewPlaceholder: false, static _ => { });
             if (error is not null) Status(error);
@@ -1011,6 +1036,11 @@ public sealed partial class MainWindow : Window
         }
         var member = FindMember(id) ?? _session.FindRecentSeedSource(id);
         if (member is null) { TraceInput("LaunchBlocked missing member"); return; }
+        if (member is WeatherMember)
+        {
+            if (!elevated) _ = OpenWeatherAsync(id);
+            return;
+        }
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) { TraceInput("LaunchBlocked no managed entry"); return; } // decoration has no activation
         var result = elevated ? _launcher.LaunchElevated(entryPath)

@@ -58,7 +58,13 @@ public sealed class WallPackageReader(
             }
             var wallBytes = await ReadRequired("wall.json", "wall", limits.MaximumContentBytes).ConfigureAwait(false);
             var format = legacy ? manifest.FormatVersion : null;
-            var content = WallPackageJson.Deserialize<WallPackageContent>(wallBytes, format);
+            WallPackageContent content;
+            using (var json = WallPackageJson.ReadJson(wallBytes))
+            {
+                if (legacy && ContainsWeatherComponent(json.RootElement))
+                    return new(WallPackageReadStatus.UnsupportedFormat, null, "Weather components require the current wall package structure.");
+                content = WallPackageJson.Deserialize<WallPackageContent>(json.RootElement, format);
+            }
             WallPackageJson.ValidateContent(content, limits, token);
             if (legacy && content.Members.Any(member => member.Kind == "calendar"))
                 return new(WallPackageReadStatus.UnsupportedFormat, null, "Calendar components require the current wall package structure.");
@@ -125,6 +131,12 @@ public sealed class WallPackageReader(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         { return new(WallPackageReadStatus.IoFailure, null, ex.Message); }
     }
+
+    private static bool ContainsWeatherComponent(JsonElement content) => content.ValueKind == JsonValueKind.Object &&
+        content.TryGetProperty("members", out var members) && members.ValueKind == JsonValueKind.Array &&
+        members.EnumerateArray().Any(member => member.ValueKind == JsonValueKind.Object &&
+            member.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String &&
+            kind.ValueEquals("weather"));
 
     internal async Task<(WallSettings Settings, PreparedMediaAsset? Background, bool HasRunAtLogin)> ReadSettingsConfirmedAsync(
         WallPackagePreview preview, ZipArchive zip, WallSettings recipient, CancellationToken token)

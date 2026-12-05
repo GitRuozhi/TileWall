@@ -122,26 +122,37 @@ public sealed record WallPackageMember
     public ClockDisplayParts? DisplayParts { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SecondaryCalendar { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WeatherProvider? WeatherProvider { get; init; }
 
-    internal static WallPackageMember FromMember(WallMember member) => new()
+    internal static WallPackageMember FromMember(WallMember member)
     {
-        Id = member.Id,
-        Kind = member switch
+        if (member is WeatherMember weather)
+            return new()
+            {
+                Id = weather.Id, Kind = "weather", LocalBounds = weather.LocalBounds,
+                WeatherProvider = weather.Provider, Images = new() { Kind = MemberImageSourceKind.None },
+            };
+        return new()
         {
-            TileMember => "tile", PuzzleMember => "puzzle", ClockMember => "clock",
-            SearchMember => "search", CalendarMember => "calendar", _ => throw new InvalidDataException("Unknown member kind."),
-        },
-        LocalBounds = member.LocalBounds, Visual = member.Visual, EntryKind = member.Entry?.Kind,
-        TargetInput = member.TargetInput, SourceShortcutPath = member.SourceShortcutPath,
-        TargetDisplayName = member.TargetDisplayName ?? MemberPresentationRules.AutomaticTitle(member.SourceShortcutPath ?? member.TargetInput),
-        Images = WallPackageImageSource.From(member.Images), ImageDisplay = member.ImageDisplay,
-        RotationInterval = member.RotationInterval,
-        Partitions = member is PuzzleMember puzzle ? puzzle.Partitions.Select(part => (WallPackageBounds)part).ToArray() : null,
-        TimeFormat = member is ClockMember clock ? clock.TimeFormat : null,
-        DateFormat = member is ClockMember clock2 ? clock2.DateFormat : null,
-        DisplayParts = (member as ClockMember)?.DisplayParts,
-        SecondaryCalendar = (member as CalendarMember)?.SecondaryCalendar,
-    };
+            Id = member.Id,
+            Kind = member switch
+            {
+                TileMember => "tile", PuzzleMember => "puzzle", ClockMember => "clock",
+                SearchMember => "search", CalendarMember => "calendar", _ => throw new InvalidDataException("Unknown member kind."),
+            },
+            LocalBounds = member.LocalBounds, Visual = member.Visual, EntryKind = member.Entry?.Kind,
+            TargetInput = member.TargetInput, SourceShortcutPath = member.SourceShortcutPath,
+            TargetDisplayName = member.TargetDisplayName ?? MemberPresentationRules.AutomaticTitle(member.SourceShortcutPath ?? member.TargetInput),
+            Images = WallPackageImageSource.From(member.Images), ImageDisplay = member.ImageDisplay,
+            RotationInterval = member.RotationInterval,
+            Partitions = member is PuzzleMember puzzle ? puzzle.Partitions.Select(part => (WallPackageBounds)part).ToArray() : null,
+            TimeFormat = member is ClockMember clock ? clock.TimeFormat : null,
+            DateFormat = member is ClockMember clock2 ? clock2.DateFormat : null,
+            DisplayParts = (member as ClockMember)?.DisplayParts,
+            SecondaryCalendar = (member as CalendarMember)?.SecondaryCalendar,
+        };
+    }
 
     public WallMember ToMember(string? remappedId = null)
     {
@@ -158,6 +169,11 @@ public sealed record WallPackageMember
             },
             "search" => new SearchMember { Id = id, LocalBounds = LocalBounds },
             "calendar" => new CalendarMember { Id = id, LocalBounds = LocalBounds, SecondaryCalendar = SecondaryCalendar },
+            "weather" => new WeatherMember
+            {
+                Id = id, LocalBounds = LocalBounds,
+                Provider = WeatherProvider ?? throw new InvalidDataException("Missing weather provider."),
+            },
             _ => throw new InvalidDataException("Unknown member kind."),
         };
         return member with

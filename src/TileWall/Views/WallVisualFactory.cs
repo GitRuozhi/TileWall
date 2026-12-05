@@ -6,10 +6,13 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
+using TileWall.ApplicationModel;
 using TileWall.Core.Grid;
+using TileWall.Core.Imaging;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Resources;
+using TileWall.Views.Feedback;
 using Windows.UI;
 
 namespace TileWall.Views;
@@ -18,6 +21,9 @@ namespace TileWall.Views;
 internal static class WallMemberVisualFactory
 {
     internal const double TitleBandHeight = 23;
+    internal const int MenuIconSize = 24;
+    internal static readonly MemberImageDisplay MenuIconDisplay = new() { Mode = ImageDisplayMode.Fit };
+    private static readonly WallMetrics MenuIconMetrics = new() { Cell = MenuIconSize, Gap = 0 };
 
     private static ControlTemplate? _memberButtonTemplate;
     private static ControlTemplate? _memberToggleTemplate;
@@ -27,6 +33,7 @@ internal static class WallMemberVisualFactory
         member is SearchMember ? ProductStrings.Get("Search.Component") :
         member is ClockMember ? ProductStrings.Get("Wall.Clock") :
         member is CalendarMember ? ProductStrings.Get("Wall.Calendar") :
+        member is WeatherMember weather ? ProductStrings.Get($"Weather.Add.{weather.Provider}") :
         MemberPresentationRules.ResolveTitle(member, targetIsFolder ??
             (member.Visual.TitleMode == MemberTitleMode.Automatic && member.ResourceOrigin == MemberResourceOrigin.Local &&
                 Directory.Exists(member.SourceShortcutPath ?? member.TargetInput)));
@@ -35,21 +42,20 @@ internal static class WallMemberVisualFactory
         bool interactive = false, bool canDrag = false, DateTimeOffset? instant = null, CalendarBrowsePosition position = default) =>
         new(member, metrics, style, interactive, canDrag, CalendarMemberView.LocalDate(instant ?? DateTimeOffset.Now), position);
 
+    internal static WeatherMemberView CreateWeather(WeatherMember member, WallMetrics metrics, WallVisualStyle style,
+        WeatherDisplay? display = null) => new(member, metrics, style, display);
+
     /// <summary>Uses an already observed command or the model target without resolving the entry.</summary>
-    internal static void SetTargetTooltip(ButtonBase button, WallMember member, string? diagnostic = null,
-        bool disabledOnly = false, string? command = null)
+    internal static void SetTargetTooltip(FrameworkElement anchor, WallMember member, string? command = null,
+        FrameworkElement? hoverRegion = null)
     {
-        var text = TargetTooltip(member, diagnostic, command);
-        ActionIcon.SetTip(button, text, disabledOnly);
-        AutomationProperties.SetHelpText(button, text);
+        HoverTip.Set(anchor, TargetTooltip(member, command), hoverRegion: hoverRegion);
     }
 
-    internal static string TargetTooltip(WallMember member, string? diagnostic = null, string? command = null)
+    internal static string? TargetTooltip(WallMember member, string? command = null)
     {
         var target = command ?? member.TargetInput;
-        if (string.IsNullOrWhiteSpace(target)) target = string.Empty;
-        if (string.IsNullOrWhiteSpace(diagnostic)) return target;
-        return target.Length == 0 ? diagnostic : $"{target}\n{diagnostic}";
+        return string.IsNullOrWhiteSpace(target) ? null : target;
     }
 
     internal sealed record ButtonInteraction(Action Reset, Action<bool> SetHover);
@@ -177,7 +183,7 @@ internal static class WallMemberVisualFactory
         var stateCue = new Border
         {
             BorderThickness = new Thickness(2), CornerRadius = corners,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)),
+            Style = (Style)Application.Current.Resources["TileWallMemberHoverCueStyle"],
             Opacity = 0, IsHitTestVisible = false,
         };
         var pressedCue = new Border
@@ -187,7 +193,6 @@ internal static class WallMemberVisualFactory
         };
         content.Children.Add(pressedCue);
         content.Children.Add(stateCue);
-        var hoverBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255));
         var focusBrush = new SolidColorBrush(WallSurface.SystemAccentColor());
         var cueAnimations = new Dictionary<Border, Storyboard>();
         var cueTargets = new Dictionary<Border, double>();
@@ -225,7 +230,8 @@ internal static class WallMemberVisualFactory
         }
         return (enabled, hover, keyboardFocus, pressed, immediate) =>
         {
-            stateCue.BorderBrush = keyboardFocus ? focusBrush : hoverBrush;
+            if (keyboardFocus) stateCue.BorderBrush = focusBrush;
+            else stateCue.ClearValue(Border.BorderBrushProperty);
             SetCue(stateCue, enabled && (keyboardFocus || drawHoverEdge && hover), immediate);
             SetCue(pressedCue, enabled && pressed, immediate);
         };
@@ -249,6 +255,22 @@ internal static class WallMemberVisualFactory
         var view = new PuzzleCanvasView { Interactive = interactive, ExternalInteraction = externalInteraction, PreviewHover = previewHover };
         if (partitionCreated is not null) view.PartitionCreated += partitionCreated;
         view.SetScene(Project(member), frame, metrics, scale, style, targetIsFolder);
+        return view;
+    }
+
+    internal static PuzzleCanvasView CreateMenuIcon(WallMember member, PuzzleFrame? frame, double scale)
+    {
+        var icon = Project(member) with
+        {
+            LocalBounds = new GridRect(0, 0, 1, 1),
+            Partitions = [new GridRect(0, 0, 1, 1)],
+            Visual = member.Visual with { BackgroundMode = MemberBackgroundMode.None, ShowTitle = false },
+            ImageDisplay = MenuIconDisplay,
+        };
+        var view = Create(icon, frame, MenuIconMetrics, scale, WallVisualStyle.Win10, interactive: false);
+        view.HorizontalAlignment = HorizontalAlignment.Center;
+        view.VerticalAlignment = VerticalAlignment.Center;
+        view.IsHitTestVisible = false;
         return view;
     }
 

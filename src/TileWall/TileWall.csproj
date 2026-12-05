@@ -5,7 +5,7 @@
     <TargetPlatformMinVersion>10.0.18362.0</TargetPlatformMinVersion>
     <RootNamespace>TileWall</RootNamespace>
     <DefaultLanguage>en-US</DefaultLanguage>
-    <Version>1.6.5</Version>
+    <Version>1.6.6</Version>
     <!-- exe 内嵌 Win32 图标：任务栏/资源管理器显示用（托盘走运行时加载 Assets/AppIcon.ico，两者同源） -->
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -63,6 +63,8 @@
     <Content Include="Assets\FallbackIcons\Websites\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\FallbackIcons\Websites\catalog.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\FallbackIcons\Websites\*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\Weather\cities.json" LogicalName="TileWall.Assets.Weather.cities.json" />
+    <EmbeddedResource Include="Assets\Weather\land.path" LogicalName="TileWall.Assets.Weather.land.path" />
     <Content Include="Assets\Fonts\RobotoCondensed.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />

@@ -7,11 +7,11 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Markup;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Shell.Interop;
+using TileWall.Views.Feedback;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI;
@@ -28,10 +28,9 @@ internal sealed class OwnedDialogWindow : Window
     // A backdrop keeps WinUI's default opaque window fill out of the gutter.
     // The dialog itself supplies the frosted panel and native shadow.
     private sealed class DialogSurfaceBackdrop : SystemBackdrop { }
-    private sealed class PrimaryPage(FrameworkElement content, bool inlineToolTips)
+    private sealed class PrimaryPage(FrameworkElement content)
     {
         internal FrameworkElement Content { get; } = content;
-        internal bool InlineToolTips { get; } = inlineToolTips;
         internal string? Name { get; set; }
     }
     private sealed class ConfirmationRequest(ContentDialog dialog)
@@ -54,53 +53,10 @@ internal sealed class OwnedDialogWindow : Window
     private static readonly ConditionalWeakTable<ContentDialog, PrimaryPage> PrimaryPages = new();
     internal static void EnableUserResize(ContentDialog dialog) => ResizableDialogs.GetValue(dialog, static _ => new ResizeOption());
 
-    internal static void EnablePageChrome(ContentDialog dialog, FrameworkElement page, bool inlineToolTips = false)
+    internal static void EnablePageChrome(ContentDialog dialog, FrameworkElement page)
     {
-        PrimaryPages.Add(dialog, new PrimaryPage(page, inlineToolTips));
+        PrimaryPages.Add(dialog, new PrimaryPage(page));
         if (page is Panel panel) panel.Background ??= Transparent;
-    }
-
-    internal static OwnedDialogWindow? InlineToolTipsFor(XamlRoot? root)
-    {
-        if (GetDialogRoot(root) is { } element && element.Host._dialog is { } dialog &&
-            PrimaryPages.TryGetValue(dialog, out var page) && page.InlineToolTips &&
-            ReferenceEquals(dialog.Content, page.Content)) return element.Host;
-        return null;
-    }
-
-    internal void ShowControlTip(FrameworkElement owner, string text)
-    {
-        const double inset = 8, gap = 6;
-        if (_root.ActualWidth <= 2 * inset || _root.ActualHeight <= 2 * inset) return;
-        if (_controlTipLayer is null)
-        {
-            _controlTip = (Border)XamlReader.Load("""
-                <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    Padding="8,5" Background="{ThemeResource TileWallNoticeBackgroundBrush}">
-                    <TextBlock Foreground="{ThemeResource TileWallNoticeTextBrush}" TextWrapping="Wrap" />
-                </Border>
-                """);
-            _controlTipLayer = new Canvas { IsHitTestVisible = false };
-            _controlTipLayer.Children.Add(_controlTip);
-            _root.Children.Add(_controlTipLayer);
-        }
-
-        var tip = _controlTip!;
-        ((TextBlock)tip.Child).Text = text;
-        tip.MaxWidth = Math.Min(380, _root.ActualWidth - 2 * inset);
-        tip.Visibility = Visibility.Visible;
-        tip.Measure(new Size(tip.MaxWidth, _root.ActualHeight - 2 * inset));
-        var anchor = owner.TransformToVisual(_root).TransformPoint(default);
-        var size = tip.DesiredSize;
-        var above = anchor.Y - size.Height - gap;
-        Canvas.SetLeft(tip, Math.Clamp(anchor.X, inset, Math.Max(inset, _root.ActualWidth - size.Width - inset)));
-        Canvas.SetTop(tip, Math.Clamp(above >= inset ? above : anchor.Y + owner.ActualHeight + gap,
-            inset, Math.Max(inset, _root.ActualHeight - size.Height - inset)));
-    }
-
-    internal void HideControlTip()
-    {
-        if (_controlTip is { } tip) tip.Visibility = Visibility.Collapsed;
     }
 
     internal static void SetPageName(ContentDialog dialog, string name)
@@ -123,9 +79,6 @@ internal sealed class OwnedDialogWindow : Window
     private int _resizeEdges;
     private RectInt32 _resizeOrigin;
     private readonly Window _owner;
-    private Canvas? _controlTipLayer;
-    private Border? _controlTip;
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _controlTipWatch;
     private readonly DialogRoot _root;
     private readonly Border _host = new();
     private readonly FloatingPanelOutline _outline;
@@ -187,6 +140,10 @@ internal sealed class OwnedDialogWindow : Window
         UpdateBackground();
         Title = "TileWall";
         Content = _host;
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState == WindowActivationState.Deactivated) HoverTip.Dismiss(_root);
+        };
         if (_rounded) SystemBackdrop = new DialogSurfaceBackdrop();
         _root.Loaded += (_, _) =>
         {
@@ -642,11 +599,7 @@ internal sealed class OwnedDialogWindow : Window
             }
             ReleaseTextFocus(dialog);
             dialog.Opened -= OnDialogOpened;
-            _controlTipWatch?.Stop();
-            ActionIcon.DismissTips(_root);
-            if (_controlTipLayer is { } layer) _root.Children.Remove(layer);
-            _controlTipLayer = null;
-            _controlTip = null;
+            HoverTip.TrackWindow(_root, null);
             dialog.Closing -= OnDialogClosing;
             dialog.UnregisterPropertyChangedCallback(ContentControl.ContentProperty, contentChanged);
             if (_pageChrome) SetPageChrome(dialog, false);
@@ -675,40 +628,16 @@ internal sealed class OwnedDialogWindow : Window
         ApplyDialogButtonCorners(dialog);
     }
 
-    private void StartControlTipWatch()
+    private Point? ReadHoverPointer()
     {
-        if (InlineToolTipsFor(_root.XamlRoot) is null) return;
-        if (_controlTipWatch is null)
-        {
-            _controlTipWatch = DispatcherQueue.CreateTimer();
-            _controlTipWatch.Interval = TimeSpan.FromMilliseconds(100);
-            _controlTipWatch.IsRepeating = true;
-            _controlTipWatch.Tick += (_, _) => ObserveControlTipPointer();
-        }
-        _controlTipWatch.Start();
-    }
-
-    private void ObserveControlTipPointer()
-    {
-        if (InlineToolTipsFor(_root.XamlRoot) is null) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        // Start from the page lifetime and check actual foreground ownership. WinUI
-        // can omit routed hover or activation notifications on reopened owned windows.
-        if (GetForegroundWindow() != hwnd)
-        {
-            ActionIcon.DismissTips(_root);
-            return;
-        }
-        if (!GetCursorPos(out var cursor) || GetAncestor(WindowFromPoint(cursor), 2) != hwnd)
-        {
-            ActionIcon.ObservePointer(_root, null);
-            return;
-        }
-        if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return;
+        if (!OwnsForeground(hwnd) || !GetCursorPos(out var cursor) || Scale <= 0 ||
+            GetAncestor(WindowFromPoint(cursor), 2) != hwnd ||
+            GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) return null;
         var origin = new NativePoint();
-        if (!ClientToScreen(hwnd, ref origin)) return;
-        ActionIcon.ObservePointer(_root, new Point((cursor.X - origin.X - _shadowPixels) / Scale,
-            (cursor.Y - origin.Y - _shadowPixels) / Scale));
+        return ClientToScreen(hwnd, ref origin)
+            ? new Point((cursor.X - origin.X) / Scale, (cursor.Y - origin.Y) / Scale)
+            : null;
     }
 
     private static void OnDialogClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
@@ -719,7 +648,7 @@ internal sealed class OwnedDialogWindow : Window
     private void OnDialogOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
         _opened = true;
-        StartControlTipWatch();
+        HoverTip.TrackWindow(_root, ReadHoverPointer);
         _root.UpdateLayout();
         RefreshDialogParts(sender);
         FitToContent();
@@ -770,7 +699,7 @@ internal sealed class OwnedDialogWindow : Window
     private void UpdatePageChrome()
     {
         if (_dialog is not { } dialog) return;
-        HideControlTip();
+        HoverTip.Dismiss(_root);
         var enabled = PrimaryPages.TryGetValue(dialog, out var page) && ReferenceEquals(dialog.Content, page.Content);
         if (_pageChrome != enabled) SetPageChrome(dialog, enabled);
     }
@@ -1253,15 +1182,6 @@ internal sealed class OwnedDialogWindow : Window
         return true;
     }
 
-    internal static bool IsPointerWithin(FrameworkElement element)
-    {
-        if (!element.IsLoaded || GetDialogRoot(element.XamlRoot) is not { } root || !GetCursorPos(out var cursor)) return false;
-        var transform = element.TransformToVisual(root);
-        return root.Host.TryGetScreenPoint(transform.TransformPoint(default), out var topLeft) &&
-            root.Host.TryGetScreenPoint(transform.TransformPoint(new(element.ActualWidth, element.ActualHeight)), out var bottomRight) &&
-            cursor.X >= topLeft.X && cursor.X < bottomRight.X && cursor.Y >= topLeft.Y && cursor.Y < bottomRight.Y;
-    }
-
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetForegroundWindow();
@@ -1374,13 +1294,12 @@ internal sealed class OwnedDialogWindow : Window
             var desired = new Size();
             foreach (var child in Children)
             {
-                if (ReferenceEquals(child, host._backgroundLayer) || ReferenceEquals(child, host._controlTipLayer) ||
+                if (ReferenceEquals(child, host._backgroundLayer) ||
                     ReferenceEquals(child, host._outline.Stroke)) continue;
                 child.Measure(host.IsManualPage ? availableSize : budget);
                 desired = child.DesiredSize;
             }
             host._backgroundLayer.Measure(availableSize);
-            host._controlTipLayer?.Measure(availableSize);
             host._outline.Stroke?.Measure(availableSize);
             return new Size(Math.Min(availableSize.Width, desired.Width), Math.Min(availableSize.Height, desired.Height));
         }
@@ -1389,7 +1308,7 @@ internal sealed class OwnedDialogWindow : Window
         {
             foreach (var child in Children)
                 child.Arrange(new Rect(new Point(), host.IsManualPage || ReferenceEquals(child, host._backgroundLayer) ||
-                    ReferenceEquals(child, host._controlTipLayer) || ReferenceEquals(child, host._outline.Stroke)
+                    ReferenceEquals(child, host._outline.Stroke)
                     ? finalSize : child.DesiredSize));
             return finalSize;
         }

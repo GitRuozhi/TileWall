@@ -158,9 +158,10 @@ public sealed class WallPackageTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, WallPackageReadStatus.Valid)]
-    [InlineData(true, WallPackageReadStatus.UnsupportedFormat)]
-    public async Task LegacyFormatSixAcceptsItsEstablishedComponentKinds(bool useCalendar, WallPackageReadStatus expected)
+    [InlineData("clock", WallPackageReadStatus.Valid)]
+    [InlineData("calendar", WallPackageReadStatus.UnsupportedFormat)]
+    [InlineData("weather", WallPackageReadStatus.UnsupportedFormat)]
+    public async Task LegacyFormatSixAcceptsItsEstablishedComponentKinds(string kind, WallPackageReadStatus expected)
     {
         const int formatVersion = 6;
         var path = Path.Combine(_directory, "legacy-components.twpack");
@@ -168,9 +169,9 @@ public sealed class WallPackageTests : IDisposable
         Mutate(path, payloads =>
         {
             var content = WallPackageJson.Deserialize<WallPackageContent>(payloads["wall.json"]);
-            if (useCalendar)
+            if (kind != "clock")
                 content = content with { Members = content.Members.Select(member => member.Kind == "clock"
-                    ? member with { Kind = "calendar", TimeFormat = null, DateFormat = null, LocalBounds = new(0, 7, 4, 4),
+                    ? member with { Kind = kind, TimeFormat = null, DateFormat = null, LocalBounds = new(0, 7, 4, 4),
                         Images = new() { Kind = MemberImageSourceKind.None } } : member).ToArray() };
             payloads["wall.json"] = WallPackageJson.Serialize(content, formatVersion);
             RebuildManifest(payloads);

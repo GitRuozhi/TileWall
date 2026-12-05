@@ -263,7 +263,7 @@ public sealed partial class MainWindow
         ActionIcon.Set(RetryViewButton, ProductStrings.Get("Wall.Retry"), ActionIcon.Refresh);
         foreach (var zone in new[] { ResizeGrip, ResizeHorizontalEdge, ResizeVerticalEdge, ResizeTopLeft, ResizeTopRight, ResizeBottomLeft, ResizeBottomRight })
         {
-            ToolTipService.SetToolTip(zone, ProductStrings.Get("Wall.Resize"));
+            ActionIcon.SetTip(zone, ProductStrings.Get("Wall.Resize"));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(zone, ProductStrings.Get("Wall.Resize"));
         }
         ActiveDialog?.RefreshStrings();

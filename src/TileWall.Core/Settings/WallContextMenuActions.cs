@@ -34,4 +34,7 @@ public enum WallContextMenuActions : uint
     SizeExtraLarge = 1 << 26,
     SecondaryCalendar = 1 << 27,
     SizeCalendar6x8 = 1 << 28,
+    NewWeather = 1u << 29,
+    WeatherLocation = 1u << 30,
+    WeatherTemperatureUnit = 1u << 31,
 }

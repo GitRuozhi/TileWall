@@ -1690,6 +1690,7 @@ public sealed partial class WallStore
                         ClockMember clock => clock with { Entry = entry },
                         SearchMember search => search with { Entry = entry },
                         CalendarMember calendar => calendar with { Entry = entry },
+                        WeatherMember weather => weather with { Entry = entry },
                         _ => throw new InvalidDataException("Unknown member type.")
                     }
                     : m).ToArray()
@@ -1871,7 +1872,7 @@ public sealed partial class WallStore
         (a.RecentSeeds.Count == 0 ||
             JsonSerializer.SerializeToUtf8Bytes(a.RecentSeeds, UserDataSnapshotJson.Options).AsSpan()
                 .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(b.RecentSeeds, UserDataSnapshotJson.Options))) &&
-        ForwardDataCompatibility.MetadataEqual(a.StorageMetadata, b.StorageMetadata);
+        ForwardDataCompatibility.MetadataEqual(a, b);
     private static bool IsStorageError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
             ArgumentException or NotSupportedException or System.Security.SecurityException or

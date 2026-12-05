@@ -52,7 +52,8 @@
         <Border x:Name="ResizeVerticalHighlight" Width="2" HorizontalAlignment="Right" VerticalAlignment="Stretch"
                 IsHitTestVisible="False" Visibility="Collapsed" />
         <Grid x:Name="StatusViewport">
-            <StackPanel x:Name="StatusActions" Spacing="4">
+            <StackPanel x:Name="StatusActions" Spacing="4"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Button x:Name="RetryViewButton"
                         Visibility="Collapsed" Click="OnRetryViewClicked" />
                 <StackPanel Orientation="Horizontal" Spacing="8">

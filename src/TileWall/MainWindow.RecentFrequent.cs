@@ -11,6 +11,19 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? _recentCleanupTimer;
     private bool _recentUsageSaveQueued;
 
+    private void ConnectRecentWallFrames()
+    {
+        Surface.ResolveRecentTransition = _puzzles.RecentTransitionFor;
+        _puzzles.RecentFrameChanged += (id, transition) =>
+        {
+            Surface.UpdateRecentFrame(id, transition);
+            foreach (var wall in _secondaryWalls.Values)
+                if (wall.IsVisible) wall.Surface.UpdateRecentFrame(id, transition);
+            if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id))
+                UpdateMenuFrames(id, transition.NextFrame, transition.Progress);
+        };
+    }
+
     private void RefreshRecentItemSnapshot(WallDocument document)
     {
         _recentItems = document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed))

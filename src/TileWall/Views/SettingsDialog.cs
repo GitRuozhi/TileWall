@@ -85,22 +85,17 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly ToggleSwitch _topmost = new(), _stayVisible = new(), _layoutLocked = new(), _activateTaskbar = new(), _runAtLogin = new(), _showGrid = new();
     private readonly HotKeyRecorder _hotKey = new(), _secondaryHotKey = new();
     private readonly Button _resetHotKey = new(), _resetSecondaryHotKey = new();
-    private readonly TextBlock _hotKeyDiagnostic = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 180, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _secondaryHotKeyDiagnostic = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 180, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly ToggleSwitch _replaceStartMenu = new();
-    private readonly TextBlock _startReplacementStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Button _retryStart = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ToggleSwitch _redirectTaskbarStartButton = new();
     private readonly ToggleSwitch _multiDisplaySummon = new();
     private readonly ToggleSwitch _autoCheckForUpdates = new();
-    private readonly TextBlock _taskbarStartReplacementStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Button _retryTaskbarStart = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _keyboardExperimental = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Opacity = .75 };
     private readonly TextBlock _taskbarExperimental = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Opacity = .75 };
     private readonly TextBlock _keyBehaviorKeyHeader = new(), _keyBehaviorActionHeader = new();
     private readonly TextBlock[] _keyBehaviorKeys = Enumerable.Range(0, 5).Select(_ => new TextBlock { TextWrapping = TextWrapping.Wrap }).ToArray();
     private readonly TextBlock[] _keyBehaviorActions = Enumerable.Range(0, 5).Select(_ => new TextBlock { TextWrapping = TextWrapping.Wrap }).ToArray();
-    private readonly TextBlock _taskbarActivationStatus = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 360, Visibility = Visibility.Collapsed };
     private readonly Slider _transparency = new() { Minimum = 0, Maximum = 100, StepFrequency = 1, Width = 180, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
     private readonly NumberBox _transparencyInput = new() { Minimum = 0, Maximum = 100, SmallChange = 1, Width = 56, MinWidth = 0, Padding = new Thickness(8, 5, 8, 5), SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden };
     private readonly TextBlock _backgroundPath = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -114,6 +109,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly List<(Button Button, string LabelKey)> _linkButtons = [];
     private readonly TextBlock _version = new();
     private readonly StatusOverlay _status = new();
+    private readonly StatusOverlay _groupStatus = new();
     private SettingsDialogState _state;
     private Task _pending = Task.CompletedTask;
     private Task _contextPending = Task.CompletedTask;
@@ -125,7 +121,10 @@ internal sealed class SettingsDialog : IWallDialogSession
     private bool _contextPageOpen;
     private bool _syncingGroupSelection;
     private bool _contextRefreshing, _contextRefreshRequested;
-    private bool _persistentStatusVisible;
+    private (string Message, FeedbackKind Kind)? _persistentStatus, _groupDiagnostic;
+    private bool _restoreStatusAfterTransient, _restoreGroupStatusAfterTransient;
+    private string? _primaryHotKeyApplyFailure, _secondaryHotKeyApplyFailure;
+    private string? _activeGroup;
     private long _contextMutationRevision;
     private string? _contextOutcomeKey, _contextOutcomeArgument, _progressKey;
     private ExplorerContextMenuState? _contextState;
@@ -209,19 +208,17 @@ internal sealed class SettingsDialog : IWallDialogSession
         Id(_multiDisplaySummon, "multi-display-summon");
         AddRow(invocation, "Settings.MultiDisplaySummon", _multiDisplaySummon);
         var taskbarStartReplacementRow = new StackPanel { Spacing = 8 };
-        taskbarStartReplacementRow.Children.Add(ExperimentalToggleRow(_redirectTaskbarStartButton, _taskbarExperimental));
-        taskbarStartReplacementRow.Children.Add(_taskbarStartReplacementStatus);
+        taskbarStartReplacementRow.Children.Add(ToggleRow(_redirectTaskbarStartButton, _taskbarExperimental));
         taskbarStartReplacementRow.Children.Add(_retryTaskbarStart);
         AddRow(invocation, "Settings.RedirectTaskbarStartButton", taskbarStartReplacementRow);
         var startReplacementRow = new StackPanel { Spacing = 8 };
-        startReplacementRow.Children.Add(ExperimentalToggleRow(_replaceStartMenu, _keyboardExperimental));
-        startReplacementRow.Children.Add(_startReplacementStatus);
+        startReplacementRow.Children.Add(ToggleRow(_replaceStartMenu, _keyboardExperimental));
         startReplacementRow.Children.Add(_retryStart);
         AddRow(invocation, "Settings.ReplaceStartMenu", startReplacementRow);
-        AddRow(invocation, "Settings.HotKey", HotKeyRow(_resetHotKey, _hotKey, _hotKeyDiagnostic, compact));
+        AddRow(invocation, "Settings.HotKey", HotKeyRow(_resetHotKey, _hotKey));
         AutomationProperties.SetLabeledBy(_hotKey, _labels["Settings.HotKey"]);
         Id(_resetHotKey, "reset-hot-key");
-        AddRow(invocation, "Settings.SecondaryHotKey", HotKeyRow(_resetSecondaryHotKey, _secondaryHotKey, _secondaryHotKeyDiagnostic, compact));
+        AddRow(invocation, "Settings.SecondaryHotKey", HotKeyRow(_resetSecondaryHotKey, _secondaryHotKey));
         AutomationProperties.SetLabeledBy(_secondaryHotKey, _labels["Settings.SecondaryHotKey"]);
         Id(_resetSecondaryHotKey, "reset-secondary-hot-key");
         _resetHotKey.Click += (_, _) =>
@@ -240,10 +237,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         var integration = AddGroup("Settings.System", "system", compact);
         AddRow(integration, "Settings.Topmost", _topmost);
         AddRow(integration, "Settings.StayVisible", _stayVisible);
-        var taskbarActivationRow = new StackPanel { Spacing = 8 };
-        taskbarActivationRow.Children.Add(_activateTaskbar);
-        taskbarActivationRow.Children.Add(_taskbarActivationStatus);
-        AddRow(integration, "Settings.ActivateTaskbar", taskbarActivationRow);
+        AddRow(integration, "Settings.ActivateTaskbar", _activateTaskbar);
         AddRow(integration, "Settings.RunAtLogin", _runAtLogin);
         AddRow(integration, "Settings.ExplorerMenu", _contextMenu);
         var initializationActions = new StackPanel { Orientation = actionsOrientation, Spacing = 8 };
@@ -261,9 +255,8 @@ internal sealed class SettingsDialog : IWallDialogSession
         AddRow(personalization, "Settings.Transparency", transparencyRow);
         AddRow(personalization, "Settings.ShowGrid", _showGrid);
         Id(_showUnavailableControls, "show-unavailable-controls");
-        AddRow(personalization, "Settings.InitialTileBackground", _initialBackground.Row);
+        AddRow(personalization, "Settings.InitialTileBackground", _initialBackground.Mode);
         Id(_initialBackground.Mode, "initial-tile-background");
-        Id(_initialBackground.ColorButton, "initial-tile-background-color");
         AddRow(personalization, "Settings.InitialTileSize", InitialTileSizeRow());
         var iconFit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         iconFit.Children.Add(_resetInitialIconFit);
@@ -334,23 +327,24 @@ internal sealed class SettingsDialog : IWallDialogSession
         body.Children.Add(navigationCard);
         _formHost.Content = _form;
         var formPane = new Grid();
-        formPane.Children.Add(_formHost); formPane.Children.Add(_status);
+        formPane.Children.Add(_formHost);
+        formPane.Children.Add(new FeedbackHost(_status, _groupStatus));
         formPane.Children.Add(_close);
         Grid.SetColumn(formPane, 1); body.Children.Add(formPane);
         _dialog = new ContentDialog { XamlRoot = root, Content = body, DefaultButton = ContentDialogButton.None };
         _settingsBody = body;
         ConfigureActionFeedback(body);
-        _status.TransientExpired += RefreshStatus;
+        _status.TransientExpired += RestorePersistentStatus;
+        _groupStatus.TransientExpired += RestoreGroupDiagnostic;
         _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48;
         _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         OwnedDialogWindow.EnablePageChrome(_dialog, body);
         _close.Click += (_, _) => RequestDismiss();
         Id(_close, "close");
         Id(_dialog, "dialog"); Id(_anchor, "anchor"); Id(_topmost, "topmost"); Id(_stayVisible, "stay-visible"); Id(_layoutLocked, "layout-locked");
-        Id(_activateTaskbar, "activate-taskbar"); Id(_taskbarActivationStatus, "taskbar-activation-state");
+        Id(_activateTaskbar, "activate-taskbar"); Id(_groupStatus, "group-feedback");
         Id(_language, "language"); Id(_visualStyle, "visual-style"); Id(_theme, "theme"); Id(_background, "background");
         Id(_hotKey, "hotkey"); Id(_secondaryHotKey, "secondary-hotkey");
-        Id(_hotKeyDiagnostic, "hotkey-diagnostic"); Id(_secondaryHotKeyDiagnostic, "secondary-hotkey-diagnostic");
         Id(_transparency, "transparency"); Id(_transparencyInput, "transparency-input");
         Id(_backgroundPath, "background-path"); Id(_showGrid, "show-grid"); Id(_runAtLogin, "run-at-login"); Id(_reset, "reset"); Id(_status, "status");
         Id(_contextMenu, "context-menu");
@@ -359,10 +353,9 @@ internal sealed class SettingsDialog : IWallDialogSession
         _initialize.Click += (_, _) => BeginInitializeWall();
         Id(_importStart, "import-windows-start");
         _importStart.Click += (_, _) => BeginWindowsStartImport();
-        Id(_replaceStartMenu, "replace-start-menu"); Id(_startReplacementStatus, "start-replacement-state");
+        Id(_replaceStartMenu, "replace-start-menu");
         Id(_retryStart, "start-replacement-retry");
         Id(_redirectTaskbarStartButton, "redirect-taskbar-start-button");
-        Id(_taskbarStartReplacementStatus, "taskbar-start-replacement-state");
         Id(_retryTaskbarStart, "taskbar-start-replacement-retry");
         // A switch has no separate double-tap action. Treat two quick clicks as
         // two taps rather than letting the second click disappear into DoubleTapped.
@@ -472,7 +465,7 @@ internal sealed class SettingsDialog : IWallDialogSession
                 _refreshing = true;
                 _initialIconFit.Value = _state.Settings.DefaultIconFitPercent;
                 _refreshing = false;
-                _status.Show(ProductStrings.Get("Settings.IconFitRange"), transient: true, renew: true);
+                _status.Show(ProductStrings.Get("Settings.IconFitRange"), transient: true, renew: true, kind: FeedbackKind.Failure);
             }
         };
         _runAtLogin.Toggled += (_, _) => BeginApply(s => s with { RunAtLogin = _runAtLogin.IsOn });
@@ -523,6 +516,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     public async Task ShowAsync()
     {
         _contextPageOpen = true;
+        RefreshGroupDiagnostic();
         _startReplacementWatch.Start();
         _owner.Activated += OnOwnerActivated;
         BeginContextMenuRefresh();
@@ -534,7 +528,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             _owner.Activated -= OnOwnerActivated;
             _backgroundProbe?.Cancel();
             try { await WaitForPendingAsync(); }
-            finally { _status.Clear(); }
+            finally { _status.Clear(); _groupStatus.Clear(); }
         }
     }
     public bool HasUnsavedDraft => false;
@@ -595,18 +589,17 @@ internal sealed class SettingsDialog : IWallDialogSession
         SetChoices(_visualStyle, "Settings.VisualStyle", ["Settings.Win10Style", "Settings.Win11Style"]);
         SetChoices(_background, "Settings.Background", ["Settings.Acrylic", "Settings.Mica", "Settings.Custom"]);
         _initialBackground.RefreshStrings();
-        ActionIcon.SetIcon(_initialBackground.ColorButton, ProductStrings.Get("Tile.CustomColor"), ActionIcon.Color);
         ActionIcon.Set(_openLogs, ProductStrings.Get("Settings.Logs"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_openData, ProductStrings.Get("Settings.UserData"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_resetDataButton, ProductStrings.Get("Settings.ResetData"), ActionIcon.Reset);
-        ToolTipService.SetToolTip(_openLogs, ProductStrings.Get("Settings.OpenLogDirectory"));
+        ActionIcon.SetTip(_openLogs, ProductStrings.Get("Settings.OpenLogDirectory"));
         foreach (var (key, label) in _labels) label.Text = ProductStrings.Get(key);
         RefreshMenuActionStrings();
         foreach (var (button, preset, glyph) in _initialSizeButtons)
             ActionIcon.SetIcon(button, ProductStrings.Get($"Editor.Preset{preset}"), glyph);
         ActionIcon.SetIcon(_resetInitialIconFit, ProductStrings.Get("Settings.ResetInitialIconFit"), ActionIcon.Reset);
         AutomationProperties.SetName(_initialIconFit, ProductStrings.Get("Settings.InitialIconFit"));
-        ToolTipService.SetToolTip(_initialIconFit, ProductStrings.Get("Settings.IconFitRange"));
+        ActionIcon.SetTip(_initialIconFit, ProductStrings.Get("Settings.IconFitRange"));
         foreach (var (button, key) in _linkButtons) ActionIcon.Set(button, ProductStrings.Get(key), ActionIcon.Link);
         foreach (var (toggle, key) in new[] { (_topmost, "Settings.Topmost"), (_stayVisible, "Settings.StayVisible"), (_layoutLocked, "Settings.LayoutLocked"),
             (_activateTaskbar, "Settings.ActivateTaskbar"),
@@ -620,7 +613,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         {
             toggle.OnContent = string.Empty; toggle.OffContent = string.Empty;
             var name = ProductStrings.Get(key);
-            AutomationProperties.SetName(toggle, name); ToolTipService.SetToolTip(toggle, name);
+            AutomationProperties.SetName(toggle, name); ActionIcon.SetTip(toggle, name);
         }
         ActionIcon.Set(_reset, ProductStrings.Get("Settings.Reset"), ActionIcon.Reset);
         ActionIcon.Set(_initialize, ProductStrings.Get("Settings.InitializeWall"), ActionIcon.Reset);
@@ -645,7 +638,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             ("Settings.ExplorerMenu", _contextMenu, _contextMenuController.HelpKey),
         }) SetHelp(key, control, ProductStrings.Get(helpKey));
         var initializeHelp = ProductStrings.Get("Settings.InitializeWallHelp") + "\n" + ProductStrings.Get("Settings.RecycleRecoveryHint");
-        ToolTipService.SetToolTip(_initialize, initializeHelp);
+        ActionIcon.SetTip(_initialize, initializeHelp);
         AutomationProperties.SetHelpText(_initialize, initializeHelp);
         _retryStart.Content = ProductStrings.Get("Settings.StartReplacementRetry");
         _retryTaskbarStart.Content = ProductStrings.Get("Settings.StartReplacementRetry");
@@ -677,22 +670,21 @@ internal sealed class SettingsDialog : IWallDialogSession
         _fullScreen.IsEnabled = _menuStart.IsEnabled = !_state.Settings.LayoutLocked;
         _menuStart.IsOn = _state.Settings.MenuStart;
         Id(_expandColumns, "expand-columns"); Id(_menuStart, "menu-start");
-        ToolTipService.SetToolTip(_labels["Settings.Anchor"], ProductStrings.Get("Settings.Anchor"));
+        ActionIcon.SetTip(_labels["Settings.Anchor"], ProductStrings.Get("Settings.Anchor"));
         _language.SelectedIndex = Array.IndexOf(LanguageModes, _state.Settings.LanguageMode);
         _theme.SelectedIndex = (int)_state.Settings.ThemeMode; _visualStyle.SelectedIndex = (int)_state.Settings.VisualStyle;
         _background.SelectedIndex = (int)_state.Settings.BackgroundMode;
         _backgroundPath.Text = _state.Settings.BackgroundMode == WallBackgroundMode.Custom ? _state.Settings.BackgroundImagePath ?? string.Empty : string.Empty;
-        ToolTipService.SetToolTip(_backgroundPath, _backgroundPath.Text);
+        ActionIcon.SetTip(_backgroundPath, _backgroundPath.Text);
         _transparency.Value = _state.Settings.BackgroundTransparency; _transparencyInput.Value = _state.Settings.BackgroundTransparency;
         _topmost.IsOn = _state.Settings.AlwaysOnTop; _stayVisible.IsOn = _state.Settings.StayVisibleOnFocusLoss;
         _multiDisplaySummon.IsOn = _state.Settings.MultiDisplaySummon;
         _autoCheckForUpdates.IsOn = _state.Settings.AutoCheckForUpdates;
         _layoutLocked.IsOn = _state.Settings.LayoutLocked;
-        RefreshTaskbarActivationPresentation();
+        _activateTaskbar.IsOn = _state.Settings.ActivateTaskbar;
         _showGrid.IsOn = _state.Settings.ShowGrid; _runAtLogin.IsOn = _state.Settings.RunAtLogin;
         _showUnavailableControls.IsOn = _state.Settings.ShowUnavailableControls;
         _initialBackground.Mode.SelectedIndex = (int)_state.Settings.DefaultTileBackground;
-        _initialBackground.ColorButton.IsEnabled = _state.Settings.DefaultTileBackground == MemberBackgroundMode.Color;
         _initialBackground.Color.Color = MemberBackgroundPicker.ParseColor(_state.Settings.DefaultTileBackgroundColor);
         foreach (var (check, _, section, action, _) in _menuActions)
         {
@@ -709,15 +701,6 @@ internal sealed class SettingsDialog : IWallDialogSession
         TraceSettings("RestoreAfter");
     }
 
-    private void RefreshTaskbarActivationPresentation()
-    {
-        _activateTaskbar.IsOn = _state.Settings.ActivateTaskbar;
-        var error = _state.TaskbarActivationError;
-        _taskbarActivationStatus.Text = error ?? string.Empty;
-        _taskbarActivationStatus.Visibility = string.IsNullOrWhiteSpace(error) ? Visibility.Collapsed : Visibility.Visible;
-        AutomationProperties.SetName(_taskbarActivationStatus, error ?? string.Empty);
-    }
-
     private void RefreshStartReplacementState()
     {
         if (!_contextPageOpen || _busy) return;
@@ -731,6 +714,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             TaskbarStartReplacementActive = current.TaskbarStartReplacementActive,
             TaskbarStartReplacementSuspended = current.TaskbarStartReplacementSuspended,
             TaskbarStartReplacementError = current.TaskbarStartReplacementError,
+            TaskbarStartReplacementRecovering = current.TaskbarStartReplacementRecovering,
             TaskbarActivationError = current.TaskbarActivationError };
         RefreshStartReplacementPresentation();
     }
@@ -742,38 +726,59 @@ internal sealed class SettingsDialog : IWallDialogSession
         try
         {
             _replaceStartMenu.IsOn = _state.Settings.ReplaceStartMenu;
-            var key = !_state.Settings.ReplaceStartMenu ? "Settings.StartReplacementOff"
-                : _state.StartReplacementSuspended ? "Settings.StartReplacementSuspended"
-                : _state.StartReplacementActive ? "Settings.StartReplacementActive"
-                : "Settings.StartReplacementInactive";
-            _startReplacementStatus.Text = ProductStrings.Get(key);
-            if (_state.StartReplacementError is { } error)
-                _startReplacementStatus.Text += "\n" + error;
-            var showStatus = _state.StartReplacementError is not null || _state.Settings.ReplaceStartMenu &&
-                (!_state.StartReplacementActive || _state.StartReplacementSuspended);
-            _startReplacementStatus.Visibility = showStatus ? Visibility.Visible : Visibility.Collapsed;
             _retryStart.Visibility = _state.Settings.ReplaceStartMenu && !_state.StartReplacementActive &&
                 !_state.StartReplacementSuspended && _retryStartReplacement is not null ? Visibility.Visible : Visibility.Collapsed;
             _retryStart.IsEnabled = !_busy && !HasPendingHotKeyTransition;
             _redirectTaskbarStartButton.IsOn = _state.Settings.RedirectTaskbarStartButton;
-            var taskbarKey = !_state.Settings.RedirectTaskbarStartButton ? "Settings.StartReplacementOff"
-                : _state.TaskbarStartReplacementSuspended ? "Settings.StartReplacementSuspended"
-                : _state.TaskbarStartReplacementActive ? "Settings.StartReplacementActive"
-                : "Settings.StartReplacementInactive";
-            _taskbarStartReplacementStatus.Text = ProductStrings.Get(taskbarKey);
-            if (_state.TaskbarStartReplacementError is { } taskbarError)
-                _taskbarStartReplacementStatus.Text += "\n" + taskbarError;
-            var showTaskbarStatus = _state.TaskbarStartReplacementError is not null || _state.Settings.RedirectTaskbarStartButton &&
-                (!_state.TaskbarStartReplacementActive || _state.TaskbarStartReplacementSuspended);
-            _taskbarStartReplacementStatus.Visibility = showTaskbarStatus ? Visibility.Visible : Visibility.Collapsed;
             _retryTaskbarStart.Visibility = _state.Settings.RedirectTaskbarStartButton && !_state.TaskbarStartReplacementActive &&
                 !_state.TaskbarStartReplacementSuspended && !_state.TaskbarStartReplacementRecovering &&
                 _retryStartReplacement is not null ? Visibility.Visible : Visibility.Collapsed;
             _retryTaskbarStart.IsEnabled = !_busy && !HasPendingHotKeyTransition;
             RefreshHotKeyRegistrationPresentation();
             RefreshKeyBehaviorTable();
+            RefreshGroupDiagnostic();
         }
         finally { _refreshing = wasRefreshing; }
+    }
+
+    private void RefreshGroupDiagnostic()
+    {
+        if (!_contextPageOpen) return;
+        var messages = new List<string>();
+        var kind = FeedbackKind.Information;
+        if (_activeGroup == "Settings.Invocation")
+        {
+            AddFailure("Settings.HotKey", _primaryHotKeyApplyFailure ?? _state.HotKeyError);
+            AddFailure("Settings.SecondaryHotKey", _secondaryHotKeyApplyFailure ?? _state.SecondaryHotKeyError);
+            AddStartReplacement("Settings.ReplaceStartMenu", _state.Settings.ReplaceStartMenu, _state.StartReplacementActive,
+                _state.StartReplacementSuspended, _state.StartReplacementError);
+            AddStartReplacement("Settings.RedirectTaskbarStartButton", _state.Settings.RedirectTaskbarStartButton,
+                _state.TaskbarStartReplacementActive, _state.TaskbarStartReplacementSuspended, _state.TaskbarStartReplacementError);
+        }
+        else if (_activeGroup == "Settings.System" && _state.Settings.ActivateTaskbar)
+            AddFailure("Settings.ActivateTaskbar", _state.TaskbarActivationError);
+
+        (string Message, FeedbackKind Kind)? next = messages.Count == 0 ? null : (string.Join("\n", messages), kind);
+        if (_groupDiagnostic == next) return;
+        _groupDiagnostic = next;
+        _restoreGroupStatusAfterTransient = false;
+        if (next is { } diagnostic) _groupStatus.Show(diagnostic.Message, kind: diagnostic.Kind);
+        else _groupStatus.Clear();
+
+        void AddFailure(string setting, string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            messages.Add(ProductStrings.Get(setting) + "\n" + message);
+            kind = FeedbackKind.Failure;
+        }
+
+        void AddStartReplacement(string setting, bool enabled, bool active, bool suspended, string? error)
+        {
+            if (!enabled) return;
+            if (error is not null) AddFailure(setting, error);
+            else if (suspended) messages.Add(ProductStrings.Get(setting) + "\n" + ProductStrings.Get("Settings.StartReplacementSuspended"));
+            else if (!active) AddFailure(setting, ProductStrings.Get("Settings.StartReplacementInactive"));
+        }
     }
 
     private bool HasPendingHotKeyTransition =>
@@ -796,7 +801,16 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void ShowHotKeyRecordingFailure(string error)
     {
-        ShowFeedback(error);
+        if (!_contextPageOpen || _activeGroup != "Settings.Invocation") return;
+        _restoreGroupStatusAfterTransient |= _groupDiagnostic is { } current && _groupStatus.Text == current.Message;
+        _groupStatus.Show(error, transient: true, renew: true, kind: FeedbackKind.Failure);
+    }
+
+    private void RestoreGroupDiagnostic()
+    {
+        if (_contextPageOpen && _restoreGroupStatusAfterTransient && _groupDiagnostic is { } current)
+            _groupStatus.Show(current.Message, kind: current.Kind);
+        _restoreGroupStatusAfterTransient = false;
     }
 
     private async Task ChangeHotKeyRecordingAsync(int slot, HotKeyRecorder recorder,
@@ -852,24 +866,19 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void RefreshHotKeyRegistrationPresentation()
     {
-        RefreshHotKeyRegistrationPresentation(_hotKey, _hotKeyDiagnostic, "Settings.HotKey",
+        RefreshHotKeyRegistrationPresentation(_hotKey, "Settings.HotKey",
             _state.RegisteredHotKey, _state.HotKeyError);
-        RefreshHotKeyRegistrationPresentation(_secondaryHotKey, _secondaryHotKeyDiagnostic,
+        RefreshHotKeyRegistrationPresentation(_secondaryHotKey,
             "Settings.SecondaryHotKey", _state.RegisteredSecondaryHotKey, _state.SecondaryHotKeyError);
     }
 
     private void RefreshHotKeyRegistrationPresentation(HotKeyRecorder recorder,
-        TextBlock diagnostic, string rowKey, string? registered, string? error)
+        string rowKey, string? registered, string? error)
     {
         var registration = registered is null
             ? ProductStrings.Get("Settings.NotRegistered")
             : string.Format(ProductStrings.Get("Settings.RegisteredHotKey"), DisplayHotKey(registered));
         var actualState = error is null ? registration : registration + "\n" + error;
-        diagnostic.Text = error ?? string.Empty;
-        diagnostic.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
-        ToolTipService.SetToolTip(diagnostic, error);
-        AutomationProperties.SetHelpText(diagnostic, actualState);
-
         var help = ProductStrings.Get(_state.StartReplacementActive
             ? "Settings.HotKeyOpensSystemStart" : "Settings.HotKeyOpensTileWall") + "\n" +
             ProductStrings.Get("Settings.HotKeyHint") + "\n" + actualState;
@@ -904,7 +913,7 @@ internal sealed class SettingsDialog : IWallDialogSession
                     + (error is null ? string.Empty : "\n" + error);
             foreach (var cell in new[] { _keyBehaviorKeys[row], _keyBehaviorActions[row] })
             {
-                ToolTipService.SetToolTip(cell, help);
+                ActionIcon.SetTip(cell, help);
                 AutomationProperties.SetHelpText(cell, help);
             }
         }
@@ -913,14 +922,10 @@ internal sealed class SettingsDialog : IWallDialogSession
     private async Task RetryStartReplacementAsync(bool taskbar)
     {
         _busy = true; SetFormEnabled(false);
-        var completed = false;
         try
         {
             await CancelAndWaitForHotKeysAsync();
             _state = await _retryStartReplacement!(taskbar);
-            completed = _state.Error is null && (taskbar
-                ? _state.TaskbarStartReplacementActive && _state.TaskbarStartReplacementError is null
-                : _state.StartReplacementActive && _state.StartReplacementError is null);
         }
         catch (Exception ex)
         {
@@ -931,7 +936,6 @@ internal sealed class SettingsDialog : IWallDialogSession
         finally
         {
             _busy = false; SetFormEnabled(true); RestoreState(); FinishPending();
-            if (completed) ShowSettingUpdated(taskbar ? "Settings.RedirectTaskbarStartButton" : "Settings.ReplaceStartMenu");
         }
     }
 
@@ -1031,7 +1035,6 @@ internal sealed class SettingsDialog : IWallDialogSession
     {
         _busy = true; SetFormEnabled(false);
         var failed = false;
-        var completed = false;
         try
         {
             await CancelAndWaitForHotKeysAsync();
@@ -1043,8 +1046,6 @@ internal sealed class SettingsDialog : IWallDialogSession
             _contextOutcomeKey = result.OutcomeKey;
             _contextOutcomeArgument = result.Detail;
             failed = result.Failed;
-            completed = !failed && result.State.ReadSucceeded && result.State.UnverifiedEntries is not { Length: > 0 } &&
-                (enable ? result.State.Complete : !result.State.Enabled);
         }
         catch (Exception ex)
         {
@@ -1063,7 +1064,6 @@ internal sealed class SettingsDialog : IWallDialogSession
                 if (failed && _contextOutcomeKey is not null)
                     AppLog.Warn("ExplorerMenu", $"operation={(enable ? "enable" : "disable")} outcome={_contextOutcomeKey} detail={_contextOutcomeArgument}");
                 FinishPending(failed);
-                if (completed) ShowSettingUpdated("Settings.ExplorerMenu");
             }
         }
     }
@@ -1287,7 +1287,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             _confirmingInitialization = true;
             try
             {
-                var result = await OwnedDialogWindow.ShowConfirmationAsync(_dialog, confirmation);
+                var result = await ConfirmationPrompt.ShowAsync(_dialog, confirmation);
                 returnFocus = true;
                 if (result != ContentDialogResult.Primary) return;
             }
@@ -1366,14 +1366,15 @@ internal sealed class SettingsDialog : IWallDialogSession
         await _pending;
         if (mode == MemberBackgroundMode.Color && _state.Settings.DefaultTileBackground == mode &&
             _state.Error is null && !_closeRequested)
-            _initialBackground.ColorFlyout.ShowAt(_initialBackground.ColorButton);
+            _initialBackground.ShowColorPicker();
     }
 
     private async Task ApplyAsync(WallSettings candidate, bool restoreDefaults = false,
         PreparedMediaAsset? preparedBackground = null, CancellationToken candidateToken = default, Control? focusAfterSave = null)
     {
         TraceSettings("ApplyStart", SettingsFlags(candidate));
-        var settingKey = ChangedSettingKey(_state.Settings, candidate);
+        var primaryHotKeyChanged = candidate.HotKey != _state.Settings.HotKey;
+        var secondaryHotKeyChanged = candidate.SecondaryHotKey != _state.Settings.SecondaryHotKey;
         var completed = false;
         var restoreAnchorFocus = _anchor.FocusState != FocusState.Unfocused;
         _busy = true; SetFormEnabled(false);
@@ -1391,6 +1392,9 @@ internal sealed class SettingsDialog : IWallDialogSession
             // the host, settings and their frozen original drain as one save.
             _state = await _apply(candidate, restoreDefaults, preparedBackground);
             completed = _state.Error is null;
+            if (primaryHotKeyChanged && !secondaryHotKeyChanged) _primaryHotKeyApplyFailure = _state.Error;
+            if (secondaryHotKeyChanged && !primaryHotKeyChanged) _secondaryHotKeyApplyFailure = _state.Error;
+            if (restoreDefaults && completed) _primaryHotKeyApplyFailure = _secondaryHotKeyApplyFailure = null;
             TraceSettings("ApplyReturned", _state.Error ?? "success");
         }
         catch (Exception ex)
@@ -1407,51 +1411,9 @@ internal sealed class SettingsDialog : IWallDialogSession
             if (restoreAnchorFocus) _anchor.Focus(FocusState.Programmatic);
             if (!_closeRequested) focusAfterSave?.Focus(FocusState.Keyboard);
             FinishPending();
-            if (completed)
-            {
-                if (restoreDefaults) ShowFeedback(ProductStrings.Get("Settings.DefaultsRestored"));
-                else ShowSettingUpdated(settingKey);
-            }
+            if (completed && restoreDefaults) ShowFeedback(ProductStrings.Get("Settings.DefaultsRestored"));
         }
     }
-
-    private static string ChangedSettingKey(WallSettings before, WallSettings after)
-    {
-        if (before.AnchorCorner != after.AnchorCorner) return "Settings.Anchor";
-        if (before.FullScreen != after.FullScreen) return "Settings.FullScreen";
-        if (before.ExpandColumns != after.ExpandColumns) return "Settings.ExpandColumns";
-        if (before.MenuStart != after.MenuStart) return "Settings.MenuStart";
-        if (before.AlwaysOnTop != after.AlwaysOnTop) return "Settings.Topmost";
-        if (before.StayVisibleOnFocusLoss != after.StayVisibleOnFocusLoss) return "Settings.StayVisible";
-        if (before.MultiDisplaySummon != after.MultiDisplaySummon) return "Settings.MultiDisplaySummon";
-        if (before.AutoCheckForUpdates != after.AutoCheckForUpdates) return "Settings.AutoCheckForUpdates";
-        if (before.LayoutLocked != after.LayoutLocked) return "Settings.LayoutLocked";
-        if (before.ActivateTaskbar != after.ActivateTaskbar) return "Settings.ActivateTaskbar";
-        if (before.ShowGrid != after.ShowGrid) return "Settings.ShowGrid";
-        if (before.ShowUnavailableControls != after.ShowUnavailableControls) return "Settings.ShowUnavailableControls";
-        if (before.HiddenWallMenuActions != after.HiddenWallMenuActions) return "Settings.WallMenuTitle";
-        if (before.HiddenMemberMenuActions != after.HiddenMemberMenuActions) return "Settings.MemberMenuTitle";
-        if (before.HiddenGroupMenuActions != after.HiddenGroupMenuActions) return "Settings.GroupMenuTitle";
-        if (before.DefaultTileBackground != after.DefaultTileBackground ||
-            before.DefaultTileBackgroundColor != after.DefaultTileBackgroundColor) return "Settings.InitialTileBackground";
-        if (before.DefaultTileSize != after.DefaultTileSize) return "Settings.InitialTileSize";
-        if (before.DefaultIconFitPercent != after.DefaultIconFitPercent) return "Settings.InitialIconFit";
-        if (before.RunAtLogin != after.RunAtLogin) return "Settings.RunAtLogin";
-        if (before.ReplaceStartMenu != after.ReplaceStartMenu) return "Settings.ReplaceStartMenu";
-        if (before.RedirectTaskbarStartButton != after.RedirectTaskbarStartButton) return "Settings.RedirectTaskbarStartButton";
-        if (before.HotKey != after.HotKey) return "Settings.HotKey";
-        if (before.SecondaryHotKey != after.SecondaryHotKey) return "Settings.SecondaryHotKey";
-        if (before.LanguageMode != after.LanguageMode) return "Settings.Language";
-        if (before.ThemeMode != after.ThemeMode) return "Settings.Theme";
-        if (before.VisualStyle != after.VisualStyle) return "Settings.VisualStyle";
-        if (before.BackgroundMode != after.BackgroundMode || before.BackgroundImagePath != after.BackgroundImagePath)
-            return "Settings.Background";
-        if (before.BackgroundTransparency != after.BackgroundTransparency) return "Settings.Transparency";
-        return "Settings.Title";
-    }
-
-    private void ShowSettingUpdated(string key) =>
-        ShowFeedback(ProductStrings.SettingUpdatedMessage(key, _state.Settings));
 
     private static string SettingsFlags(WallSettings settings) =>
         $"grid={settings.ShowGrid} login={settings.RunAtLogin} topmost={settings.AlwaysOnTop}";
@@ -1565,6 +1527,15 @@ internal sealed class SettingsDialog : IWallDialogSession
         _groupHighlight.Visibility = Visibility.Visible;
 
         var index = progress < .5 ? first : second;
+        var activeGroup = _groups[index].LabelKey;
+        if (_activeGroup != activeGroup)
+        {
+            _groupStatus.Clear();
+            _activeGroup = activeGroup;
+            _groupDiagnostic = null;
+            _restoreGroupStatusAfterTransient = false;
+            RefreshGroupDiagnostic();
+        }
         if (_groupNavigation.SelectedIndex == index) return;
         _syncingGroupSelection = true;
         try { _groupNavigation.SelectedIndex = index; }
@@ -1584,34 +1555,30 @@ internal sealed class SettingsDialog : IWallDialogSession
             row++;
         }
         else Grid.SetColumn(value, 1);
+        if (value is ToggleSwitch) group.RowDefinitions[row].MinHeight = VisualStyles.ToggleRowMinHeight;
         Grid.SetRow(value, row); group.Children.Add(value);
     }
 
-    private static StackPanel HotKeyRow(Button reset, HotKeyRecorder recorder, TextBlock diagnostic, bool compact)
+    private static StackPanel HotKeyRow(Button reset, HotKeyRecorder recorder)
     {
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         controls.Children.Add(reset);
         controls.Children.Add(recorder);
-        if (!compact)
-        {
-            controls.Children.Add(diagnostic);
-            return controls;
-        }
-        var row = new StackPanel { Spacing = 8 };
-        row.Children.Add(controls);
-        row.Children.Add(diagnostic);
-        return row;
+        return controls;
     }
 
-    private static Grid ExperimentalToggleRow(ToggleSwitch toggle, TextBlock explanation)
+    private static Grid ToggleRow(ToggleSwitch toggle, TextBlock? explanation = null)
     {
-        var row = new Grid { ColumnSpacing = 12 };
+        var row = new Grid { MinHeight = VisualStyles.ToggleRowMinHeight };
+        row.Children.Add(toggle);
+        if (explanation is null) return row;
+
+        row.ColumnSpacing = 12;
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         toggle.MinWidth = 0;
         toggle.Width = 52;
         toggle.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(toggle);
         Grid.SetColumn(explanation, 1); row.Children.Add(explanation);
         return row;
     }
@@ -1619,7 +1586,11 @@ internal sealed class SettingsDialog : IWallDialogSession
     private Grid MenuActionTables(bool stack)
     {
         var wall = MenuActionTable(WallContextMenu.WallActions, MenuSection.Wall);
-        var member = MenuActionTable(WallContextMenu.MemberActions, MenuSection.Member);
+        var memberActions = WallContextMenu.MemberActions;
+        if (WallContextMenu.ShowWeatherEntries)
+            memberActions = [.. memberActions, .. WallContextMenu.WeatherActions.Where(action =>
+                action.Id is MenuAction.WeatherLocation or MenuAction.WeatherTemperatureUnit)];
+        var member = MenuActionTable(memberActions, MenuSection.Member);
         var group = MenuActionTable(WallContextMenu.GroupActions, MenuSection.Group);
         if (stack)
         {
@@ -1823,7 +1794,7 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void ConfigureActionFeedback(FrameworkElement root)
     {
-        DialogActionFeedback.Attach(root, ShowFeedback, SettingsBlockReason);
+        DialogActionFeedback.Attach(root, message => ShowFeedback(message, FeedbackKind.Information), SettingsBlockReason);
         DialogActionFeedback.SetReason(_formHost, SettingsBlockReason);
         DialogActionFeedback.SetReason(_groupNavigation, SettingsBlockReason);
         foreach (var control in _anchorButtons.Cast<FrameworkElement>().Concat([_expandColumns, _fullScreen, _menuStart]))
@@ -1849,37 +1820,56 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void RefreshStatus()
     {
+        if (!_contextPageOpen) return;
         var menuFailure = _contextState?.HandoffFailure;
         var menuOutcome = _contextOutcomeKey ?? (menuFailure is null ? null : "Settings.ContextMenuOperationFailed");
         var unverified = _contextState?.UnverifiedEntries;
+        var applyError = _state.Error;
+        var hasSeparateDiagnostic = applyError is not null &&
+            (applyError == _primaryHotKeyApplyFailure || applyError == _secondaryHotKeyApplyFailure ||
+             applyError == _state.HotKeyError || applyError == _state.SecondaryHotKeyError ||
+             applyError == _state.StartReplacementError || applyError == _state.TaskbarStartReplacementError ||
+             applyError == _state.TaskbarActivationError);
         var message = _progressKey is { } progress ? ProductStrings.Get(progress) : string.Join("\n", new[]
         {
-            _state.Error is { } error ? string.Format(ProductStrings.Get("Settings.ApplyFailed"), error) : null,
+            applyError is not null && !hasSeparateDiagnostic ? string.Format(ProductStrings.Get("Settings.ApplyFailed"), applyError) : null,
             menuOutcome is not null ? ProductStrings.Get(menuOutcome) : null,
             _contextOutcomeArgument ?? menuFailure,
             unverified is { Length: > 0 }
                 ? ProductStrings.Get("Settings.ContextMenuUnverified") + "\n" + string.Join("\n", unverified)
                 : null,
         }.Where(value => !string.IsNullOrEmpty(value)));
-        if (message.Length != 0)
-        {
-            if (!_persistentStatusVisible || _status.Text != message) _status.Show(message);
-        }
-        else if (_persistentStatusVisible) _status.Clear();
-        _persistentStatusVisible = message.Length != 0;
+        var kind = _progressKey is not null ? FeedbackKind.Waiting :
+            applyError is not null || menuOutcome is not null || unverified is { Length: > 0 }
+                ? FeedbackKind.Failure : FeedbackKind.Information;
+        (string Message, FeedbackKind Kind)? next = message.Length == 0 ? null : (message, kind);
+        if (_persistentStatus == next) return;
+        var hadStatus = _persistentStatus is not null;
+        _persistentStatus = next;
+        _restoreStatusAfterTransient = false;
+        if (next is { } current) _status.Show(current.Message, kind: current.Kind);
+        else if (hadStatus) _status.Clear();
     }
 
-    private void ShowFeedback(string message)
+    private void RestorePersistentStatus()
     {
-        _status.Show(message, transient: true, renew: true);
+        if (_contextPageOpen && _restoreStatusAfterTransient && _persistentStatus is { } current)
+            _status.Show(current.Message, kind: current.Kind);
+        _restoreStatusAfterTransient = false;
+    }
+
+    private void ShowFeedback(string message, FeedbackKind kind = FeedbackKind.Success)
+    {
+        if (!_contextPageOpen) return;
+        _restoreStatusAfterTransient |= _persistentStatus is { } current && _status.Text == current.Message;
+        _status.Show(message, transient: true, renew: true, kind: kind);
     }
 
     private void SetHelp(string rowKey, FrameworkElement control, string text)
     {
-        ToolTipService.SetToolTip(_labels[rowKey], text);
+        ActionIcon.SetTip(_labels[rowKey], text);
         AutomationProperties.SetHelpText(control, text);
-        if (control is ButtonBase button) ActionIcon.SetTip(button, text);
-        else ToolTipService.SetToolTip(control, text);
+        ActionIcon.SetTip(control, text);
     }
 
     private Button Link(string labelKey, string url, string failureMessageKey = "Settings.OpenLinkFailed")
@@ -1892,7 +1882,6 @@ internal sealed class SettingsDialog : IWallDialogSession
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-                ShowFeedback(string.Format(ProductStrings.Get("Common.Opened"), ProductStrings.Get(labelKey)));
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or
                 UnauthorizedAccessException or System.Runtime.InteropServices.COMException or
@@ -1906,7 +1895,7 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void ShowLinkOpenFailure(string messageKey, string detail)
     {
-        ShowFeedback(string.Format(ProductStrings.Get(messageKey), detail));
+        ShowFeedback(string.Format(ProductStrings.Get(messageKey), detail), FeedbackKind.Failure);
     }
     private static void SetChoices(ComboBox box, string header, string[] keys, bool localized = true)
     {

@@ -51,13 +51,6 @@ internal static class ProductStrings
         return dictionary;
     }
 
-    public static string SettingUpdatedMessage(string key, WallSettings settings) => key switch
-    {
-        "Settings.FullScreen" => Get(settings.FullScreen ? "Settings.FullScreenEnabled" : "Settings.FullScreenDisabled"),
-        "Settings.ExpandColumns" => Get(settings.ExpandColumns ? "Settings.ExpandColumnsEnabled" : "Settings.ExpandColumnsDisabled"),
-        _ => string.Format(Get("Settings.Updated"), Get(key)),
-    };
-
     public static string WallRejectionReason(WallRejection rejection) => Get(rejection switch
     {
         WallRejection.None => "Wall.Rejection.None",

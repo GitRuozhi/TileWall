@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TileWall.Core.Application;
-using TileWall.Core.Imaging;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
@@ -22,13 +21,13 @@ internal sealed class MenuStartView
     private readonly Func<bool> _canInteract;
     private readonly MenuGroupExpansion _menuExpansion;
     private readonly Action<IReadOnlyList<string>>? _expansionChanged;
-    private readonly Dictionary<string, List<Image>> _menuIcons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<PuzzleCanvasView>> _menuIcons = new(StringComparer.Ordinal);
     private readonly List<Action> _menuStringRefreshers = [];
     private sealed class MenuImageRequest(PuzzleFrame frame, int edge)
     {
         public PuzzleFrame Frame { get; } = frame;
         public int Edge { get; } = edge;
-        public ImageSource? Display;
+        public PuzzleFrame? Display;
     }
     private readonly Dictionary<string, MenuImageRequest> _menuImageRequests = new(StringComparer.Ordinal);
     private readonly HashSet<Task> _menuImageLoads = [];
@@ -136,7 +135,7 @@ internal sealed class MenuStartView
             panel.Children.Add(toggle);
             var entryPanel = new StackPanel { Spacing = 0 };
             panel.Children.Add(entryPanel);
-            var registeredIcons = new List<(string Id, Image Icon)>();
+            var registeredIcons = new List<(string Id, PuzzleCanvasView Icon)>();
             var emptyLabel = isRecent ? new TextBlock
             {
                 Text = ProductStrings.Get("MenuStart.RecentEmpty"),
@@ -149,7 +148,7 @@ internal sealed class MenuStartView
             {
                 var action = ProductStrings.Get(_menuExpansion.Contains(group.Id) ? "MenuStart.Collapse" : "MenuStart.Expand");
                 AutomationProperties.SetName(toggle, action + " " + groupTitle);
-                ToolTipService.SetToolTip(toggle, action);
+                ActionIcon.SetTip(toggle, action);
             }
             _menuStringRefreshers.Add(() =>
             {
@@ -192,7 +191,7 @@ internal sealed class MenuStartView
                     else
                     {
                         var frame = _surface.ResolvePuzzleFrame?.Invoke(member.Id);
-                        var icon = new Image { Width = 24, Height = 24, Stretch = Stretch.Uniform, Source = frame?.Sharp };
+                        var icon = WallMemberVisualFactory.CreateMenuIcon(member, frame, _scale());
                         content.Children.Add(icon);
                         if (!_menuIcons.TryGetValue(member.Id, out var icons)) _menuIcons[member.Id] = icons = [];
                         icons.Add(icon);
@@ -211,7 +210,7 @@ internal sealed class MenuStartView
                         {
                             label.Text = WallMemberVisualFactory.ResolveTitle(member);
                             AutomationProperties.SetName(row, label.Text);
-                            ToolTipService.SetToolTip(row, ProductStrings.Get("Catalog.Tool.taskbar-search"));
+                            ActionIcon.SetTip(row, ProductStrings.Get("Catalog.Tool.taskbar-search"));
                         };
                         refreshSearchRow();
                         row.Click += (_, _) => { if (_canInteract()) _openSearch(); };
@@ -223,7 +222,8 @@ internal sealed class MenuStartView
                         row.Click += (_, _) => { if (_canInteract()) _launch(member.Id); };
                         AutomationProperties.SetAutomationId(row, (isRecent ? "menu-recently-used-member-" : "menu-member-") + member.Id);
                         AutomationProperties.SetName(row, label.Text);
-                        WallMemberVisualFactory.SetTargetTooltip(row, member, command: _surface.ResolveTargetCommand?.Invoke(member.Id));
+                        WallMemberVisualFactory.SetTargetTooltip(row, member,
+                            command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element);
                     }
                     entryPanel.Children.Add(row);
                 }
@@ -288,11 +288,11 @@ internal sealed class MenuStartView
     internal void UpdateFrame(string memberId, PuzzleFrame? frame)
     {
         if (_stopped || !_menuIcons.TryGetValue(memberId, out var icons)) return;
-        if (frame is null) { foreach (var icon in icons) icon.Source = null; _menuImageRequests.Remove(memberId); return; }
-        var edge = Math.Max(1, checked((int)Math.Ceiling(24 * _scale())));
+        if (frame is null) { foreach (var icon in icons) icon.UpdateFrame(null); _menuImageRequests.Remove(memberId); return; }
+        var edge = Math.Max(1, checked((int)Math.Ceiling(WallMemberVisualFactory.MenuIconSize * _scale())));
         if (_menuImageRequests.TryGetValue(memberId, out var existing) && ReferenceEquals(existing.Frame, frame) && existing.Edge == edge)
         {
-            if (existing.Display is { } display) foreach (var icon in icons) icon.Source = display;
+            if (existing.Display is { } display) foreach (var icon in icons) icon.UpdateFrame(display);
             return;
         }
         var request = new MenuImageRequest(frame, edge);
@@ -308,11 +308,11 @@ internal sealed class MenuStartView
         try
         {
             var result = await _images.PrepareDisplayFrameAsync(request.Frame, request.Edge, request.Edge,
-                new() { Mode = ImageDisplayMode.Fit }, token);
+                WallMemberVisualFactory.MenuIconDisplay, token);
             if (token.IsCancellationRequested || _stopped ||
                 !_menuImageRequests.TryGetValue(memberId, out var current) || !ReferenceEquals(current, request)) return;
-            request.Display = result.Sharp;
-            if (_menuIcons.TryGetValue(memberId, out var icons)) foreach (var icon in icons) icon.Source = result.Sharp;
+            request.Display = result;
+            if (_menuIcons.TryGetValue(memberId, out var icons)) foreach (var icon in icons) icon.UpdateFrame(result);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { AppLog.Warn("MenuImages", ex.Message); }

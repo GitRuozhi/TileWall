@@ -62,7 +62,7 @@ internal sealed partial class IntegerStepper : UserControl
     {
         _decrease = decrease; _increase = increase;
         AutomationProperties.SetName(_input, name); AutomationProperties.SetName(_minus, decrease); AutomationProperties.SetName(_plus, increase);
-        ToolTipService.SetToolTip(_input, $"{name} ({Minimum}–{Maximum})");
+        ActionIcon.SetTip(_input, $"{name} ({Minimum}–{Maximum})");
         UpdateButtons();
     }
     internal bool CommitPendingInput()

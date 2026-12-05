@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using TileWall.Core.Shell;
 using TileWall.Graphics;
@@ -295,12 +294,7 @@ internal sealed partial class WallApplicationLifetime
         else
         {
             _show.Request(WallShowTrigger.Hide);
-            var message = MainWindow.DisplayCaptureFailureMessage(failure);
-            if (!_notifications.ShowFailure(message))
-                _ = MessageBoxW(_host.Hwnd, message, "TileWall", 0x00000010);
+            _notifications.ShowFailure(MainWindow.DisplayCaptureFailureMessage(failure));
         }
     }
-
-    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
-    private static extern int MessageBoxW(nint owner, string text, string caption, uint type);
 }

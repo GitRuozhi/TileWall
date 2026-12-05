@@ -43,6 +43,7 @@ internal sealed partial class GroupEditorDialog
         {
             var draft = redo ? change.After : change.Before;
             var current = _drafts[draft.Member.Id];
+            ClearAutomaticFrameNotice(draft.Member.Id);
             if (current.Frame is not null && current.Member.Images == draft.Member.Images &&
                 current.Member.TargetInput == draft.Member.TargetInput)
                 draft = draft with { Frame = current.Frame };

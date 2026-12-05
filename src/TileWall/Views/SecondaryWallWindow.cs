@@ -23,6 +23,8 @@ internal sealed class SecondaryWallWindow : Window
 {
     private readonly Grid _root = new();
     private readonly StatusOverlay _status = new();
+    private readonly StatusOverlay _calendarFeedback = new();
+    private readonly FeedbackHost _feedbackHost;
     private UpdateNoticeOverlay? _updateNotice;
     private readonly Grid _sidebarHost = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly WindowsSidebar _sidebar;
@@ -82,7 +84,14 @@ internal sealed class SecondaryWallWindow : Window
         _root.Children.Add(_horizontalRail);
         _root.Children.Add(_menu.Element);
         _root.Children.Add(_sidebarHost);
-        _root.Children.Add(_status);
+        _feedbackHost = new FeedbackHost(_status, _calendarFeedback)
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        _root.Children.Add(_feedbackHost);
+        _horizontalRail.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => PositionFeedbackHost());
+        Surface.CalendarFeedbackChanged += message => _calendarFeedback.Show(message, kind: FeedbackKind.Failure);
         AutomationProperties.SetAutomationId(_root, "secondary-wall-root");
         AutomationProperties.SetAutomationId(_scroll, "secondary-wall-scroll");
         Content = _root;
@@ -127,7 +136,10 @@ internal sealed class SecondaryWallWindow : Window
             SearchEscapeRequested?.Invoke();
         };
         _root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
-            Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject)), true);
+        {
+            if (!_calendarFeedback.Owns(e.OriginalSource as DependencyObject))
+                Surface.ResetCalendarBrowsing(e.OriginalSource as DependencyObject);
+        }), true);
         _scroll.ViewChanged += (_, _) => ViewChanged?.Invoke();
         _scroll.SizeChanged += (_, _) => ViewChanged?.Invoke();
         _menu.Element.ViewChanged += (_, _) => ViewChanged?.Invoke();
@@ -168,7 +180,7 @@ internal sealed class SecondaryWallWindow : Window
     internal event Action? MenuSearchInvoked;
     internal event Action? HideRequested, SearchEscapeRequested, ForegroundChanged, ViewChanged;
 
-    internal void ShowStatus(string message) => _status.Show(message, transient: true);
+    internal void ShowStatus(string message) => _status.Show(message, transient: true, kind: FeedbackKind.Failure);
 
     internal bool TryShowUpdateNotice(UpdateNotice notice, Action open)
     {
@@ -176,7 +188,7 @@ internal sealed class SecondaryWallWindow : Window
         if (_updateNotice is null)
         {
             _updateNotice = new();
-            _root.Children.Add(_updateNotice);
+            _feedbackHost.Children.Add(_updateNotice);
         }
         _updateNotice.Show(notice, open);
         return true;
@@ -252,6 +264,7 @@ internal sealed class SecondaryWallWindow : Window
         var theme = dark ? ElementTheme.Dark : ElementTheme.Light;
         if (_root.RequestedTheme != theme) _root.RequestedTheme = theme;
         Surface.RefreshCalendarAppearance();
+        Surface.RefreshWeatherAppearance();
         var previous = _customImage;
         _customImage = customFrame;
         if (IsVisible) RefreshBackdrop();
@@ -355,6 +368,7 @@ internal sealed class SecondaryWallWindow : Window
         Surface.ImagesActive = false;
         Surface.ClearTransientInteraction();
         _status.Clear();
+        _calendarFeedback.Clear();
         ClearUpdateNotice();
         _tileMenuOpen = false;
         _sidebarMenuOpen = false;
@@ -373,14 +387,21 @@ internal sealed class SecondaryWallWindow : Window
 
     internal void AddVisibleMembers(HashSet<string> members, WallMetrics metrics, HashSet<string> animationVisible)
     {
-        if (!IsVisible) return;
+        if (!IsVisible) { Surface.SetWeatherAnimations(null); return; }
         var left = _scroll.HorizontalOffset;
         var right = left + _scroll.ActualWidth;
         var top = _scroll.VerticalOffset;
         var bottom = top + _scroll.ActualHeight;
         Surface.AddVisibleMembers(members, left - metrics.LaneWidth / 2, right + metrics.LaneWidth / 2,
             top - metrics.Pitch, bottom + metrics.Pitch);
-        Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
+        if (Surface.HasWeatherViews)
+        {
+            var windowAnimations = new HashSet<string>(StringComparer.Ordinal);
+            Surface.AddVisibleMembers(windowAnimations, left, right, top, bottom, includeRecent: false);
+            Surface.SetWeatherAnimations(windowAnimations);
+            animationVisible.UnionWith(windowAnimations);
+        }
+        else Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
         _menu.AddVisibleMembers(members);
     }
 
@@ -468,14 +489,13 @@ internal sealed class SecondaryWallWindow : Window
         }
         var x = right ? Math.Max(0, width - viewportWidth - fixedWidth) : fixedWidth;
         var region = new Thickness(x, y, 0, 0);
-        _scroll.Width = _status.Width = viewportWidth;
-        _scroll.Height = _status.Height = viewportHeight;
-        _scroll.Margin = _status.Margin = region;
-        _status.HorizontalAlignment = HorizontalAlignment.Left;
-        _status.VerticalAlignment = VerticalAlignment.Top;
+        _scroll.Width = _feedbackHost.Width = viewportWidth;
+        _scroll.Height = viewportHeight;
+        _scroll.Margin = _feedbackHost.Margin = region;
 
         var horizontal = settings.ExpandColumns || geometry.WallWidth > viewportWidth + .01;
         _horizontalRail.Place(_scroll, new Rect(x, y, viewportWidth, viewportHeight), horizontal, inset);
+        PositionFeedbackHost();
         Surface.SetViewportMinimum(settings.FullScreen || horizontal ? viewportWidth : 0, 0);
 
         _sidebarHost.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
@@ -485,6 +505,11 @@ internal sealed class SecondaryWallWindow : Window
         _sidebar.Configure(settings.AnchorCorner, settings.FullScreen);
         _menu.Position(settings.AnchorCorner, menuWidth, floating);
     }
+
+    private void PositionFeedbackHost() =>
+        _feedbackHost.Height = _horizontalRail.Visibility == Visibility.Visible
+            ? Math.Max(0, _horizontalRail.Margin.Top - _scroll.Margin.Top)
+            : _scroll.Height;
 
     private void UpdateFloatingFrame()
     {

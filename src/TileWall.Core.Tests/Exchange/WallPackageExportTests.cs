@@ -92,6 +92,70 @@ public sealed class WallPackageExportTests : IDisposable
     }
 
     [Fact]
+    public async Task WeatherPackagePreservesProviderAndGeometryWithoutLocationOrWeatherData()
+    {
+        var files = new LocalFileStore();
+        var store = new WallStore(files, new FakeLinkFileService(files), Path.Combine(_directory, "weather-sender"));
+        var weather = new WeatherMember
+        {
+            Id = "weather", Provider = WeatherProvider.UApiPro, LocalBounds = new(2, 1, 4, 4),
+            LocationKey = "110000", LocationLabel = "Private location", TemperatureUnit = WeatherTemperatureUnit.Fahrenheit,
+            Visual = new() { TitleMode = MemberTitleMode.Manual, Title = "Private location" },
+        };
+        var initial = WallDocument.Empty(1, 8) with
+        {
+            Lanes = [new() { Groups = [new() { Id = "weather-group", Members = [weather] }] }],
+        };
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException(),
+            (_, _, _) => Task.FromResult(false));
+        var path = Path.Combine(_directory, "weather.zip");
+        using var snapshot = store.CapturePackageSnapshot(initial, 0, [weather.Id]);
+        var screenshotMember = Assert.IsType<WeatherMember>(Assert.Single(snapshot.Content.ToDocument().EnumerateAllMembers()));
+        AssertPortableWeather(screenshotMember);
+
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.6.6");
+        Assert.True(written.Status == WallPackageWriteStatus.Saved, written.Diagnostic);
+        using (var zip = ZipFile.OpenRead(path))
+        using (var text = new StreamReader(zip.GetEntry("wall.json")!.Open()))
+        {
+            var json = await text.ReadToEndAsync();
+            Assert.DoesNotContain("locationKey", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("locationLabel", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("temperatureUnit", json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(weather.LocationKey, json);
+            Assert.DoesNotContain(weather.LocationLabel, json);
+            Assert.Equal(2, zip.Entries.Count);
+        }
+        var result = await reader.ReadPreviewAsync(path);
+        Assert.Equal(WallPackageReadStatus.Valid, result.Status);
+        var packaged = Assert.IsType<WeatherMember>(Assert.Single(result.Preview!.Content.Members).ToMember());
+        AssertPortableWeather(packaged);
+
+        var empty = WallDocument.Empty(1, 8);
+        var source = new ImportSourceCandidate(weather.Id, weather.Id, packaged)
+        {
+            SourceKind = ImportPageSourceKind.WallPackage, Policy = ImportSourcePolicy.Attributed,
+            SourceGroup = new("weather-group", "Weather", 0) { MemberCount = 1 },
+            HasLaunchTarget = false, HasRecordedPosition = true, HasRecordedSize = true,
+        };
+        var projection = ImportSourcePlanner.Project(empty, [source]);
+        var proposal = ImportSourcePlanner.TryPlan(empty, empty.Generation, projection, [weather.Id], new(1, 1));
+        var imported = Assert.IsType<WeatherMember>(Assert.Single(proposal.Proposal!.Document.EnumerateAllMembers()));
+        AssertPortableWeather(imported);
+
+        void AssertPortableWeather(WeatherMember member)
+        {
+            Assert.Equal(weather.Provider, member.Provider);
+            Assert.Equal(weather.LocalBounds, member.LocalBounds);
+            Assert.Null(member.LocationKey);
+            Assert.Null(member.LocationLabel);
+            Assert.Null(member.Visual.Title);
+            Assert.Equal(WeatherTemperatureUnit.Celsius, member.TemperatureUnit);
+        }
+    }
+
+    [Fact]
     public async Task AnimatedSingleImageKeepsItsOriginalBytesAfterPackageRoundTripAndReopen()
     {
         var gif = Convert.FromBase64String("R0lGODlhDAAIAPIAAAAAAOYeLRTIXyBz9fq+HAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEBAAAh+QQFRgAAACwAAAAABgAIAAAIDgADCBxIsKDBgwgTDgwIACH5BAktAAAALAQAAAAIAAgAAAgYAAEIGEhQgMCCAw8iVFiQIUGHCRFGlBgQACH5BA1aAAAALAQAAgAEAAQAAAgJAAcIHEiw4ICAACH5BAVBAAAALAkAAgACAAMAAAgGAAkIHBgQADs=");

@@ -107,11 +107,15 @@ internal static class VisualStyles
         return page;
     }
 
+    internal static double ToggleRowMinHeight => (double)Application.Current.Resources["TileWallToggleRowMinHeight"];
+
     internal static Grid FormRow(TextBlock label, FrameworkElement value, double labelWidth, double gap)
     {
         var row = new Grid { ColumnSpacing = gap, RowSpacing = gap };
+        var minValueHeight = value is ToggleSwitch ? ToggleRowMinHeight : 0;
         if (labelWidth > 0)
         {
+            row.MinHeight = minValueHeight;
             row.ColumnDefinitions.Add(new() { Width = new GridLength(labelWidth) });
             row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(value, 1);
@@ -119,7 +123,7 @@ internal static class VisualStyles
         else
         {
             row.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new() { Height = GridLength.Auto, MinHeight = minValueHeight });
             Grid.SetRow(value, 1);
         }
         row.Children.Add(label);

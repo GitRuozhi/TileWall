@@ -269,7 +269,7 @@ internal sealed class WindowsSidebar : Panel
                 item.IsEnabled = WindowsShortcutLauncher.IsAvailable(actions[i]);
                 UnavailableControls.Project(item, _showUnavailableControls());
                 var tip = item.IsEnabled ? item.Text : ProductStrings.Get("Sidebar.Unavailable");
-                ToolTipService.SetToolTip(item, tip);
+                ActionIcon.SetTip(item, tip);
                 AutomationProperties.SetHelpText(item, item.IsEnabled ? "" : tip);
             }
             _menuOpen = true; SetExpanded(true); _menuVisibility(true);

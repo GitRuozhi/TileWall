@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TileWall.Core.Wall;
+using TileWall.Graphics;
 using Windows.Foundation;
 
 namespace TileWall.Views;
@@ -16,6 +17,7 @@ internal sealed partial class GroupEditorDialog
     private IReadOnlyList<WallMember>? _dropPreview;
     private Rect? _marquee;
     private bool _removeFromSelection, _dragging;
+    private readonly Dictionary<string, GroupEditorDraft> _automaticPreviewRequests = new(StringComparer.Ordinal);
 
     private void RefreshPreview()
     {
@@ -41,6 +43,8 @@ internal sealed partial class GroupEditorDialog
                 tile.Children.Add(new ClockMemberView(clock, _metrics, _settings.VisualStyle));
             else if (member is CalendarMember calendar)
                 tile.Children.Add(WallMemberVisualFactory.CreateCalendar(calendar, _metrics, _settings.VisualStyle));
+            else if (member is WeatherMember weather)
+                tile.Children.Add(WallMemberVisualFactory.CreateWeather(weather, _metrics, _settings.VisualStyle));
             else if (member is SearchMember)
                 tile.Children.Add(new SearchMemberView(_settings.VisualStyle, interactive: false));
             else
@@ -81,25 +85,48 @@ internal sealed partial class GroupEditorDialog
 
     private async Task RefreshAutomaticFrameAsync(GroupEditorDraft requested)
     {
+        var id = requested.Member.Id;
         var token = _previewLifetime.Token;
         var rect = _metrics.MemberRect(requested.Member.LocalBounds, 0, 0);
         var scale = _dialog.XamlRoot?.RasterizationScale ?? 1;
+        _automaticPreviewRequests[id] = requested;
+        UpdateMemberNotice(id, embedded: false, T("Puzzle.ReadingSource"), FeedbackKind.Waiting);
+        string? error = null;
         try
         {
             var result = await _loadAutomaticFrame(requested, (int)Math.Ceiling(rect.Width * scale),
                 (int)Math.Ceiling(rect.Height * scale), token);
-            if (token.IsCancellationRequested || result.Frame is not { } frame) return;
-            var current = _drafts[requested.Member.Id];
+            if (token.IsCancellationRequested || !ReferenceEquals(_automaticPreviewRequests.GetValueOrDefault(id), requested)) return;
+            var current = _drafts[id];
             if (!ReferenceEquals(current.Member.Images, requested.Member.Images) ||
                 current.Member.TargetInput != requested.Member.TargetInput) return;
-            _drafts[requested.Member.Id] = current with { Frame = frame };
-            RefreshChanged();
+            if (result.Frame is { } frame)
+            {
+                _drafts[id] = current with { Frame = frame };
+                RefreshChanged();
+            }
+            else if (result.Status is not (WallImageStatus.None or WallImageStatus.Cancelled))
+                error = result.Diagnostic ?? T("Puzzle.UnavailableImage");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested) ShowError(string.Format(T("Wall.EditFailed"), ex.Message));
+            error = string.Format(T("Puzzle.LoadFailed"), ex.Message);
         }
+        finally
+        {
+            if (ReferenceEquals(_automaticPreviewRequests.GetValueOrDefault(id), requested))
+            {
+                _automaticPreviewRequests.Remove(id);
+                UpdateMemberNotice(id, embedded: false, error, FeedbackKind.Failure);
+            }
+        }
+    }
+
+    private void ClearAutomaticFrameNotice(string id)
+    {
+        _automaticPreviewRequests.Remove(id);
+        UpdateMemberNotice(id, embedded: false, null, FeedbackKind.Information);
     }
 
     private void AttachGestures()

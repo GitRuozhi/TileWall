@@ -153,7 +153,7 @@ public sealed partial class MainWindow
         if (result.Proposal is not { } proposal)
         {
             _environmentDebounce.Finish(current, revision, accepted: false);
-            if (MaximumTileWidthDip(Settings) <= 0) TransientStatus(ViewportFailure(result));
+            if (MaximumTileWidthDip(Settings) <= 0) TransientStatus(ViewportFailure(result), Views.FeedbackKind.Failure);
             RefreshEnvironmentStatus();
             return;
         }
@@ -174,9 +174,9 @@ public sealed partial class MainWindow
         if (!_environmentWallShown || _windowClosing || ShutdownStarted || _viewBlocked) return;
         if (currentAttempt && ApplicationModel.WallApplicationLifetime.IsSessionDisplayOn())
         {
-            if (error is not null) TransientStatus(error);
+            if (error is not null) TransientStatus(error, Views.FeedbackKind.Failure);
             else if (accepted && _statusOverlay.Text != ProductStrings.Get("Wall.CleanupPending"))
-                TransientStatus(string.Format(ProductStrings.Get("Wall.EnvironmentSaved"), Document.Columns, Document.Rows));
+                TransientStatus(string.Format(ProductStrings.Get("Wall.EnvironmentSaved"), Document.Columns, Document.Rows), Views.FeedbackKind.Success);
         }
         RefreshEnvironmentStatus();
         QueueEnvironmentAdaptation();
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
             ? string.Format(ProductStrings.Get("Wall.EnvironmentWaiting"), _environmentDebounce.DelaySeconds) : null;
         if (_environmentWaitingText is { } waiting)
         {
-            if (text != waiting) PersistentStatus(waiting);
+            if (text != waiting) PersistentStatus(waiting, Views.FeedbackKind.Waiting);
         }
         else if (_environmentOverflow && _environmentWallShown)
         {

@@ -56,7 +56,7 @@ internal sealed class WindowsStartImportInvitation : IWallDialogSession
 
     internal async Task<WindowsStartImportResult?> ShowAsync()
     {
-        await OwnedDialogWindow.ShowAsync(_dialog);
+        await ConfirmationPrompt.ShowAsync(_dialog);
         return _result;
     }
 

@@ -12,6 +12,7 @@ using TileWall.Core.Wall;
 using TileWall.Core.Components;
 using TileWall.Resources;
 using TileWall.Graphics;
+using TileWall.Views.Feedback;
 using Windows.Foundation;
 using Windows.UI;
 using Colors = Microsoft.UI.Colors;
@@ -56,6 +57,7 @@ public sealed partial class WallSurface : Canvas
     private readonly Dictionary<Canvas, double> _heightGridLayers = [];
     private readonly Dictionary<string, ClockMemberView> _clocks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CalendarMemberView> _calendars = new(StringComparer.Ordinal);
+    private CalendarMemberView? _calendarWithFeedback;
     private CalendarBrowseSession _calendarBrowsing = new();
     private DateOnly _calendarDate = CalendarMemberView.LocalDate(DateTimeOffset.Now);
     private SearchMemberView? _searchView;
@@ -89,6 +91,7 @@ public sealed partial class WallSurface : Canvas
     public event Action<string>? MemberLocationRequested;
     public event Action<string, GridSize>? MemberSizeRequested;
     internal event Action<string, string>? SecondaryCalendarRequested;
+    internal event Action<string?>? CalendarFeedbackChanged;
     public event Func<string, string?, string?>? GroupRenameRequested;
     public event Action<string>? GroupEditRequested;
     public event Action<string>? GroupUnpinRequested;
@@ -124,16 +127,21 @@ public sealed partial class WallSurface : Canvas
         if (ReferenceEquals(_searchNonMatches, nonMatches)) return;
         _searchNonMatches = nonMatches;
         foreach (var (id, view) in _puzzles) ApplySearchAppearance(id, view);
+        foreach (var (id, view) in _buttons) ApplySearchAppearance(id, view);
+        foreach (var (id, view) in _calendars) ApplySearchAppearance(id, view);
         UpdateRecentItemInteraction();
     }
 
-    private void ApplySearchAppearance(string id, PuzzleCanvasView view)
+    private void ApplySearchAppearance(string id, FrameworkElement view)
     {
         var matches = _searchNonMatches?.Contains(id) != true;
-        view.Opacity = matches ? 1 : UnmatchedSearchOpacity;
-        if (!matches) view.StopTransientFeedback();
+        view.Opacity = SearchOpacity(id);
+        if (!matches && view is PuzzleCanvasView puzzle) puzzle.StopTransientFeedback();
+        if (!matches && view is CalendarMemberView calendar) calendar.EndDateEdit();
         view.IsHitTestVisible = matches;
     }
+
+    private double SearchOpacity(string id) => _searchNonMatches?.Contains(id) == true ? UnmatchedSearchOpacity : 1;
 
     public WallSurface()
     {
@@ -149,6 +157,7 @@ public sealed partial class WallSurface : Canvas
             RefreshGridBackground();
             foreach (var clock in _clocks.Values) clock.RefreshAppearance();
             RefreshCalendarAppearance();
+            RefreshWeatherAppearance();
             foreach (var feedback in _groupTitleFeedback.Values)
                 feedback.Background = WallGroupVisualFactory.TitleFeedback(_document!.Settings.VisualStyle, ActualTheme == ElementTheme.Dark).Background;
             if (_dragGroupId is not null) ApplyDragCue(_dragMemberId, _dragAllowed, _dragGroupId);
@@ -296,9 +305,12 @@ public sealed partial class WallSurface : Canvas
                         calendar.Tag = $"member:{member.Id}";
                         calendar.RefreshDate(_calendarDate);
                         calendar.PositionChanged += position => _calendarBrowsing.SetPosition(member.Id, position);
+                        var owner = calendar;
+                        calendar.DateEditFeedbackChanged += message => SetCalendarFeedback(owner, message);
                         if (calendar.DragInteraction is { } interaction) _memberInteractions[member.Id] = interaction;
                         if (!IsSecondaryView) AttachMemberContextMenu(calendar, member);
                         _calendars.Add(member.Id, calendar);
+                        ApplySearchAppearance(member.Id, calendar);
                         VisualCreationCount++;
                     }
                     AddAt(calendar, memberPlace.Bounds);
@@ -308,6 +320,7 @@ public sealed partial class WallSurface : Canvas
                 if (!_buttons.TryGetValue(member.Id, out var button))
                 {
                     _buttons.Add(member.Id, button = CreateMember(member, memberPlace.Bounds));
+                    ApplySearchAppearance(member.Id, button);
                     VisualCreationCount++;
                 }
                 AddAt(button, memberPlace.Bounds);
@@ -338,9 +351,14 @@ public sealed partial class WallSurface : Canvas
 
     private void RemoveMemberView(string id)
     {
+        if (_weatherViews.Remove(id, out var weather)) weather.SetRunning(false);
         if (_memberInteractions.Remove(id, out var interaction)) interaction.Reset();
         if (_buttons.Remove(id, out var button)) Children.Remove(button);
-        if (_calendars.Remove(id, out var calendar)) Children.Remove(calendar);
+        if (_calendars.Remove(id, out var calendar))
+        {
+            SetCalendarFeedback(calendar, null);
+            Children.Remove(calendar);
+        }
         if (_puzzles.Remove(id, out var puzzle)) { puzzle.StopTransientFeedback(); Children.Remove(puzzle); }
         if (_searchId == id)
         {
@@ -552,18 +570,17 @@ public sealed partial class WallSurface : Canvas
         UpdateRecentItemInteraction();
         var groupMembers = groupId is null ? null : _document?.Lanes.SelectMany(l => l.Groups)
             .FirstOrDefault(g => g.Id == groupId)?.Members.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        double MemberOpacity(string id) => SearchOpacity(id) *
+            (!dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42);
         foreach (var (id, button) in _buttons)
         {
-            button.Opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
+            button.Opacity = MemberOpacity(id);
             _cues[id].BorderBrush = new SolidColorBrush(Colors.Transparent);
         }
         foreach (var (id, calendar) in _calendars)
-            calendar.Opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
+            calendar.Opacity = MemberOpacity(id);
         foreach (var (id, puzzle) in _puzzles)
-        {
-            var opacity = !dragging ? 1 : id == memberId || groupMembers?.Contains(id) == true ? 0 : 0.42;
-            puzzle.Opacity = _searchNonMatches?.Contains(id) == true ? opacity * UnmatchedSearchOpacity : opacity;
-        }
+            puzzle.Opacity = MemberOpacity(id);
         if (_searchView is { } search)
             search.Opacity = !dragging ? 1 : _searchId == memberId ||
                 _searchId is { } searchId && groupMembers?.Contains(searchId) == true ? 0 : 0.42;
@@ -611,6 +628,7 @@ public sealed partial class WallSurface : Canvas
 
     public void ClearTransientInteraction()
     {
+        HoverTip.Dismiss(this);
         UpdateDropHover(null);
         ClearGroupFeedback();
         foreach (var interaction in _memberInteractions.Values) interaction.Reset();
@@ -686,7 +704,6 @@ public sealed partial class WallSurface : Canvas
     public void UpdatePuzzleFrame(string id, PuzzleFrame? frame, double progress)
     {
         var transition = ResolvePuzzleTransition?.Invoke(id);
-        if (_recentViews.TryGetValue(id, out var recent)) UpdateRecentFrame(recent.View, frame, transition);
         if (ResolveAnimatedPuzzleFrame?.Invoke(id) is { } animated)
         {
             PresentAnimatedPuzzleFrame(id, animated);
@@ -733,6 +750,13 @@ public sealed partial class WallSurface : Canvas
 
     internal CalendarBrowseSession CalendarBrowsing => _calendarBrowsing;
 
+    private void SetCalendarFeedback(CalendarMemberView calendar, string? message)
+    {
+        if (message is null && !ReferenceEquals(_calendarWithFeedback, calendar)) return;
+        _calendarWithFeedback = message is null ? null : calendar;
+        CalendarFeedbackChanged?.Invoke(message);
+    }
+
     internal void UseCalendarBrowsing(CalendarBrowseSession browsing)
     {
         DetachCalendarBrowsing();
@@ -764,6 +788,7 @@ public sealed partial class WallSurface : Canvas
     {
         if (button.Content is ClockMemberView clock) return clock.CloneForDrag();
         var content = (Grid)button.Content;
+        if (content.Children.FirstOrDefault() is WeatherMemberView weather) return weather.CloneForDrag();
         var clone = new Grid
         {
             Width = width, Height = height,
@@ -857,6 +882,8 @@ public sealed partial class WallSurface : Canvas
                 MenuAction.NewTile => new(() => NewTileRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.NewClock => new(() => NewClockRequested?.Invoke(ordinaryGroupId, lane)),
                 MenuAction.NewCalendar => new(() => NewCalendarRequested?.Invoke(ordinaryGroupId, lane)),
+                MenuAction.NewWeather when item.WeatherProvider is { } provider =>
+                    new(() => NewWeatherRequested?.Invoke(ordinaryGroupId, lane, provider)),
                 MenuAction.NewSearch => new(() => NewSearchRequested?.Invoke(ordinaryGroupId, lane),
                     _searchId is null, "Search.Duplicate"),
                 MenuAction.NewRecentlyUsedGroup when _recentGroupId is null =>
@@ -1028,7 +1055,7 @@ public sealed partial class WallSurface : Canvas
 
     private void ConnectTitleRenameInput(Button title, string groupId)
     {
-        ToolTipService.SetToolTip(title, ProductStrings.Get("Wall.GroupTitleHint"));
+        ActionIcon.SetTip(title, ProductStrings.Get("Wall.GroupTitleHint"));
         AutomationProperties.SetHelpText(title, ProductStrings.Get("Wall.GroupTitleHint"));
         var pointerActivation = false;
         void ClearPointerActivationLater()
@@ -1057,6 +1084,7 @@ public sealed partial class WallSurface : Canvas
 
     private Button CreateMember(WallMember member, DipRect bounds)
     {
+        if (member is WeatherMember weather) return CreateWeatherButton(weather);
         // Tile/puzzle content uses CreatePuzzle; clocks share the same body with previews.
         var content = new ClockMemberView((ClockMember)member, _metrics, _document!.Settings.VisualStyle);
         var corners = content.CornerRadius;
@@ -1130,6 +1158,7 @@ public sealed partial class WallSurface : Canvas
             SearchMember => WallContextMenu.SearchActions,
             ClockMember => WallContextMenu.ClockActions,
             CalendarMember calendar => WallContextMenu.CalendarActions(calendar),
+            WeatherMember => WallContextMenu.WeatherActions,
             _ => WallContextMenu.MemberActions,
         };
         WallContextMenu.AddItems(menu.Items, actions,
@@ -1142,17 +1171,20 @@ public sealed partial class WallSurface : Canvas
             if (IsSecondaryView && (member is not TileMember || item.Id != MenuAction.Admin)) return null;
             if (recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
             if (item.Size is { } size)
-                return member is TileMember or SearchMember or ClockMember or CalendarMember
+                return member is TileMember or SearchMember or ClockMember or CalendarMember or WeatherMember
                     ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
             if (item.CalendarIdentifier is { } identifier && member is CalendarMember calendar)
                 return new(() => SecondaryCalendarRequested?.Invoke(id, identifier),
                     IsChecked: identifier == CalendarSecondaryDates.GetEffectiveIdentifier(calendar.SecondaryCalendar));
+            if (item.WeatherUnit is { } unit && member is WeatherMember weather)
+                return new(() => WeatherUnitRequested?.Invoke(id, unit), IsChecked: unit == weather.TemperatureUnit);
             return item.Id switch
             {
                 MenuAction.NextImage when member.Images.Kind == MemberImageSourceKind.Folder => NextImageCommand(),
                 MenuAction.Admin => ManagedCommand(() => MemberAdminRequested?.Invoke(id), () => member.Entry?.Kind == ManagedEntryKind.Lnk),
                 MenuAction.Location => ManagedCommand(() => MemberLocationRequested?.Invoke(id), () => ResolveLocationTarget?.Invoke(member) is not null),
                 MenuAction.Edit => new(() => MemberEditRequested?.Invoke(id), LogClick: true),
+                MenuAction.WeatherLocation => new(() => WeatherLocationRequested?.Invoke(id)),
                 MenuAction.Remove => new(() => MemberRemoveRequested?.Invoke(id), LogClick: true),
                 _ => null,
             };

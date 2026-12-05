@@ -7,6 +7,7 @@ public sealed partial class MainWindow
         _puzzles.SetPreparationAllowed(!_windowClosing && !ShutdownStarted && _hasDocument && !_viewBlocked);
         var visible = new HashSet<string>(StringComparer.Ordinal);
         var animationVisible = new HashSet<string>(StringComparer.Ordinal);
+        var animatePrimaryWeather = false;
         if (!_windowClosing && !ShutdownStarted && _hasDocument && !_viewBlocked)
         {
             if (AppWindow.IsVisible)
@@ -19,10 +20,19 @@ public sealed partial class MainWindow
                 Surface.AddVisibleMembers(visible, left - _metrics.LaneWidth / 2, right + _metrics.LaneWidth / 2,
                     top - _metrics.Pitch, bottom + _metrics.Pitch);
                 if (Surface.ImagesActive)
+                {
                     Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
+                    animatePrimaryWeather = true;
+                }
             }
+            Surface.SetWeatherAnimations(animatePrimaryWeather ? animationVisible : null);
             foreach (var wall in _secondaryWalls.Values) wall.AddVisibleMembers(visible, _metrics, animationVisible);
             UpdateRecentFrameDemand();
+        }
+        else
+        {
+            Surface.SetWeatherAnimations(null);
+            foreach (var wall in _secondaryWalls.Values) wall.Surface.SetWeatherAnimations(null);
         }
         _puzzles.SetVisibleMembers(visible, animationVisible);
     }

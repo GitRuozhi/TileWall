@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using TileWall.Core.Imaging;
+using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 
 namespace TileWall.Graphics;
@@ -218,6 +219,12 @@ public sealed partial class WallImageService
             ? new([], WallImageStatus.Missing)
             : new(result, WallImageStatus.Loaded);
     }
+
+    internal Task<PuzzleFrameResult> PrepareMemberDisplayFrameAsync(WallMember member, string? entryOrTarget,
+        int widthPixels, int heightPixels, string? selectedImage, PreparedAutomaticIconSeries? draftSeries,
+        CancellationToken token) => member.Images.Kind == MemberImageSourceKind.Automatic && draftSeries is not null
+        ? LoadPreparedAutomaticIconFrameAsync(member, draftSeries, widthPixels, heightPixels, token)
+        : LoadMemberFrameAsync(member, entryOrTarget, widthPixels, heightPixels, selectedImage, token);
 
     public Task<PuzzleFrameResult> LoadMemberFrameAsync(WallMember member, string? entryOrTarget,
         int widthPixels, int heightPixels, string? previewImagePath = null, CancellationToken ct = default,

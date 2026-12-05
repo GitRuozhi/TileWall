@@ -25,6 +25,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private readonly Microsoft.UI.Xaml.Application _application;
     private readonly WallShowMachine _show;
     private readonly ExitCoordinator _exit;
+    private readonly WeatherRefreshCoordinator _weather;
     private readonly Queue<ExplorerAddMessage> _pendingAdds = new();
     private int _queuedPaths;
     private bool? _loginEnabled;
@@ -61,6 +62,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _tray = new ShellNotifyIconHost(_host, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), scope.IsTest);
         _login = new LoginStartupController(scope);
         _window = new MainWindow(scope);
+        _weather = new WeatherRefreshCoordinator(_window.DispatcherQueue, scope.DataRoot);
+        _window.ConnectWeather(_weather);
         _window.ApplyPackageSettingsAsync = async (settings, includesLogin, commit) =>
             (await ApplySettingsAsync(settings, restoreDefaults: false, preparedBackground: null, commitPackage: commit,
                 includesPackageLogin: includesLogin)).Error;
@@ -436,6 +439,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _window.TraceExit("shutdown-workers");
             BeginTaskbarShutdown();
             SnapHide();
+            await _weather.ShutdownAsync();
             if (_displaySummonWork is { } displaySummonWork) await displaySummonWork;
             if (_hiddenMemoryWork is { } hiddenMemoryWork) await hiddenMemoryWork;
             if (_updateCheckTask is { } updateCheck) await updateCheck;

@@ -46,7 +46,8 @@ internal static class WallPackageJson
             if (version < 5 && typeInfo.Type == typeof(WallPackageImageSource))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "iconSeries"));
             if (typeInfo.Type == typeof(WallPackageMember))
-                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "secondaryCalendar"));
+                foreach (var name in new[] { "secondaryCalendar", "weatherProvider" })
+                    typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == name));
             if (version == 2 && typeInfo.Type == typeof(WallPackageMember))
                 foreach (var name in new[] { "sourceShortcutPath", "targetDisplayName" })
                     typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == name));
@@ -61,8 +62,10 @@ internal static class WallPackageJson
     internal static T Deserialize<T>(byte[] bytes, int? formatVersion = null)
     {
         using var json = ReadJson(bytes);
-        return JsonSerializer.Deserialize<T>(bytes, FormatOptions(formatVersion)) ?? throw new InvalidDataException("Empty package JSON.");
+        return Deserialize<T>(json.RootElement, formatVersion);
     }
+    internal static T Deserialize<T>(JsonElement json, int? formatVersion) =>
+        json.Deserialize<T>(FormatOptions(formatVersion)) ?? throw new InvalidDataException("Empty package JSON.");
     private static readonly JsonSerializerOptions ManifestOptions = new(Options) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
     internal static WallPackageManifest DeserializeManifest(byte[] bytes, out bool hasLegacyVersion)
     {
@@ -207,8 +210,12 @@ internal static class WallPackageJson
                 member.Kind == "puzzle" && member.Partitions is null ||
                 member.Kind != "puzzle" && member.Partitions is not null ||
                 member.Kind != "clock" && (member.TimeFormat is not null || member.DateFormat is not null || member.DisplayParts is not null) ||
-                member.Kind != "calendar" && member.SecondaryCalendar is not null)
+                member.Kind != "calendar" && member.SecondaryCalendar is not null ||
+                member.Kind != "weather" && member.WeatherProvider is not null)
                 throw new InvalidDataException("Invalid member type data.");
+            if (member.Kind == "weather" && (member.WeatherProvider is not { } provider || !Enum.IsDefined(provider) ||
+                member.Images.Kind != MemberImageSourceKind.None || member.Visual.Title is not null))
+                throw new InvalidDataException("Invalid weather component data.");
             if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null ||
                 member.Images.Media is { } media && (member.Images.Kind != MemberImageSourceKind.Single || !PreparedMediaAsset.IsValidReference(media)))
                 throw new InvalidDataException("Invalid formal image reference.");

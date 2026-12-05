@@ -6,6 +6,7 @@ using TileWall.Core.Grid;
 using TileWall.Core.Imaging;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
+using TileWall.Views.Feedback;
 using Windows.Foundation;
 using Windows.UI;
 
@@ -34,6 +35,7 @@ public sealed class PuzzleCanvasView : Canvas
     private DipRect[] _snappedViewports = [];
     private int? _hoveredPartition;
     private string? _previewTargetTip;
+    private FrameworkElement? _previewTipRegion;
     private string? _targetCommand;
     private double _rasterScale = 1;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _scrollTimer;
@@ -160,7 +162,7 @@ public sealed class PuzzleCanvasView : Canvas
                 var showCue = WallMemberVisualFactory.ConfigurePreviewHover(content, content.CornerRadius);
                 _partitionHover.Add((hover, immediate) => { showCue(hover, immediate); SetTitleHover(hover); });
                 _previewPartitions.Add(content);
-                ToolTipService.SetToolTip(content, _previewTargetTip);
+                HoverTip.Set(content, _previewTargetTip, hoverRegion: _previewTipRegion);
             }
             SetLeft(part, x);
             SetTop(part, y);
@@ -189,12 +191,13 @@ public sealed class PuzzleCanvasView : Canvas
     internal WallMemberVisualFactory.ButtonInteraction? InteractionAt(Point point) =>
         PartitionAt(point) is { } index && index < _interactions.Count ? _interactions[index] : null;
 
-    internal void SetPreviewTargetTooltips(string? text)
+    internal void SetPreviewTargetTooltips(string? text, FrameworkElement? hoverRegion = null)
     {
         if (string.IsNullOrWhiteSpace(text)) text = null;
-        if (_previewTargetTip == text) return;
+        if (_previewTargetTip == text && _previewTipRegion == hoverRegion) return;
         _previewTargetTip = text;
-        foreach (var partition in _previewPartitions) ToolTipService.SetToolTip(partition, text);
+        _previewTipRegion = hoverRegion;
+        foreach (var partition in _previewPartitions) HoverTip.Set(partition, text, hoverRegion: hoverRegion);
     }
 
     internal void SetTargetCommand(string? command)
@@ -202,7 +205,7 @@ public sealed class PuzzleCanvasView : Canvas
         if (!Interactive || _member is not { } member || _targetCommand == command) return;
         _targetCommand = command;
         foreach (var part in Children.OfType<Button>())
-            WallMemberVisualFactory.SetTargetTooltip(part, member, command: command);
+            WallMemberVisualFactory.SetTargetTooltip(part, member, command);
     }
 
     public void UpdateFrame(PuzzleFrame? frame)

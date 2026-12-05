@@ -338,11 +338,14 @@ public sealed partial class MainWindow
         var clockTitle = ProductStrings.Get("Wall.Clock");
         var calendarTitle = ProductStrings.Get("Wall.Calendar");
         var searchTitle = ProductStrings.Get("Search.Component");
+        var weatherTitles = Enum.GetValues<WeatherProvider>()
+            .ToDictionary(provider => provider, provider => ProductStrings.Get($"Weather.Add.{provider}"));
         return member => member switch
         {
             ClockMember => clockTitle,
             CalendarMember => calendarTitle,
             SearchMember => searchTitle,
+            WeatherMember weather => weatherTitles[weather.Provider],
             _ => WallMemberVisualFactory.ResolveTitle(member),
         };
     }

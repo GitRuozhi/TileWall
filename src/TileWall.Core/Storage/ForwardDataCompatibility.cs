@@ -25,19 +25,23 @@ internal static class ForwardDataCompatibility
         (left?.Count ?? 0) == (right?.Count ?? 0) && (left is null || left.All(pair =>
             right is not null && right.TryGetValue(pair.Key, out var value) && JsonElement.DeepEquals(pair.Value, value)));
 
-    internal static bool MetadataEqual(UserDataFormatMetadata? left, UserDataFormatMetadata? right) =>
-        (left?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) &&
-        (left?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) &&
-        (left?.WallVersion ?? UserDataSnapshotJson.CurrentWallEnvelopeVersion) ==
-            (right?.WallVersion ?? UserDataSnapshotJson.CurrentWallEnvelopeVersion) &&
-        (left?.RecycleBinVersion ?? 1) == (right?.RecycleBinVersion ?? 1) &&
-        FieldsEqual(left?.ManifestFields, right?.ManifestFields) &&
-        FieldsEqual(left?.SettingsDigestFields, right?.SettingsDigestFields) &&
-        FieldsEqual(left?.WallDigestFields, right?.WallDigestFields) &&
-        FieldsEqual(left?.RecycleBinDigestFields, right?.RecycleBinDigestFields) &&
-        FieldsEqual(left?.SettingsFields, right?.SettingsFields) &&
-        FieldsEqual(left?.WallFields, right?.WallFields) &&
-        FieldsEqual(left?.RecycleBinFields, right?.RecycleBinFields);
+    internal static bool MetadataEqual(WallDocument leftDocument, WallDocument rightDocument)
+    {
+        var left = leftDocument.StorageMetadata;
+        var right = rightDocument.StorageMetadata;
+        return (left?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.ManifestVersion ?? UserDataManifest.CurrentFormatVersion) &&
+            (left?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) == (right?.SettingsVersion ?? UserDataManifest.CurrentFormatVersion) &&
+            (left?.WallVersion ?? UserDataSnapshotJson.WallEnvelopeVersionForWrite(leftDocument)) ==
+                (right?.WallVersion ?? UserDataSnapshotJson.WallEnvelopeVersionForWrite(rightDocument)) &&
+            (left?.RecycleBinVersion ?? 1) == (right?.RecycleBinVersion ?? 1) &&
+            FieldsEqual(left?.ManifestFields, right?.ManifestFields) &&
+            FieldsEqual(left?.SettingsDigestFields, right?.SettingsDigestFields) &&
+            FieldsEqual(left?.WallDigestFields, right?.WallDigestFields) &&
+            FieldsEqual(left?.RecycleBinDigestFields, right?.RecycleBinDigestFields) &&
+            FieldsEqual(left?.SettingsFields, right?.SettingsFields) &&
+            FieldsEqual(left?.WallFields, right?.WallFields) &&
+            FieldsEqual(left?.RecycleBinFields, right?.RecycleBinFields);
+    }
 
     internal static IDictionary<string, JsonElement>? FreezeFields(IDictionary<string, JsonElement>? fields) =>
         fields is null || fields.Count == 0 ? null : new ReadOnlyDictionary<string, JsonElement>(

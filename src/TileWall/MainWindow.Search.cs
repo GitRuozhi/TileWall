@@ -6,6 +6,7 @@ using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell.Interop;
+using TileWall.Views;
 
 namespace TileWall;
 
@@ -66,10 +67,12 @@ public sealed partial class MainWindow
         if (query.Length != 0)
         {
             _searchIndex ??= document.EnumerateAllMembers().Concat(document.RecentSeeds.Select(seed => seed.Source))
-                .Where(member => member is TileMember or PuzzleMember)
+                .Where(member => member is not SearchMember)
                 .ToDictionary(member => member.Id, member =>
-                    new WallSearchText(MemberPresentationRules.ResolveTitle(member),
-                        _session.TargetCommand(member.Id) is { } command
+                    new WallSearchText(member is TileMember or PuzzleMember ? MemberPresentationRules.ResolveTitle(member)
+                        : WallMemberVisualFactory.ResolveTitle(member),
+                        member is WeatherMember weather ? weather.LocationLabel ?? string.Empty
+                        : _session.TargetCommand(member.Id) is { } command
                             ? string.Concat(member.TargetInput, "\n", command)
                             : member.TargetInput ?? string.Empty), StringComparer.Ordinal);
             var phonetic = WallSearchText.PhoneticQuery(query);

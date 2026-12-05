@@ -137,6 +137,72 @@ public sealed class RecycleBinOnDemandTests
     }
 
     [Fact]
+    public async Task WeatherConfigurationSurvivesReopenAndRecycleRestoration()
+    {
+        var (store, files, links, root, _, _) = SeedRecycleBin([]);
+        var session = Open();
+        Assert.Equal(3, session.Current.StorageMetadata!.WallVersion);
+        var weather = new WeatherMember
+        {
+            Id = "weather", Provider = WeatherProvider.Dwd,
+            LocalBounds = WeatherComponentRules.Bounds(WeatherComponentRules.DefaultSize),
+            LocationKey = "10385", LocationLabel = "Berlin",
+        };
+        Save(WallLayoutEngine.TryApply(session.Current,
+            new AddMemberAction(session.Current.Generation, weather, "active-group"), 1000, 1000));
+        var placed = ActiveWeather();
+        var changed = placed with
+        {
+            LocalBounds = WeatherComponentRules.Bounds(TileSizePreset.Wide),
+            LocationKey = "07156", LocationLabel = "Paris", TemperatureUnit = WeatherTemperatureUnit.Fahrenheit,
+        };
+        Save(WallLayoutEngine.TryApply(session.Current,
+            new ReplaceMemberAction(session.Current.Generation, weather.Id, changed), 1000, 1000));
+
+        session = Open();
+        Assert.Equal(4, session.Current.StorageMetadata!.WallVersion);
+        var reopened = ActiveWeather();
+        Assert.Equal(new GridSize(4, 2), reopened.LocalBounds.Size);
+        Assert.Equal(changed, reopened with { LocalBounds = changed.LocalBounds });
+        await ApplyRecycleAsync(new UnpinMemberAction(session.Current.Generation, weather.Id));
+
+        session = Open();
+        Assert.DoesNotContain(session.Current.EnumerateAllMembers(), member => member.Id == weather.Id);
+        Assert.Equal(4, session.Current.StorageMetadata!.WallVersion);
+        var retained = Assert.IsType<WeatherMember>(Assert.Single(store.Open().Document!.InactiveMembers));
+        Assert.Equal(changed, retained);
+        await ApplyRecycleAsync(new RestoreRecycledMembersAction(session.Current.Generation, [weather.Id],
+            "restored-weather", "Restored", new Dictionary<string, string>()));
+
+        session = Open();
+        Assert.Equal(changed, ActiveWeather());
+        Assert.Empty(store.Open().Document!.InactiveMembers);
+
+        WallSession Open()
+        {
+            var opened = new WallSession(root, files, links);
+            Assert.Equal(WallOpenStatus.Loaded, opened.Open(1, 40).Status);
+            opened.ConfigureAsyncExecution(new InlineExecutor(), _ => Task.CompletedTask);
+            return opened;
+        }
+
+        WeatherMember ActiveWeather() => Assert.Single(session.Current.EnumerateAllMembers().OfType<WeatherMember>());
+
+        async Task ApplyRecycleAsync(WallAction action)
+        {
+            var snapshot = await session.ReadRecycleBinAsync(session.Current.Generation);
+            Save(RecycleBinRules.Propose(session.Current, snapshot, action, 1000, 1000));
+        }
+
+        void Save(WallLayoutResult result)
+        {
+            Assert.True(result.Success, result.Detail);
+            var saved = session.Commit(result.Proposal!);
+            Assert.True(saved.Committed, string.Join("; ", saved.Diagnostics));
+        }
+    }
+
+    [Fact]
     public void OpenAndOrdinaryLayoutCommitExposeActiveViewAndPreserveRecycleFifoResourcesAcrossReopen()
     {
         var assetBytes = Convert.FromBase64String(TinyPng);

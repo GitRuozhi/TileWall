@@ -9,12 +9,13 @@ namespace TileWall.Views;
 
 public sealed partial class WallSurface
 {
-    private sealed record RecentItemView(WallMember Source, GridRect Cells, DipRect Area, PuzzleCanvasView View);
+    private sealed record RecentItemView(PuzzleMember Member, DipRect Area, PuzzleCanvasView View);
 
     private readonly Dictionary<string, RecentItemView> _recentViews = new(StringComparer.Ordinal);
     private string? _recentGroupId;
 
     internal Func<IReadOnlyList<RecentWallItem>>? ReadRecentItems { get; set; }
+    internal Func<string, MemberTransition?>? ResolveRecentTransition { get; set; }
     internal event Action<int>? NewRecentlyUsedGroupRequested;
     internal event Action<string>? RemoveRecentlyUsedGroupRequested;
 
@@ -59,12 +60,16 @@ public sealed partial class WallSurface
             var source = item.IsSeed ? item.Source : _memberModels.GetValueOrDefault(item.Source.Id);
             if (source is null) continue;
             var cells = item.Bounds with { Column = 0, Row = 0 };
-            if (!_recentViews.TryGetValue(source.Id, out var prior) || prior.Cells != cells ||
-                !SamePresentation(prior.Source, source))
+            var member = WallMemberVisualFactory.Project(source) with { LocalBounds = cells, Partitions = [cells] };
+            if (member.Images.IconSeries is { } series && (series.Columns != cells.Width || series.Rows != cells.Height))
+                member = member with { Images = member.Images with
+                    { IconSeries = series with { Columns = cells.Width, Rows = cells.Height } } };
+            if (!_recentViews.TryGetValue(source.Id, out var prior) ||
+                !MemberPresentationRules.CanReuseVisualScene(prior.Member, member))
             {
                 RemoveRecentItemView(source.Id);
-                var member = WallMemberVisualFactory.Project(source) with { LocalBounds = cells, Partitions = [cells] };
-                var view = WallMemberVisualFactory.Create(member, ResolvePuzzleFrame?.Invoke(source.Id), _metrics,
+                var transition = ResolveRecentTransition?.Invoke(source.Id);
+                var view = WallMemberVisualFactory.Create(member, transition?.NextFrame, _metrics,
                     _renderScale, _document!.Settings.VisualStyle, (button, _) =>
                     {
                         AutomationProperties.SetAutomationId(button, $"recently-used-member-{source.Id}");
@@ -76,14 +81,14 @@ public sealed partial class WallSurface
                         AttachMemberContextMenu(button, source, recentlyUsed: true,
                             canOpen: () => CanInteractWithRecentItem(source.Id));
                     });
-                prior = new(source, cells, default, view);
-                if (ResolvePuzzleTransition?.Invoke(source.Id) is { } transition) view.UpdateTransition(transition);
+                prior = new(member, default, view);
+                if (transition is not null) view.UpdateTransition(transition);
                 VisualCreationCount++;
             }
             var area = _metrics.MemberRect(item.Bounds, placement.Bounds.X, membersY);
             prior.View.SetTargetCommand(ResolveTargetCommand?.Invoke(source.Id));
             AddAt(prior.View, area);
-            _recentViews[source.Id] = prior with { Source = source, Area = area };
+            _recentViews[source.Id] = prior with { Member = member, Area = area };
         }
         UpdateRecentItemInteraction();
     }
@@ -106,10 +111,9 @@ public sealed partial class WallSurface
         }
     }
 
-    private static void UpdateRecentFrame(PuzzleCanvasView view, PuzzleFrame? frame, MemberTransition? transition)
+    internal void UpdateRecentFrame(string id, MemberTransition transition)
     {
-        if (transition is null) view.UpdateFrame(frame);
-        else view.UpdateTransition(transition);
+        if (_recentViews.TryGetValue(id, out var recent)) recent.View.UpdateTransition(transition);
     }
 
     private void RemoveRecentItemView(string id)

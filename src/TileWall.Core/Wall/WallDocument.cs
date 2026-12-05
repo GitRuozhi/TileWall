@@ -255,6 +255,7 @@ public sealed record ImportSourceMetadata
 [JsonDerivedType(typeof(ClockMember), "clock")]
 [JsonDerivedType(typeof(SearchMember), "search")]
 [JsonDerivedType(typeof(CalendarMember), "calendar")]
+[JsonDerivedType(typeof(WeatherMember), "weather")]
 public abstract record WallMember
 {
     [JsonExtensionData]
@@ -302,4 +303,19 @@ public sealed record CalendarMember : WallMember
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SecondaryCalendar { get; init; }
+}
+
+public enum WeatherProvider { VisualCrossing = 0, UApiPro = 1, Dwd = 2 }
+public enum WeatherTemperatureUnit { Celsius = 0, Fahrenheit = 1 }
+
+public sealed record WeatherMember : WallMember
+{
+    public WeatherMember() => Images = new() { Kind = MemberImageSourceKind.None };
+
+    public required WeatherProvider Provider { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocationKey { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocationLabel { get; init; }
+    public WeatherTemperatureUnit TemperatureUnit { get; init; } = WeatherTemperatureUnit.Celsius;
 }

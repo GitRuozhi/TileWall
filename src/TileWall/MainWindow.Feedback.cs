@@ -6,17 +6,6 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
-    private void ShowResizeFeedback(WallSettings before)
-    {
-        var messages = new List<string>(3);
-        if (before.FullScreen != Settings.FullScreen)
-            messages.Add(ProductStrings.SettingUpdatedMessage("Settings.FullScreen", Settings));
-        if (before.ExpandColumns != Settings.ExpandColumns)
-            messages.Add(ProductStrings.SettingUpdatedMessage("Settings.ExpandColumns", Settings));
-        messages.Add(string.Format(ProductStrings.Get("Wall.ResizeSettled"), Document.Columns, Document.Rows));
-        ShowInteractionFeedback(string.Join(Environment.NewLine, messages));
-    }
-
     private void ShowCommittedDropFeedback(WallLayoutResult result, WallDocument before,
         string? memberId, string? groupId)
     {
@@ -26,9 +15,9 @@ public sealed partial class MainWindow
             "LAYOUT_MOVED_NEARBY" => ProductStrings.Get("Wall.LayoutMovedNearby"),
             "LAYOUT_MOVED_GROUP_END" => ProductStrings.Get("Wall.LayoutMovedGroupEnd"),
             "LAYOUT_MOVED_WALL_END" => ProductStrings.Get("Wall.LayoutMovedWallEnd"),
-            _ => ProductStrings.Get("Wall.LayoutMoveCompleted"),
+            _ => null,
         };
-        ShowInteractionFeedback(message);
+        if (message is not null) ShowInteractionFeedback(message);
     }
 
     private void ShowInteractionFeedback(string message)

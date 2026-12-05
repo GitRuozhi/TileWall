@@ -56,7 +56,9 @@ internal sealed record PreparedUserDataSnapshot(UserDataManifest Manifest, byte[
 /// <summary>Only storage DTOs cross the disk boundary; the runtime wall remains a joint view.</summary>
 internal static class UserDataSnapshotJson
 {
-    internal const int CurrentWallEnvelopeVersion = 3;
+    internal const int DefaultWallEnvelopeVersion = 3;
+    private const int WeatherWallEnvelopeVersion = 4;
+    internal const int CurrentWallEnvelopeVersion = WeatherWallEnvelopeVersion;
     internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -137,6 +139,10 @@ internal static class UserDataSnapshotJson
         (metadata.ManifestVersion < UserDataManifest.CurrentFormatVersion ||
          metadata.SettingsVersion < UserDataManifest.CurrentFormatVersion);
 
+    internal static int WallEnvelopeVersionForWrite(WallDocument document) =>
+        document.EnumerateAllMembers().Any(member => member is WeatherMember)
+            ? WeatherWallEnvelopeVersion : DefaultWallEnvelopeVersion;
+
     internal static void CheckSupportedEnvelopeVersion(byte[] bytes, int maximumVersion)
     {
         using var json = JsonDocument.Parse(bytes);
@@ -156,7 +162,7 @@ internal static class UserDataSnapshotJson
         var metadata = clean.StorageMetadata;
         var version = Math.Max(UserDataManifest.CurrentFormatVersion, metadata?.ManifestVersion ?? 0);
         var settingsVersion = Math.Max(UserDataManifest.CurrentFormatVersion, metadata?.SettingsVersion ?? 0);
-        var wallVersion = CurrentWallEnvelopeVersion;
+        var wallVersion = WallEnvelopeVersionForWrite(clean);
         var recycleVersion = Math.Max(1, metadata?.RecycleBinVersion ?? 0);
         var settingsOptions = OptionsFor(version);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
@@ -178,8 +184,9 @@ internal static class UserDataSnapshotJson
             { ExtensionData = metadata?.ManifestFields };
         return new(manifest, JsonSerializer.SerializeToUtf8Bytes(manifest, Options), files)
         {
-            WrittenMetadata = metadata is null ? null : metadata with
-            { ManifestVersion = version, SettingsVersion = settingsVersion, WallVersion = wallVersion, RecycleBinVersion = recycleVersion },
+            WrittenMetadata = new(version, settingsVersion, wallVersion, recycleVersion,
+                metadata?.ManifestFields, metadata?.SettingsDigestFields, metadata?.WallDigestFields,
+                metadata?.RecycleBinDigestFields, metadata?.SettingsFields, metadata?.WallFields, metadata?.RecycleBinFields),
         };
     }
     public static UserDataManifest ReadManifest(byte[] bytes)
@@ -254,6 +261,10 @@ internal static class UserDataSnapshotJson
                     lane?.Groups?.Any(group => group?.Members?.Any(member => member is CalendarMember) == true) == true) ||
                 manifest.SchemaVersion < 6 && recycle.Members.Any(member => member is CalendarMember))
                 throw new UnsupportedSnapshotStructureException("Calendar components require root format 6 and active-wall format 3; data remains untouched.");
+            if ((wall.SchemaVersion < WeatherWallEnvelopeVersion || manifest.SchemaVersion < 6) &&
+                (recycle.Members.Any(member => member is WeatherMember) || wall.Lanes.Any(lane =>
+                    lane?.Groups?.Any(group => group?.Members?.Any(member => member is WeatherMember) == true) == true)))
+                throw new UnsupportedSnapshotStructureException("Weather components require root format 6 and active-wall format 4; data remains untouched.");
             if (wall.SchemaVersion < 3)
             {
                 using var json = JsonDocument.Parse(wallBytes);

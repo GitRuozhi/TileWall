@@ -34,7 +34,12 @@ public sealed partial class WallStoreTests
             else
             {
                 var envelope = JsonNode.Parse(bytes[part])!;
-                envelope["schemaVersion"] = part == "settings.json" ? UserDataManifest.CurrentFormatVersion + 1 : 2;
+                envelope["schemaVersion"] = part switch
+                {
+                    "settings.json" => UserDataManifest.CurrentFormatVersion + 1,
+                    "wall.json" => UserDataSnapshotJson.CurrentWallEnvelopeVersion + 1,
+                    _ => 2,
+                };
                 bytes[part] = Encoding.UTF8.GetBytes(envelope.ToJsonString(UserDataSnapshotJson.Options));
             }
             var future = RebuildFutureSnapshot(prepared.Manifest, manifest, bytes);
@@ -436,7 +441,7 @@ public sealed partial class WallStoreTests
         Assert.Equal("{\"flags\":[1,2],\"optional\":null}", manifest["futureManifest"]!.ToJsonString());
         Assert.Equal("digest-extension", (string?)manifest["wall"]!["futureDigest"]);
         foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion),
-                     ("wall.json", UserDataSnapshotJson.CurrentWallEnvelopeVersion), ("recycle-bin.json", 1) })
+                     ("wall.json", UserDataSnapshotJson.DefaultWallEnvelopeVersion), ("recycle-bin.json", 1) })
         {
             var json = FutureDiskJson(files, root, name);
             Assert.Equal(version, (int)json["schemaVersion"]!);

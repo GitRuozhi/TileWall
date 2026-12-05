@@ -42,11 +42,14 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     private readonly TextBlock _selectionCount = new() { Margin = new Thickness(12, 6, 0, 8) };
     private readonly StackPanel _cards = new() { Spacing = 8 };
     private readonly StatusOverlay _status = new();
+    private readonly StatusOverlay _memberStatus = new();
     private readonly Button _saveButton = new(), _cancelButton = new();
     private readonly Button _undoButton = new(), _redoButton = new(), _selectAllButton = new(), _selectNoneButton = new();
     private readonly TextBlock _toolsCaption = new() { Margin = new Thickness(24, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _tools;
     private readonly Dictionary<string, SharedMemberEditorDialog> _details = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Id, bool Embedded), (string Message, FeedbackKind Kind, long Revision)> _memberNotices = [];
+    private long _memberNoticeRevision, _shownMemberNotice;
     private readonly Dictionary<string, TextBlock> _detailTitles = new(StringComparer.Ordinal);
     private readonly List<ContentControl> _detailHosts = [];
     private readonly List<Action> _refreshOpacityControls = [];
@@ -77,10 +80,13 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         preview.RowDefinitions.Add(new() { Height = GridLength.Auto });
         preview.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         preview.Children.Add(_selectionCount);
+        var feedbackHost = new FeedbackHost(_status, _memberStatus);
         Grid.SetRow(previewScroll, 1);
-        Grid.SetRow(_status, 1);
+        Grid.SetRow(feedbackHost, 1);
         preview.Children.Add(previewScroll);
-        preview.Children.Add(_status);
+        preview.Children.Add(feedbackHost);
+        AutomationProperties.SetAutomationId(_memberStatus, "batch-member-feedback");
+        _memberStatus.Dismissed += DismissMemberNotice;
         AutomationProperties.SetAutomationId(_selectionCount, "batch-selection-count");
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         tools.Children.Add(_undoButton);
@@ -96,7 +102,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         };
         _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48;
         _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
-        OwnedDialogWindow.EnablePageChrome(_dialog, page, inlineToolTips: true);
+        OwnedDialogWindow.EnablePageChrome(_dialog, page);
         OwnedDialogWindow.EnableUserResize(_dialog);
         page.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {
@@ -146,6 +152,8 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
             _previewLifetime.Dispose();
             await CloseDetailsAsync();
             _status.Clear();
+            _memberNotices.Clear();
+            _memberStatus.Clear();
         }
     }
 
@@ -220,8 +228,8 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         try
         {
             await WaitForDetailsAsync();
-            if (SaveDetails() is { } detailError) ShowError(detailError);
-            else if (await _save(Snapshot(), false) is { } failure) ShowError(failure);
+            if (SaveDetails() is not null) return;
+            if (await _save(Snapshot(), false) is { } failure) ShowError(failure);
             else _saved = true;
         }
         catch (Exception ex) { ShowError(string.Format(T("Common.SaveFailed"), ex.Message)); }
@@ -233,7 +241,46 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         if (_saved) _dialog.Hide();
     }
 
-    private void ShowError(string message) => _status.Show(message);
+    private void ShowError(string message)
+    {
+        if (!_closing) _status.Show(message, kind: FeedbackKind.Failure);
+    }
+
+    private void UpdateMemberNotice(string id, bool embedded, string? message, FeedbackKind kind)
+    {
+        if (_closing) return;
+        var key = (id, embedded);
+        if (message is null)
+        {
+            if (!_memberNotices.Remove(key)) return;
+        }
+        else
+        {
+            var member = embedded && _details.TryGetValue(id, out var editor) ? editor.EmbeddedDraft : _drafts[id].Member;
+            var title = WallMemberVisualFactory.ResolveTitle(member);
+            if (string.IsNullOrWhiteSpace(title)) title = T("Recycle.Untitled");
+            var text = title + "\n" + message;
+            if (_memberNotices.TryGetValue(key, out var current) && current.Message == text && current.Kind == kind) return;
+            _memberNotices[key] = (text, kind, ++_memberNoticeRevision);
+        }
+
+        var latest = _memberNotices.Values.DefaultIfEmpty().MaxBy(notice => notice.Revision);
+        if (_shownMemberNotice == latest.Revision) return;
+        _shownMemberNotice = latest.Revision;
+        if (latest.Revision == 0) _memberStatus.Clear();
+        else _memberStatus.Show(latest.Message, kind: latest.Kind);
+    }
+
+    private void DismissMemberNotice()
+    {
+        foreach (var (key, notice) in _memberNotices)
+        {
+            if (notice.Revision != _shownMemberNotice) continue;
+            _memberNotices.Remove(key);
+            _shownMemberNotice = _memberNotices.Values.DefaultIfEmpty().Max(notice => notice.Revision);
+            break;
+        }
+    }
 
     private async Task WaitForDetailsAsync()
     {
@@ -243,16 +290,21 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     private string? SaveDetails()
     {
-        foreach (var detail in _details.Values)
-            if (detail.HasUnsavedDraft && detail.TrySaveNow() is { } error) return error;
+        foreach (var (id, detail) in _details)
+        {
+            if (!detail.HasUnsavedDraft || detail.TrySaveNow() is not { } error) continue;
+            if (!_memberNotices.ContainsKey((id, true))) ShowError(error);
+            return error;
+        }
         return null;
     }
 
     private async Task CloseDetailsAsync()
     {
-        var details = _details.Values.ToArray();
+        var details = _details.ToArray();
         _details.Clear();
-        await Task.WhenAll(details.Select(detail => detail.CloseEmbeddedAsync()));
+        foreach (var (id, _) in details) UpdateMemberNotice(id, embedded: true, null, FeedbackKind.Information);
+        await Task.WhenAll(details.Select(pair => pair.Value.CloseEmbeddedAsync()));
     }
 
     private void RunDetailTransition(Action apply)
@@ -272,7 +324,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         try
         {
             await WaitForDetailsAsync();
-            if (SaveDetails() is { } error) { ShowError(error); RefreshCards(); return; }
+            if (SaveDetails() is not null) { RefreshCards(); return; }
             await CloseDetailsAsync();
             apply();
             RefreshCards();
@@ -422,11 +474,19 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
                 editor = _createDetail(baseline, field, edit =>
                 {
                     var before = _drafts[id];
-                    _drafts[id] = edit with { Member = MergeDetailMember(before.Member, baseline.Member, edit.Member) };
+                    var member = MergeDetailMember(before.Member, baseline.Member, edit.Member);
+                    if (member.Images != before.Member.Images || member.TargetInput != before.Member.TargetInput)
+                        ClearAutomaticFrameNotice(id);
+                    _drafts[id] = edit with { Member = member };
                     RememberEdit([before]);
                 });
                 editor.EmbeddedPreviewChanged += RefreshPreview;
                 editor.EmbeddedDraftChanged += RefreshEditTools;
+                editor.EmbeddedFeedbackChanged += (message, kind) =>
+                {
+                    if (_details.GetValueOrDefault(id) == editor)
+                        UpdateMemberNotice(id, embedded: true, message, kind);
+                };
                 editor.EmbeddedEditConfirmed += () =>
                 {
                     if (!_closing && !_committing && editor.HasUnsavedDraft)
@@ -480,8 +540,6 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         var colors = members.Select(member => member.Visual.BackgroundColor).Distinct().ToArray();
         picker.Mode.SelectedIndex = modes.Length == 1 ? (int)modes[0] : -1;
         picker.Color.Color = MemberBackgroundPicker.ParseColor(colors.Length == 1 ? colors[0] : null);
-        ActionIcon.Set(picker.ColorButton, T("Tile.CustomColor"), ActionIcon.Color);
-        picker.ColorButton.IsEnabled = modes.Length == 1 && modes[0] == MemberBackgroundMode.Color;
         picker.Mode.SetEnabled(ids.Length > 0);
         void RefreshMixed()
         {
@@ -502,21 +560,17 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
                 BackgroundMode = mode,
                 BackgroundColor = mode == MemberBackgroundMode.Color ? member.Visual.BackgroundColor ?? fallbackColor : member.Visual.BackgroundColor,
             } }, refreshCards: mode != MemberBackgroundMode.Color);
-            if (mode == MemberBackgroundMode.Color)
-            {
-                picker.ColorButton.IsEnabled = true;
-                picker.ColorFlyout.ShowAt(picker.ColorButton);
-            }
+            if (mode == MemberBackgroundMode.Color) picker.ShowColorPicker();
             RefreshMixed();
         };
         picker.ColorFlyout.Closed += (_, _) => RefreshCards();
-        picker.Color.ColorChanged += (_, e) =>
+        picker.Color.ColorChanged += color =>
         {
             Update(ids, member => member with
-            { Visual = member.Visual with { BackgroundColor = MemberBackgroundPicker.ColorText(e.NewColor) } }, refreshCards: false);
+            { Visual = member.Visual with { BackgroundColor = MemberBackgroundPicker.ColorText(color) } }, refreshCards: false);
             RefreshMixed();
         };
-        return badge is null ? picker.Row : PlaceMixedBadge(picker.Row, badge);
+        return badge is null ? picker.Mode : PlaceMixedBadge(picker.Mode, badge);
     }
 
     private FrameworkElement ForegroundControl(string[] ids, WallMember[] members)

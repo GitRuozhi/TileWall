@@ -92,6 +92,40 @@ public sealed partial class WallStoreTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WeatherInAnOlderWallEnvelopeBlocksOpenWithoutRecoveringOverIt(bool recycled)
+    {
+        var (store, files, _, root) = Harness();
+        var initial = Wall();
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+        var previous = files.ReadAllBytes(Path.Combine(root, "state.json"));
+        var weather = new WeatherMember { Id = "weather", Provider = WeatherProvider.VisualCrossing,
+            LocalBounds = new(0, 0, 2, 2), LocationKey = "New York, US", LocationLabel = "New York" };
+        var document = initial with { Generation = 1 };
+        document = recycled ? document with { InactiveMembers = [weather] } : document with
+        {
+            Lanes = [new() { Groups = [new() { Id = "weather-group", Members = [weather] }] }],
+        };
+        var current = UserDataSnapshotJson.Prepare(document);
+        var parts = current.Files.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var wall = JsonNode.Parse(parts["wall.json"])!;
+        Assert.Equal(4, (int)wall["schemaVersion"]!);
+        Assert.Throws<UnsupportedSnapshotStructureException>(() => UserDataSnapshotJson.CheckSupportedEnvelopeVersion(parts["wall.json"], 3));
+        wall["schemaVersion"] = 3;
+        parts["wall.json"] = Encoding.UTF8.GetBytes(wall.ToJsonString(UserDataSnapshotJson.Options));
+        InstallFixture(files, root, RebuildFutureSnapshot(current.Manifest, JsonNode.Parse(current.ManifestBytes)!, parts));
+        files.CreateDirectory(Path.Combine(root, "Recovery"));
+        files.WriteAllBytes(Path.Combine(root, "Recovery", "state.prev.json"), previous);
+        var before = files.SnapshotFiles();
+
+        var blocked = store.Open();
+
+        Assert.Equal(WallOpenStatus.UnsupportedFormatBlocked, blocked.Status);
+        AssertSameFileBytes(before, files.SnapshotFiles());
+    }
+
     [Fact]
     public void RealV1WriterFixtureKeepsItsCanonicalIdentityAndBytesOnOpen()
     {
@@ -151,7 +185,7 @@ public sealed partial class WallStoreTests
         Assert.Equal(UserDataManifest.CurrentFormatVersion, manifest.SchemaVersion);
         var directory = Path.Combine(root, "Snapshots", manifest.SnapshotId);
         foreach (var (name, version) in new[] { ("settings.json", UserDataManifest.CurrentFormatVersion),
-                     ("wall.json", UserDataSnapshotJson.CurrentWallEnvelopeVersion), ("recycle-bin.json", 1) })
+                     ("wall.json", UserDataSnapshotJson.DefaultWallEnvelopeVersion), ("recycle-bin.json", 1) })
         {
             using var json = JsonDocument.Parse(files.ReadAllBytes(Path.Combine(directory, name)));
             Assert.Equal(version, json.RootElement.GetProperty("schemaVersion").GetInt32());

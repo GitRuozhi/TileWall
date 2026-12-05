@@ -41,7 +41,7 @@ internal sealed class DialogExitPrompt(ContentDialog dialog)
             DefaultButton = ContentDialogButton.None,
         };
         ActionIcon.DecorateDialog(confirmation, ActionIcon.Save, ActionIcon.Delete, ActionIcon.Previous);
-        return await OwnedDialogWindow.ShowConfirmationAsync(dialog, confirmation) switch
+        return await ConfirmationPrompt.ShowAsync(dialog, confirmation) switch
         {
             ContentDialogResult.Primary => ExitDecision.SaveAndExit,
             ContentDialogResult.Secondary => ExitDecision.DiscardAndExit,

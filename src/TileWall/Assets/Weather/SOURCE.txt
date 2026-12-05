@@ -1,0 +1,40 @@
+Made with Natural Earth. The vector data is in the public domain.
+https://www.naturalearthdata.com/about/terms-of-use/
+https://github.com/nvkelso/natural-earth-vector/releases/tag/v5.1.2
+
+land.path uses 1:110m Land (layer version 4.0.0). All polygon rings are
+projected to a 360 × 180 equirectangular extent and rounded to 0.01 degree.
+https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/
+
+cities.json uses 1:50m Populated Places (layer version 5.1.2). Scientific
+stations and historic places are omitted. Eleven cities linked to DWD
+stations are supplemented from 1:10m Populated Places. The city IDs derive
+from NE_ID and the points use city coordinates. Names and aliases come
+from the place attributes and the curated city-mappings.json.
+https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-populated-places/
+https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/
+
+The first DWD station ID for each city is the map selection's query key.
+Further station IDs can identify the same city on the map while preserving
+the saved station key. Station names and aliases come from WeatherLocations.
+https://www.dwd.de/DE/leistungen/met_verfahren_mosmix/mosmix_stationskatalog.cfg?view=nasPublication&nn=16102
+
+The UApiPro bindings use the Beijing adcode documented by the provider,
+the Shanghai adcode verified with a forecast request, and nine adcodes
+whose city names and codes matched the provider's current-weather response.
+The other seven default cities keep their existing name queries.
+Forecast coverage depends on the service response.
+https://uapis.cn/docs/api-reference/get-misc-weather
+
+U.S. state and Canadian province abbreviations support qualified searches.
+https://pe.usps.com/text/pub28/28apb.htm
+https://www.canadapost-postescanada.ca/cpc/en/support/articles/addressing-guidelines/symbols-and-abbreviations.page
+
+Run from the repository root with Python 3.8 or newer.
+
+    python src/TileWall/Assets/Weather/generate.py
+
+The generator checks the downloaded GeoJSON against pinned SHA-256 values.
+Use --source-dir with a directory holding the matching original GeoJSON
+files to reproduce the assets offline. Add --check to verify the outputs.
+Only cities.json and land.path are embedded in the application assembly.

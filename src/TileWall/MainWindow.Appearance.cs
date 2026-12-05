@@ -92,6 +92,7 @@ public sealed partial class MainWindow
         var theme = _themeDark ? ElementTheme.Dark : ElementTheme.Light;
         if (WallRoot.RequestedTheme != theme) WallRoot.RequestedTheme = theme;
         Surface.RefreshCalendarAppearance();
+        Surface.RefreshWeatherAppearance();
         VisualStyles.ApplyCommittedStyle(settings.VisualStyle);
         if (_wallOutline is not null || settings.VisualStyle == WallVisualStyle.Win11) UpdateNativeBackgroundViewport();
         if (!CanUseWallSnapshot)

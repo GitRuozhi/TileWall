@@ -81,8 +81,7 @@ internal sealed class CalendarMemberView : Grid
     private readonly TextBlock? _date, _weekday, _dayName, _year, _month, _week;
     private DateOnly _today;
     private DateEditor? _editing;
-    private Grid? _weekdayHeadings;
-    private TextBlock? _rangeHint;
+    private bool _dateEditFeedbackRequested;
     private TextBlock? _secondaryHeading;
     private TextBlock? _secondaryTextMeasure;
     private Border? _dayNameBadge;
@@ -166,6 +165,7 @@ internal sealed class CalendarMemberView : Grid
     internal WallMemberVisualFactory.ButtonInteraction? DragInteraction { get; }
     internal CalendarBrowsePosition Position { get; private set; }
     internal event Action<CalendarBrowsePosition>? PositionChanged;
+    internal event Action<string?>? DateEditFeedbackChanged;
 
     internal bool FocusDragSurface() => _dragSurface?.Focus(FocusState.Programmatic) == true;
 
@@ -210,7 +210,11 @@ internal sealed class CalendarMemberView : Grid
     {
         if (_editing is not { } editor) return;
         _editing = null;
-        ShowRangeHint();
+        if (_dateEditFeedbackRequested)
+        {
+            _dateEditFeedbackRequested = false;
+            DateEditFeedbackChanged?.Invoke(null);
+        }
         editor.Button.Visibility = Visibility.Visible;
         if (restoreFocus) editor.Button.Focus(FocusState.Programmatic);
         editor.Input.Visibility = Visibility.Collapsed;
@@ -379,15 +383,6 @@ internal sealed class CalendarMemberView : Grid
         }
         SetColumnSpan(weekdays, WeekLength);
         AddAt(days, weekdays, weekdaysRow, 0);
-        if (_interactive)
-        {
-            _weekdayHeadings = weekdays;
-            _rangeHint = Label(10 + fontSizeIncrease);
-            _rangeHint.Foreground = _inputError;
-            _rangeHint.Visibility = Visibility.Collapsed;
-            SetColumnSpan(_rangeHint, WeekLength);
-            AddAt(days, _rangeHint, weekdaysRow, 0);
-        }
 
         var firstDateRow = dualCalendar || !fullMonth ? 4 : 2;
         if (!fullMonth)
@@ -614,7 +609,6 @@ internal sealed class CalendarMemberView : Grid
         {
             input.ClearValue(Control.BorderBrushProperty);
             AutomationProperties.SetHelpText(input, string.Empty);
-            ShowRangeHint();
         };
         input.KeyDown += (_, e) =>
         {
@@ -694,7 +688,8 @@ internal sealed class CalendarMemberView : Grid
             if (editor.Field == DateField.Week) message = string.Format(CultureInfo.CurrentCulture, message, maximum);
             editor.Input.BorderBrush = _inputError;
             AutomationProperties.SetHelpText(editor.Input, message);
-            ShowRangeHint(maximum);
+            _dateEditFeedbackRequested = true;
+            DateEditFeedbackChanged?.Invoke(message);
             editor.Input.SelectAll();
             return;
         }
@@ -707,14 +702,6 @@ internal sealed class CalendarMemberView : Grid
         };
         EndDateEdit(restoreFocus: true);
         SelectDate(target);
-    }
-
-    private void ShowRangeHint(int? maximum = null)
-    {
-        if (_rangeHint is not { } hint || _weekdayHeadings is not { } weekdays) return;
-        weekdays.Visibility = maximum is null ? Visibility.Visible : Visibility.Collapsed;
-        hint.Text = maximum is { } value ? $"1–{value}" : string.Empty;
-        hint.Visibility = maximum is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private Button SmallButton(FrameworkElement content) => new()
