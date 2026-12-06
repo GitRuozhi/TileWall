@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Versión V1.60">
+  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Versión V1.66">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratis">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Para Windows 10 y 11">
@@ -115,7 +115,7 @@ Añadir con el botón derecho：
 
 - **Edición visual de puzles**：haz clic con el botón izquierdo en las líneas de la cuadrícula de vista previa de la **página de edición de puzles** para dividir, o con el botón derecho para unir. Usa la rueda del ratón para ampliar o reducir, sin necesidad de programas externos de recorte de imágenes para crear una composición grande.
 - **Extracción de iconos de alta resolución**：al crear o editar un mosaico, elige **Icono automático** como primer plano para extraer automáticamente los iconos nativos de alta resolución de programas, accesos directos y paquetes de aplicaciones. Los sitios web más comunes ofrecen un icono sin conexión como alternativa.
-- **Mosaico de imagen**：al añadir o editar un mosaico, selecciona un único archivo de imagen como destino para que se detecte y active automáticamente el mosaico de imagen.
+- **Mosaico de imagen**：al añadir o editar un mosaico, selecciona un único archivo de imagen como destino para que se detecte y active automáticamente el mosaico de imagen. También admite mosaicos con imágenes animadas.
 - **Presentación dinámica de álbumes**：al añadir o editar un mosaico, selecciona una carpeta como destino para crear automáticamente un mosaico con presentación. Los cambios en las imágenes de la carpeta (añadir, eliminar o modificar) se sincronizan automáticamente.
 - **Aspecto personalizado**：cualquier mosaico normal, ya apunte a un archivo local o a un enlace de red, puede personalizarse en la página de edición como una imagen o un álbum en presentación.
 - **Edición por lotes**：haz clic con el botón derecho en el **título del grupo** y elige **Edición por lotes** para cambiar a la vez las propiedades y el aspecto de varios mosaicos.
@@ -127,12 +127,21 @@ Añadir con el botón derecho：
 - **Anclaje a las cuatro esquinas**：en **Configuración**, elige cualquiera de las cuatro esquinas del escritorio como anclaje (por defecto, la inferior izquierda).
 - **Bloqueo del diseño**：activa **Bloquear distribución** en **Configuración** para fijar el tamaño del muro y la posición de los grupos. Al arrastrar un mosaico, los demás ya no se desplazarán.
 
+## Componentes nativos
+
+- **Añadir componentes nativos**：Elige «Añadir componente» en el menú contextual del muro para añadir componentes nativos de **TileWall**. Actualmente puedes elegir entre Reloj, Calendario mensual, Usados recientemente y Filtrar y buscar.
+- **Reloj**：Muestra la hora local en tiempo real en el muro. Hay tres tamaños, pequeño (1×1), mediano (2×2) y ancho (4×2).
+- **Calendario mensual**：Muestra la fecha local actual en el muro. Hay seis tamaños, pequeño (1×1), mediano (2×2), ancho (4×2), grande (4×4), calendario doble (4×6) y calendario doble (6×8). En los formatos de calendario doble, el principal es el calendario gregoriano y el secundario predeterminado es el lunar chino. Según los calendarios que admita Windows, también puedes elegir el hebreo, islámico, japonés, juliano, coreano Dangi o persa.
+- **Usados recientemente**： **TileWall** registra y muestra los mosaicos que has usado recientemente para que puedas volver a abrirlos. Aquí también puedes ajustar el tamaño de cada mosaico por separado. Las imágenes se adaptan automáticamente.
+- **Filtrar y buscar**：Escribe texto para filtrar en tiempo real los mosaicos, el reloj y el calendario mensual del muro. Pulsa Intro para llevar el texto introducido a la búsqueda de Windows.
+
 ## Aspecto y configuración
 
 - **Ocho idiomas**：en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés o español. De forma predeterminada, se usa el idioma del sistema.
 - **Tema claro y oscuro**：en **Configuración**, puedes cambiar entre el modo claro y el modo oscuro.
 - **Dos estilos visuales**：en **Configuración**, puedes elegir el **estilo de Windows 10** (la clásica sensación de líneas definidas y ángulos rectos) o el **estilo de Windows 11** (esquinas redondeadas modernas y una apariencia integrada con el sistema).
 - **Fondo personalizado**：en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica o una imagen personalizada, y ajustar libremente la transparencia.
+- Selecciona **Color personalizado** al editar mosaicos, en el editor de puzles, en la edición por lotes o en **Configuración** para abrir la misma paleta. Arrastra para elegir un color o introduce directamente su código para ver el cambio al instante.
 - **Cuadrícula de tablero**：en **Configuración**, puedes activar una cuadrícula de tablero para facilitar la alineación y disposición de los mosaicos.
 - **Inicio en modo menú**：activa **Lista del menú Inicio** en **Configuración** para mostrar la lista de aplicaciones junto al muro de mosaicos. Ambos comparten las mismas entradas.
 - **Aspecto inicial de los mosaicos**：en **Configuración**, define el estilo predeterminado de los mosaicos nuevos de una vez, sin tener que ajustarlos manualmente uno por uno.
@@ -140,24 +149,27 @@ Añadir con el botón derecho：
 
 ## Funcionalidades previstas
 
-- Mosaicos dinámicos
-- Compatibilidad con varios monitores
-- Componente nativo - reloj
-- Componente nativo - calendario mensual
-- Componente nativo - elementos más usados recientemente
-- Componente nativo - filtrado y búsqueda
+- Mosaicos dinámicos nativos de Windows
+- El tiempo como componente nativo
 - Más componentes nativos
 - Control completo con el teclado y compatibilidad con la accesibilidad
 
 ## Funcionalidades entregadas
 
+- Reproducción de imágenes animadas en mosaicos y puzles
+- Componente nativo - Calendario mensual
+- Componente nativo - Usados recientemente
+- Componente nativo - Filtrar y buscar
+- Componente nativo - Reloj
+- Compatibilidad con varios monitores
 - Edición por lotes
 - Bloqueo del diseño
 - Sustitución del menú Inicio del sistema
 - Uso compartido del muro de mosaicos
 - Más fuentes de importación del sistema
 - Papelera de mosaicos
-- Iconos nativos de alta resolución para programas EXE y aplicaciones de Windows
+- Iconos nativos de alta resolución para programas EXE
+- Iconos nativos de alta resolución para aplicaciones de Windows
 - Iconos de alta resolución para sitios web comunes
 - Publicación en Microsoft Store
 - Compatibilidad nativa con ARM64

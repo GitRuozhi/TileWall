@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Version V1.60">
+  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Version V1.66">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Free">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="For Windows 10 and 11">
@@ -115,7 +115,7 @@ Add via right-click：
 
 - **Visual puzzle editing**：On the preview grid lines in the **Puzzle editor**, left-click to split and right-click to merge. Zoom with the mouse wheel. Create large image collages without external image-cropping software.
 - **High-resolution icon extraction**：When creating or editing a tile, choose **Automatic icon** for the foreground to automatically extract native high-resolution icons from programs, shortcuts, and app packages. Common websites have an offline icon fallback.
-- **Image tiles**：When adding or editing a tile, select a single image file as the target. It is automatically recognized and enabled as an image tile.
+- **Image tiles**：When adding or editing a tile, select a single image file as the target. It is automatically recognized and enabled as an image tile. You can also use animated images.
 - **Dynamic photo album slideshow**：When adding or editing a tile, select a folder as the target to automatically create a slideshow tile. Changes to the images in the folder are synced automatically.
 - **Custom appearance**：Any regular tile, whether it links to a local file or a web address, can be customized on the edit page to use an image or a slideshow album.
 - **Bulk editing**：Right-click a **group title** and choose **Batch edit** to change the properties and appearance of multiple tiles at once.
@@ -127,12 +127,21 @@ Add via right-click：
 - **Four-corner anchoring**：In **Settings**, choose any of the four desktop corners as the anchor (lower left by default).
 - **Layout lock**：Turn on **Lock layout** in **Settings** to fix the wall size and group positions so dragging tiles no longer shifts other tiles.
 
+## Native widgets
+
+- **Add native widgets**：Choose “Add component” from the wall’s right-click menu to add native **TileWall** widgets. Currently available are Clock, Calendar, Recently used, and Filter and Search.
+- **Clock**：Shows the current local time on the wall. Choose from three sizes, Small (1×1), Medium (2×2), and Wide (4×2).
+- **Calendar**：Displays your computer’s current date on the wall in six sizes, Small (1×1), Medium (2×2), Wide (4×2), Large (4×4), and dual-calendar sizes (4×6 and 6×8). The dual-calendar sizes use the Gregorian calendar as the primary calendar and default to the Chinese lunar calendar as the second calendar. Depending on Windows support, you can also select the Hebrew, Hijri, Japanese, Julian, Korean Dangi, or Persian calendar.
+- **Recently used**： **TileWall** records and displays recently used tiles so you can open them again. You can also resize these tiles individually, and their images adjust automatically.
+- **Filter and Search**：Type to filter tiles, clocks, and calendars on the wall in real time. Press Enter to open Windows Search with the text you entered.
+
 ## Appearance & Settings
 
 - **Eight languages**：In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, and Spanish. The default follows the system language.
 - **Light and dark themes**：In **Settings**, switch between light and dark mode.
 - **Two visual styles**：In **Settings**, switch between **Windows 10 style** (a classic, crisp look with right angles) and **Windows 11 style** (modern rounded corners that blend with the system's visual design).
 - **Custom backgrounds**：In **Settings**, choose acrylic, Mica, or a custom image background and freely adjust its opacity.
+- Choose **Custom color** in the tile editor, puzzle editor, **Batch edit**, or **Settings** to open the same color picker. Drag to select a color or type a color code to see the change immediately.
 - **Checkerboard grid**：In **Settings**, turn on a checkerboard grid to help align and arrange tiles.
 - **Menu-style Start**：Turn on **Start menu list** in **Settings** to display the app list and tile wall side by side, sharing the same set of shortcuts.
 - **Default tile appearance**：In **Settings**, set a preset default style for new tiles so you don't have to adjust each one manually.
@@ -140,24 +149,27 @@ Add via right-click：
 
 ## Planned
 
-- Live tiles
-- Multi-monitor support
-- Native widget - Clock
-- Native widget - Monthly calendar
-- Native widget - Recently and frequently used
-- Native widget - Filtering and search
+- Native Windows Live Tiles
+- Native widget - Weather
 - More native widgets
 - Full keyboard operation and accessibility support
 
 ## Delivered
 
+- Animated images in tiles and puzzles
+- Native widget - Calendar
+- Native widget - Recently used
+- Native widget - Filter and Search
+- Native widget - Clock
+- Multi-monitor support
 - Bulk editing
 - Layout lock
 - Replace the system Start menu
 - Tile wall sharing
 - More system import sources
 - Tile recycle bin
-- Native high-resolution icons for EXE software and Windows apps
+- Native high-resolution icons for EXE programs
+- Native high-resolution icons for Windows apps
 - High-resolution icons for popular websites
 - Listed in the Microsoft Store
 - Native ARM64 support

@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="版本 V1.60">
+  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="版本 V1.66">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免費">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="適用於 Windows 10 和 11">
@@ -115,7 +115,7 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 
 - **視覺化拼圖**：在 **拼圖編輯頁面** 的預覽格線上點左鍵分割、點右鍵合併，也能用滾輪縮放，省去另外切圖的步驟。
 - **擷取高解析度圖示**：新增或編輯動態磚時，將前景設為 **自動圖示**，即可擷取程式、捷徑和應用程式套件中的原生高解析度圖示。常見網站也有離線圖示可用。
-- **圖片動態磚**：新增或編輯時，選擇單一圖片檔案作為目標，即可自動辨識並啟用圖片動態磚。
+- **圖片動態磚**：新增或編輯時，選擇單一圖片檔案作為目標，即可自動辨識並啟用圖片動態磚，也支援動態圖片。
 - **動態相簿輪播**：新增或編輯時，選擇資料夾作為目標，即可自動產生相簿輪播動態磚。資料夾內的圖片新增、移除或修改時，相簿會同步更新。
 - **自訂外觀**：普通動態磚都能在編輯頁面使用圖片或輪播相簿，本機檔案和網路連結都適用。
 - **批次編輯**：在 **群組標題上按右鍵** 並選擇 **批次編輯**，即可同時修改多個動態磚的屬性和外觀。
@@ -127,12 +127,21 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 - **四角錨點定位**：在 **設定** 中可選擇桌面任一角落作為錨點，預設為左下角。
 - **佈局鎖**：在 **設定** 中開啟 **佈局鎖**，可固定牆面大小和群組位置。拖曳動態磚時，周圍的動態磚會留在原位。
 
+## 原生元件
+
+- **新增原生元件**：從牆面右鍵選單選擇「新增元件」即可新增 **TileWall** 原生元件，目前包含時鐘、月曆、最近常用、篩選與搜尋。
+- **時鐘**：在牆面顯示本機即時時間，提供小（1×1）、中（2×2）、寬（4×2）三種尺寸。
+- **月曆**：在牆面顯示本機目前日期，提供小（1×1）、中（2×2）、寬（4×2）、大（4×4）、雙曆法（4×6）和雙曆法（6×8）六種尺寸。雙曆法尺寸以公曆為主曆，預設搭配中國農曆，也可依 Windows 支援情況選擇希伯來曆、伊斯蘭曆、日本和曆、儒略曆、韓國檀紀曆或波斯曆。
+- **最近常用**： **TileWall** 會記錄並顯示最近使用過的動態磚，方便再次開啟。這裡也能單獨調整動態磚大小，圖片會自動配合新尺寸。
+- **篩選與搜尋**：輸入文字可即時篩選牆面上的動態磚、時鐘和月曆，按 Enter 即可將輸入的文字帶到 Windows 搜尋。
+
 ## 外觀與設定
 
 - **八種語言**：在 **設定** 中可切換簡體中文、繁體中文、英文、日文、韓文、德文、法文和西班牙文，預設跟隨系統。
 - **淺色與深色主題**：在 **設定** 中可切換淺色與深色主題。
 - **兩種視覺風格**：在 **設定** 中可切換 **Windows 10 風格**（經典直角）與 **Windows 11 風格**（融入系統外觀的現代圓角）。
 - **自訂背景**：在 **設定** 中可選擇毛玻璃、雲母或自訂圖片作為背景，也能自由調整透明度。
+- 在動態磚、拼圖、批次編輯和設定中選擇 **自選顏色**，就能開啟同一個選色器。拖曳選色或直接輸入色碼，就能立即看到顏色變化。
 - **棋盤格線**：在 **設定** 中可開啟棋盤格線，方便對齊動態磚和排版。
 - **選單式開始**：在 **設定** 中開啟 **選單式開始**，即可並排顯示應用程式清單和動態磚牆，兩邊可以開啟同一批項目。
 - **動態磚初始外觀**：在 **設定** 中可統一預設新動態磚的外觀，省去逐一調整的步驟。
@@ -140,24 +149,27 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 
 ## 已排入計畫
 
-- 即時更新的動態磚
-- 多螢幕支援
-- 原生元件 — 時鐘
-- 原生元件 — 月曆
-- 原生元件 — 最近常用
-- 原生元件 — 篩選與搜尋
+- Windows 原生動態磚
+- 原生元件 — 天氣
 - 更多原生元件
 - 完整鍵盤操作與無障礙支援
 
 ## 已實現
 
+- 動態磚與拼圖可播放動態圖片
+- 原生元件 — 月曆
+- 原生元件 — 最近常用
+- 原生元件 — 篩選與搜尋
+- 原生元件 — 時鐘
+- 支援多螢幕
 - 批次編輯
 - 佈局鎖
 - 取代系統開始功能表
 - 分享動態磚牆
 - 更多系統匯入來源
 - 動態磚資源回收筒
-- EXE 程式與 Windows 應用程式的原生高解析度圖示
+- EXE 程式的原生高解析度圖示
+- Windows 應用程式的原生高解析度圖示
 - 常見網站的高解析度圖示
 - 已上架 Microsoft Store
 - 原生支援 ARM64

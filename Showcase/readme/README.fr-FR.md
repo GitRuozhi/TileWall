@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Version V1.60">
+  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Version V1.66">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratuit">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Pour Windows 10 et 11">
@@ -115,7 +115,7 @@ Ajout par clic droit：
 
 - **Mosaïque visuelle**：sur les lignes de la grille d’aperçu de la **page d’édition de mosaïque**, faites un clic gauche pour découper et un clic droit pour fusionner . Le zoom à la molette permet de composer une grande image sans logiciel externe de découpe.
 - **Extraction d’icônes haute résolution**：lors de la création ou de l’édition d’une vignette, choisissez **Icône automatique** pour extraire automatiquement les icônes natives haute résolution des programmes, des raccourcis et des packages d’applications . Les sites Web courants proposent une icône hors ligne de secours.
-- **Vignette image**：lors de l’ajout ou de l’édition d’une vignette, choisissez un seul fichier image comme cible pour détecter et activer automatiquement la vignette image.
+- **Vignette image**：lors de l’ajout ou de l’édition d’une vignette, choisissez un seul fichier image comme cible pour détecter et activer automatiquement la vignette image. Les images animées sont également prises en charge.
 - **Diaporama d’album dynamique**：lors de l’ajout ou de l’édition d’une vignette, choisissez un dossier comme cible pour créer automatiquement une vignette diaporama . Les ajouts, suppressions ou modifications d’images dans le dossier sont synchronisés automatiquement.
 - **Apparence personnalisée**：toute vignette ordinaire, qu’elle pointe vers un fichier local ou un lien réseau, peut être personnalisée dans la page d’édition sous forme d’image ou d’album en diaporama.
 - **Édition groupée**：faites un clic droit sur le **titre du groupe** et choisissez **Modification par lot** pour modifier simultanément les propriétés et l’apparence de plusieurs vignettes.
@@ -127,12 +127,21 @@ Ajout par clic droit：
 - **Positionnement par ancrage aux quatre coins**：dans **Paramètres**, choisissez l’un des quatre coins du bureau comme ancrage (en bas à gauche par défaut).
 - **Verrouillage de la disposition**：activez **Verrouiller la disposition** dans **Paramètres** pour fixer la taille du mur et la position des groupes . Les autres vignettes ne seront plus poussées lors du déplacement d’une vignette.
 
+## Widgets natifs
+
+- **Ajouter des widgets natifs**：Choisissez « Ajouter un composant » dans le menu contextuel du mur pour ajouter un widget natif de **TileWall**. Sont actuellement disponibles Horloge, Calendrier mensuel, Utilisés récemment et Filtrer et rechercher.
+- **Horloge**：Affiche l’heure locale en temps réel sur le mur. Elle est proposée en petite taille (1×1), en taille moyenne (2×2) et en format large (4×2).
+- **Calendrier mensuel**：Affiche la date locale actuelle sur le mur. Il propose six tailles, petite (1×1), moyenne (2×2), large (4×2), grande (4×4), double calendrier (4×6) et double calendrier (6×8). Les deux formats à double calendrier utilisent le calendrier grégorien comme calendrier principal et le calendrier lunaire chinois par défaut comme calendrier secondaire. Selon les calendriers pris en charge par Windows, vous pouvez également choisir le calendrier hébraïque, hégirien, japonais, julien, Dangi coréen ou persan.
+- **Utilisés récemment**： **TileWall** enregistre et affiche les vignettes utilisées récemment pour vous permettre de les ouvrir à nouveau. Vous pouvez aussi redimensionner ces vignettes individuellement. Les images s’adaptent automatiquement.
+- **Filtrer et rechercher**：Saisissez du texte pour filtrer en temps réel les vignettes, les horloges et les calendriers mensuels du mur. Appuyez sur Entrée pour lancer la recherche Windows avec le texte saisi.
+
 ## Apparence et paramètres
 
 - **Huit langues**：dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français ou l’espagnol . La langue suit le système par défaut.
 - **Thèmes clair et sombre**：dans **Paramètres**, passez du mode clair au mode sombre et inversement.
 - **Deux styles visuels**：dans **Paramètres**, choisissez le **style Windows 10** (finitions classiques, anguleuses et à angles droits) ou le **style Windows 11** (angles arrondis modernes et harmonie avec le visuel du système).
 - **Arrière-plan personnalisé**：dans **Paramètres**, choisissez un effet de verre dépoli, Mica ou une image personnalisée et réglez librement la transparence.
+- Choisissez **Couleur personnalisée** dans l’éditeur de vignettes, l’éditeur de mosaïques, la modification par lot ou les paramètres pour ouvrir la même palette. Faites glisser le sélecteur ou saisissez un code couleur pour voir le changement aussitôt.
 - **Grille en damier**：dans **Paramètres**, activez l’affichage d’une grille en damier pour faciliter l’alignement et la disposition des vignettes.
 - **Démarrer en mode menu**：activez **Liste du menu Démarrer** dans **Paramètres** pour afficher la liste des applications à côté du mur de vignettes . Les deux partagent les mêmes entrées.
 - **Apparence initiale des vignettes**：dans **Paramètres**, définissez uniformément le style par défaut des nouvelles vignettes sans avoir à les ajuster une par une.
@@ -140,24 +149,27 @@ Ajout par clic droit：
 
 ## Fonctionnalités prévues
 
-- Vignettes dynamiques
-- Prise en charge de plusieurs écrans
-- Widget natif - horloge
-- Widget natif - calendrier mensuel
-- Widget natif - éléments les plus utilisés récemment
-- Widget natif - filtrage et recherche
+- Vignettes dynamiques natives de Windows
+- Widget natif - Météo
 - Autres widgets natifs
 - Commandes complètes au clavier et prise en charge de l’accessibilité
 
 ## Fonctionnalités livrées
 
+- Lecture d’images animées dans les vignettes et les mosaïques
+- Widget natif - Calendrier mensuel
+- Widget natif - Utilisés récemment
+- Widget natif - Filtrer et rechercher
+- Widget natif - Horloge
+- Prise en charge de plusieurs écrans
 - Édition groupée
 - Verrouillage de la disposition
 - Remplacement du menu Démarrer du système
 - Partage du mur de vignettes
 - Davantage de sources d’importation système
 - Corbeille des vignettes
-- Icônes natives haute résolution des logiciels EXE et des applications Windows
+- Icônes natives haute résolution des logiciels EXE
+- Icônes natives haute résolution des applications Windows
 - Icônes haute résolution des sites Web courants
 - Publication sur le Microsoft Store
 - Prise en charge native d’ARM64

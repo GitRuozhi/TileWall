@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.60-0078D4?style=flat-square" alt="Version V1.60">
+  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Version V1.66">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Kostenlos">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Für Windows 10 und 11">
@@ -115,7 +115,7 @@ Per Rechtsklick hinzufügen：
 
 - **Visuelle Puzzlebearbeitung**：Klicke im Vorschauraster der **Puzzle-Editor** mit der linken Maustaste auf eine Rasterlinie, um zu teilen, oder mit der rechten, um zusammenzuführen. Zoome mit dem Mausrad und erstelle große Bildcollagen ganz ohne externe Zuschneidesoftware.
 - **Hochauflösende Symbole extrahieren**：Wähle beim Erstellen oder Bearbeiten einer Kachel für den Vordergrund **Automatisches Symbol**, um automatisch native Symbole in hoher Auflösung aus Programmen, Verknüpfungen und App-Paketen zu extrahieren. Für gängige Websites gibt es ein Offline-Symbol als Fallback.
-- **Bildkacheln**：Wähle beim Hinzufügen oder Bearbeiten einer Kachel eine einzelne Bilddatei als Ziel aus. Sie wird automatisch erkannt und als Bildkachel aktiviert.
+- **Bildkacheln**：Wähle beim Hinzufügen oder Bearbeiten einer Kachel eine einzelne Bilddatei als Ziel aus. Sie wird automatisch erkannt und als Bildkachel aktiviert. Auch animierte Bilder werden unterstützt.
 - **Dynamische Fotoalbum-Diashow**：Wähle beim Hinzufügen oder Bearbeiten einer Kachel einen Ordner als Ziel aus, um automatisch eine Diashow-Kachel zu erstellen. Neue, entfernte oder geänderte Bilder im Ordner werden automatisch synchronisiert.
 - **Individuelles Aussehen**：Jede normale Kachel – ob für eine lokale Datei oder einen Weblink – lässt sich auf der Bearbeitungsseite als Bild oder Diashow-Album gestalten.
 - **Stapelbearbeitung**：Klicke mit der rechten Maustaste auf einen **Gruppentitel** und wähle **Stapelbearbeitung**, um Eigenschaften und Aussehen mehrerer Kacheln gleichzeitig zu ändern.
@@ -127,12 +127,21 @@ Per Rechtsklick hinzufügen：
 - **Anker an einer der vier Ecken**：Wähle in den **Einstellungen** eine der vier Desktop-Ecken als Anker (standardmäßig unten links).
 - **Layoutsperre**：Aktiviere in den **Einstellungen** **Anordnung sperren**, um Größe der Kachelwand und Gruppenpositionen festzusetzen. Beim Ziehen einer Kachel werden dann keine anderen Kacheln mehr verschoben.
 
+## Native Komponenten
+
+- **Native Komponenten hinzufügen**：Wähle im Kontextmenü der Kachelwand „Komponente hinzufügen“, um native Komponenten von **TileWall** hinzuzufügen. Derzeit stehen Uhr, Monatskalender, Zuletzt verwendet und Filtern und suchen zur Verfügung.
+- **Uhr**：Zeigt die aktuelle lokale Uhrzeit live auf der Kachelwand an. Es gibt drei Größen, klein (1×1), mittel (2×2) und breit (4×2).
+- **Monatskalender**：Zeigt das aktuelle lokale Datum auf der Kachelwand an. Es gibt sechs Größen, klein (1×1), mittel (2×2), breit (4×2), groß (4×4), Doppelkalender (4×6) und Doppelkalender (6×8). Bei den Doppelkalendergrößen ist der gregorianische Kalender der Hauptkalender. Standardmäßig wird der chinesische Mondkalender ergänzt. Je nach Windows-Unterstützung kannst du auch den hebräischen, islamischen, japanischen, julianischen, koreanischen Dangi- oder persischen Kalender wählen.
+- **Zuletzt verwendet**： **TileWall** merkt sich zuletzt verwendete Kacheln und zeigt sie an, damit du sie leicht wieder öffnen kannst. Die Größe der Kacheln lässt sich hier einzeln ändern. Die Bilder passen sich automatisch an.
+- **Filtern und suchen**：Filtert beim Tippen Kacheln, Uhren und Monatskalender auf der Wand in Echtzeit. Die Eingabetaste übergibt den eingegebenen Text an die Windows-Suche.
+
 ## Aussehen & Einstellungen
 
 - **Acht Sprachen**：Wechsle in den **Einstellungen** zwischen vereinfachtem Chinesisch, traditionellem Chinesisch, Englisch, Japanisch, Koreanisch, Deutsch, Französisch und Spanisch. Standardmäßig wird die Systemsprache verwendet.
 - **Helles und dunkles Design**：Wechsle in den **Einstellungen** zwischen hellem und dunklem Modus.
 - **Zwei visuelle Stile**：Wechsle in den **Einstellungen** zwischen dem **Windows-10-Stil** (klassische, klare Optik mit rechten Winkeln) und dem **Windows-11-Stil** (moderne abgerundete Ecken, die sich in die Systemoptik einfügen).
 - **Individuelle Hintergründe**：Wähle in den **Einstellungen** Acryl, Mica oder einen eigenen Bildhintergrund und passe die Deckkraft frei an.
+- Wähle bei Kacheln, Puzzles, der Stapelbearbeitung und in den Einstellungen **Benutzerdefinierte Farbe**, um dieselbe Farbpalette zu öffnen. Ziehe den Farbwähler oder gib direkt einen Farbcode ein, um die Farbänderung sofort zu sehen.
 - **Schachbrett-Raster**：Aktiviere in den **Einstellungen** ein Schachbrettraster als Hilfe beim Ausrichten und Anordnen der Kacheln.
 - **Startmenü im Menümodus**：Aktiviere in den **Einstellungen** **Startmenüliste**, damit App-Liste und Kachelwand nebeneinander angezeigt werden und dieselben Einträge teilen.
 - **Standardaussehen neuer Kacheln**：Lege in den **Einstellungen** ein einheitliches Standarddesign für neue Kacheln fest, ohne jede einzeln anpassen zu müssen.
@@ -140,24 +149,27 @@ Per Rechtsklick hinzufügen：
 
 ## Geplant
 
-- Live-Kacheln
-- Unterstützung für mehrere Monitore
-- Native Komponente - Uhr
-- Native Komponente - Monatskalender
-- Native Komponente - Kürzlich und häufig verwendet
-- Native Komponente - Filtern und Suchen
+- Native Live-Kacheln von Windows
+- Native Komponente - Wetter
 - Weitere native Komponenten
 - Vollständige Tastaturbedienung und Barrierefreiheit
 
 ## Umgesetzt
 
+- Kacheln und Puzzles unterstützen animierte Bilder
+- Native Komponente - Monatskalender
+- Native Komponente - Zuletzt verwendet
+- Native Komponente - Filtern und suchen
+- Native Komponente - Uhr
+- Unterstützung mehrerer Bildschirme
 - Stapelbearbeitung
 - Layoutsperre
 - Systemstartmenü ersetzen
 - Kachelwand teilen
 - Weitere Systemquellen für den Import
 - Kachel-Papierkorb
-- Native hochauflösende Symbole für EXE-Programme und Windows-Apps
+- Native hochauflösende Symbole für EXE-Programme
+- Native hochauflösende Symbole für Windows-Apps
 - Hochauflösende Symbole für gängige Websites
 - Im Microsoft Store gelistet
 - Native ARM64-Unterstützung
