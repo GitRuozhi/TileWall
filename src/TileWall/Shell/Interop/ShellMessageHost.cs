@@ -64,7 +64,7 @@ public sealed class ShellMessageHost : IDisposable
     /// （SPI_SETWORKAREA 等系统设置广播同路）→ 事件；路由器侧 500 ms 防抖合并连发后统一评估。
     /// 个别驱动/虚拟机漏报不影响正确性：每次墙显示前的兜底评估（R-2）保证「显示出的墙必适配」。
     /// </summary>
-    public event Action? DisplayChanged;
+    public event Action<bool>? DisplayChanged;
 
     public ShellMessageHost(string windowName)
     {
@@ -158,7 +158,7 @@ public sealed class ShellMessageHost : IDisposable
 
             if (msg == Win32Api.WmDisplaychange || msg == Win32Api.WmSettingchange)
             {
-                self.DisplayChanged?.Invoke();
+                self.DisplayChanged?.Invoke(msg == Win32Api.WmDisplaychange);
                 return IntPtr.Zero;
             }
         }

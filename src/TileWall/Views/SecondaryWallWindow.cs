@@ -57,6 +57,7 @@ internal sealed class SecondaryWallWindow : Window
     private bool? _excludeFromFullscreen;
     private WallDocument? _document;
     private DecodedImageFrame? _customImage, _snapshot;
+    private MicaWallpaper.Frame? _micaWallpaperFrame;
     private DesktopBackdropSnapshot.CapturedFrame? _capture;
     private AcrylicSnapshotRecipe? _snapshotRecipe;
     private CancellationTokenSource? _snapshotRequest;
@@ -118,6 +119,11 @@ internal sealed class SecondaryWallWindow : Window
         {
             HasOpaqueSnapshotCover = () => _snapshot is not null && _background.HasOpaqueSnapshotCover,
             WaitForFallbackCommit = WaitForCoverAsync,
+            SimulatedMicaChanged = () =>
+            {
+                DispatcherQueue.TryEnqueue(() => { if (IsVisible) RefreshBackdrop(); });
+                MicaWallpaperRefreshRequested?.Invoke(false);
+            },
         };
         SystemBackdrop = _backdrop;
         _root.Loaded += (_, _) =>
@@ -161,6 +167,7 @@ internal sealed class SecondaryWallWindow : Window
                 UpdateZOrder();
                 RefreshBackdrop();
             }
+            if (_active && NeedsSimulatedMica) MicaWallpaperRefreshRequested?.Invoke(true);
             if (!_active) ForegroundChanged?.Invoke();
         };
         AppWindow.Closing += (_, args) =>
@@ -174,11 +181,15 @@ internal sealed class SecondaryWallWindow : Window
 
     internal WallSurface Surface { get; } = new() { IsSecondaryView = true };
     internal bool IsVisible => !_closing && AppWindow.IsVisible;
+    internal bool UsesSimulatedMica => !_closing && _backdrop.UseSimulatedMica;
+    internal bool NeedsSimulatedMica => IsVisible && UsesSimulatedMica;
+    internal RectInt32 DisplayBounds => _display.OuterBounds;
     internal nint WindowHandle => _hwnd;
     internal bool MenuOpen => _tileMenuOpen || _sidebarMenuOpen;
     internal event Action<string>? MenuEntryInvoked;
     internal event Action? MenuSearchInvoked;
     internal event Action? HideRequested, SearchEscapeRequested, ForegroundChanged, ViewChanged;
+    internal event Action<bool>? MicaWallpaperRefreshRequested;
 
     internal void ShowStatus(string message) => _status.Show(message, transient: true, kind: FeedbackKind.Failure);
 
@@ -255,7 +266,8 @@ internal sealed class SecondaryWallWindow : Window
         if (IsVisible) Render();
     }
 
-    internal void SetAppearance(bool dark, bool highContrast, bool reduced, DecodedImageFrame? customFrame)
+    internal void SetAppearance(bool dark, bool highContrast, bool reduced, DecodedImageFrame? customFrame,
+        MicaWallpaper.Frame? micaWallpaperFrame)
     {
         if (_dark != dark || _highContrast != highContrast || _reduced != reduced) ClearSnapshot(keepCapture: true);
         _dark = dark;
@@ -267,8 +279,17 @@ internal sealed class SecondaryWallWindow : Window
         Surface.RefreshWeatherAppearance();
         var previous = _customImage;
         _customImage = customFrame;
-        if (IsVisible) RefreshBackdrop();
+        _micaWallpaperFrame = micaWallpaperFrame;
+        if (IsVisible || _preparedToShow && _document?.Settings.BackgroundMode == WallBackgroundMode.Mica)
+            RefreshBackdrop();
         if (!ReferenceEquals(previous, customFrame)) _background.ForgetImage(previous);
+    }
+
+    internal Task<bool> CommitPreparedMicaWallpaperAsync(CancellationToken token)
+    {
+        if (!_preparedToShow || !UsesSimulatedMica) return Task.FromResult(true);
+        RefreshBackdrop();
+        return CommitCoverAsync(token);
     }
 
     internal void PrepareToShow(bool captureBackdrop)
@@ -336,6 +357,7 @@ internal sealed class SecondaryWallWindow : Window
         RefreshScale();
         UpdateZOrder();
         RefreshBackdrop();
+        if (NeedsSimulatedMica) MicaWallpaperRefreshRequested?.Invoke(true);
     }
 
     internal void FocusView()
@@ -376,6 +398,7 @@ internal sealed class SecondaryWallWindow : Window
         _backdrop.ResumeSnapshotResidence(visible: false);
         _background.SetCover(null);
         _background.ReleaseIdleUploadDevice();
+        if (_backdrop.UseSimulatedMica) MicaWallpaperRefreshRequested?.Invoke(false);
     }
 
     internal void CloseView()
@@ -560,14 +583,19 @@ internal sealed class SecondaryWallWindow : Window
         var reduced = _highContrast || _reduced || _materialReduced;
         var acrylic = settings.BackgroundMode == WallBackgroundMode.Acrylic;
         var custom = settings.BackgroundMode == WallBackgroundMode.Custom;
+        var mica = settings.BackgroundMode == WallBackgroundMode.Mica;
         if (_capture is not null && (_captureScale != CurrentScale || !acrylic || reduced)) ClearSnapshot();
         var useSnapshot = acrylic && !reduced && _snapshot is not null && (!_active || _fallback);
         var color = _highContrast ? _colors.GetColorValue(UIColorType.Background) : WallBackdrop.SolidBackgroundColor(_dark);
-        var image = useSnapshot ? _snapshot : custom && !reduced ? _customImage : null;
-        var opacity = reduced || useSnapshot || _fallback && _backdrop.NativeMaterialAttached ? 1f
+        var simulatedMica = mica && !reduced && _backdrop.UseSimulatedMica;
+        var micaFrame = simulatedMica && _micaWallpaperFrame?.Bounds.Equals(_display.OuterBounds) == true
+            ? _micaWallpaperFrame : null;
+        var image = useSnapshot ? _snapshot : custom && !reduced ? _customImage : micaFrame?.Image;
+        var opacity = reduced || useSnapshot || !mica && _fallback && _backdrop.NativeMaterialAttached ? 1f
             : (float)WallBackdrop.LinearBackgroundOpacity(settings.BackgroundTransparency);
-        _background.SetCover(useSnapshot || custom || _fallback || reduced
-            ? new NativeWallBackground.Cover(color, opacity, image, useSnapshot ? _display.OuterBounds : null, custom) : null);
+        _background.SetCover(useSnapshot || custom || _fallback || reduced || simulatedMica
+            ? new NativeWallBackground.Cover(color, opacity, image, useSnapshot ? _display.OuterBounds : micaFrame?.Bounds,
+                SuppressMaterial: custom || mica) : null);
         _backdrop.Configure(settings, _active, _dark, _snapshot is not null);
         // A staged F already has a resolved recipe. Keep it through the hidden
         // preparation and the handoff to live Acrylic, while allowing policy,

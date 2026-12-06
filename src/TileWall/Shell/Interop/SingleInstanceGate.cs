@@ -107,16 +107,28 @@ public sealed class SingleInstanceGate : IDisposable
         }
 
         if (!_activateExisting) return true;
+        if (!TryGrantForeground(hwnd)) return false;
+        var message = Win32Api.RegisterWindowMessageW("TileWall.SingleInstance.Activate");
+        return Win32Api.PostMessageW(hwnd, message, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    internal void GrantExistingForeground()
+    {
+        var hwnd = Win32Api.FindWindowW(ShellMessageHost.WindowClassName, _windowName);
+        if (hwnd != IntPtr.Zero) _ = TryGrantForeground(hwnd);
+    }
+
+    private static bool TryGrantForeground(IntPtr hwnd)
+    {
         if (Win32Api.GetWindowThreadProcessId(hwnd, out var ownerProcessId) == 0 || ownerProcessId == 0)
             return false;
         // A user-launched secondary process can transfer its foreground right to the existing
-        // process before that process focuses its wall or current modal. Background starts stop above.
+        // process before that process focuses its wall or current modal.
         if (Win32Api.AllowSetForegroundWindow(ownerProcessId))
             AppLog.Info("SingleInstance", $"Foreground permission transferred to process {ownerProcessId}.");
         else
             AppLog.Warn("SingleInstance", $"Foreground permission transfer failed for process {ownerProcessId}: {Marshal.GetLastWin32Error()}.");
-        var message = Win32Api.RegisterWindowMessageW("TileWall.SingleInstance.Activate");
-        return Win32Api.PostMessageW(hwnd, message, IntPtr.Zero, IntPtr.Zero);
+        return true;
     }
 
     /// <summary>Reserve the ordinary user's data across logon sessions before opening it.</summary>

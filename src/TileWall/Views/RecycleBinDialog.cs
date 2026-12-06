@@ -26,7 +26,7 @@ internal sealed class RecycleBinConfirmationDialog : IWallDialogSession
         ActionIcon.DecorateDialog(_dialog, ActionIcon.Confirm, ActionIcon.Delete, ActionIcon.Cancel);
     }
     internal async Task<bool> ShowAsync() =>
-        await ConfirmationPrompt.ShowAsync(_dialog, followWallBackground: true) == ContentDialogResult.Primary;
+        await ConfirmationPrompt.ShowAsync(_dialog) == ContentDialogResult.Primary;
     public bool HasUnsavedDraft => false;
     public string? TrySaveNow() => null;
     public void DiscardDraft() { }

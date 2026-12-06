@@ -77,7 +77,11 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Runtime.InteropServices.COMException) { }
     }
 
-    private async Task OpenImportAsync(string? groupId, int lane)
+    private Task OpenImportAsync(string? groupId, int lane) => OpenImportPageAsync(ImportPageMode.Export);
+
+    internal Task OpenCommandImportAsync(ImportPageMode mode) => OpenImportPageAsync(mode);
+
+    private async Task OpenImportPageAsync(ImportPageMode mode)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         try
@@ -88,7 +92,7 @@ public sealed partial class MainWindow
             var dialog = new ImportDialog(DialogOwner, _images, StartMenuImports, CreateWallPackageReader(),
                 ReadImportContextAsync, (source, path, token) => ReadImportSourceAsync(_importSourceProjection, source, path, token),
                 (context, source, projection, token) => PrepareImportPageAsync(_importSourceProjection, context, source, projection, token),
-                SaveImportAsync, SaveExportAsync, IsImportContextCurrent, Document.Settings.VisualStyle, LoadImportIconAsync,
+                SaveImportAsync, SaveExportAsync, IsImportContextCurrent, Document.Settings.VisualStyle, mode, LoadImportIconAsync,
                 KnownFolderPaths.Desktop, RestoreRecycledMembersAsync, Settings.ShowUnavailableControls);
             ActiveDialog = dialog;
             await dialog.ShowAsync();

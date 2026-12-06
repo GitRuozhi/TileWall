@@ -30,19 +30,29 @@ public partial class App : Application
         };
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         SingleInstanceGate? gate = null;
+        var command = _intent.Launch;
         try
         {
             gate = SingleInstanceGate.Acquire(_scope.InstanceMutexName, _scope.ShellWindowName,
-                !_intent.Background && _intent.Add is null, out var acquired);
+                command?.NeedsDelivery != true && !_intent.Background && _intent.Add is null, out var acquired);
             if (acquired != SingleInstanceAcquireResult.Acquired)
             {
-                if (_intent.Add is { } add && !gate.PostPaths(add))
+                if (command?.NeedsDelivery == true && acquired == SingleInstanceAcquireResult.NotifiedExisting)
+                {
+                    if (command.Action != LaunchAction.Background) gate.GrantExistingForeground();
+                    Environment.ExitCode = LaunchConsole.Report(await LaunchCommandChannel.SendAsync(_scope.ShellWindowName, command));
+                }
+                else if (_intent.Add is { } add && !gate.PostPaths(add))
                     Shell.AppLogSetup.WriteWindowsEventLogError("TileWall：外部添加请求未送达；请重试。");
                 else if (acquired == SingleInstanceAcquireResult.GaveUp)
+                {
                     Shell.AppLogSetup.WriteWindowsEventLogError("TileWall：未能取得单实例所有权或找到既有实例。");
+                    if (command is not null)
+                        Environment.ExitCode = LaunchConsole.Report(new(4, "Could not contact the running TileWall instance."));
+                }
                 gate.Dispose();
                 Exit();
                 return;
@@ -50,6 +60,8 @@ public partial class App : Application
             if (!gate.TryReserveData(_scope.DataMutexName))
             {
                 Shell.AppLogSetup.WriteWindowsEventLogError("TileWall：用户数据正在由另一会话或卸载程序使用。");
+                if (command is not null)
+                    Environment.ExitCode = LaunchConsole.Report(new(3, "TileWall data is in use by another session or the uninstaller."));
                 gate.Dispose();
                 Exit();
                 return;
@@ -61,6 +73,8 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            if (command is not null)
+                Environment.ExitCode = LaunchConsole.Report(new(1, "TileWall could not start."));
             if (_ownsInstance)
             {
                 AppLog.Error("Startup", ex.ToString());

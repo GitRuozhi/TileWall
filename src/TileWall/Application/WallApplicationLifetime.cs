@@ -15,6 +15,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
 {
     private readonly MainWindow _window;
     private readonly ShellMessageHost _host;
+    private readonly LaunchCommandChannel _launchChannel;
     private readonly SingleInstanceGate _instance;
     private readonly RuntimeScope _scope;
     private readonly ShellNotifyIconHost _tray;
@@ -124,9 +125,10 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _tray.SettingsRequested += OpenSettings;
         _tray.ExitRequested += RequestExit;
         _host.HotKeyPressed += HandleGlobalHotKey;
-        _host.DisplayChanged += () =>
+        _host.DisplayChanged += displayChanged =>
         {
             _taskbarStartReplacement.InvalidateButtons();
+            _window.RefreshMicaWallpaperEnvironment(displayChanged);
             _window.QueueEnvironmentRefresh(observeDisplay: true);
             QueueTaskbarEnvironmentRefresh();
             _window.DispatcherQueue.TryEnqueue(RefreshOpenedDisplays);
@@ -146,6 +148,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _displayPowerSubscribed = true;
         }
         catch (Exception ex) { AppLog.Warn("DisplayEnvironment", $"Display power subscription unavailable: {ex.Message}"); }
+        _launchChannel = new(scope.ShellWindowName, QueueLaunchCommandAsync);
     }
 
     internal static bool IsSessionDisplayOn()
@@ -178,7 +181,9 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             await RecoverPreviousTaskbarAsync();
             if (_exitPending || _tearingDown) return;
             // No Activate/Show is needed to open the committed session or register process resources.
-            await _window.InitializeSessionAsync(_showWhenStarted || !intent.Background && intent.Add is null);
+            var command = intent.Launch;
+            var hasCommand = command?.NeedsDelivery == true;
+            await _window.InitializeSessionAsync(_showWhenStarted || !hasCommand && !intent.Background && intent.Add is null);
             if (_exitPending || _tearingDown) return;
             QueueTaskbarEnvironmentRefresh();
             _window.ScheduleStartMenuStartupRefresh();
@@ -198,7 +203,18 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             if (intent.Add is { } add) ReceiveAdd(add);
             // External adds use the same background lifetime as login startup;
             // only an explicit show request may bring that cold start forward.
-            if (_showWhenStarted || !intent.Background && intent.Add is null) Request(WallShowTrigger.Show);
+            if (hasCommand)
+            {
+                var result = await ExecuteLaunchCommandAsync(command!);
+                if (result.Code != 0)
+                {
+                    Environment.ExitCode = LaunchConsole.Report(result);
+                    if (!_showWhenStarted) RequestExit();
+                }
+                if (_showWhenStarted && (result.Code != 0 || command!.Action == LaunchAction.Background))
+                    Request(WallShowTrigger.Show);
+            }
+            else if (_showWhenStarted || !intent.Background && intent.Add is null) Request(WallShowTrigger.Show);
             if (!_hotKey.IsRegistered && !_secondaryHotKey.IsRegistered) _window.ShowStatus(ProductStrings.Get("Wall.HotKeyUnavailable"));
             if (login.Error is not null) _window.ShowStatus(login.Error);
             if (_startReplacementError is not null) _window.ShowStatus(_startReplacementError);
@@ -211,13 +227,16 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         catch (Exception ex)
         {
             AppLog.Error("Startup", ex.ToString());
+            if (intent.Launch is not null)
+                Environment.ExitCode = LaunchConsole.Report(new(1, "TileWall could not start."));
             // Startup may already own image/cache/storage work. Use the same
             // queued, asynchronous drain as every other exit route.
             RequestExit();
         }
     }
 
-    private void Request(WallShowTrigger trigger, PointInt32? point = null)
+    private void Request(WallShowTrigger trigger, PointInt32? point = null, DisplayMonitor? commandDisplay = null,
+        DisplaySummonScope scope = DisplaySummonScope.Preference)
     {
         if (_tearingDown || _exitPending) return;
         if (trigger != WallShowTrigger.Hide) CancelHiddenMemoryCollection();
@@ -229,33 +248,18 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         }
         if (trigger != WallShowTrigger.Hide)
         {
-            var display = DisplayAt(point);
+            var display = commandDisplay?.Id ?? DisplayAt(point);
             if (trigger == WallShowTrigger.Toggle && !_window.Settings.MultiDisplaySummon &&
                 _show.State == WallShowState.Visible && display != _requestedDisplay)
                 trigger = WallShowTrigger.Show;
             _requestedDisplay = display;
+            _displaySummonScope = scope;
             if (_pendingUpdateNotice is not null) _updateNoticeArmed = true;
         }
         _show.Request(trigger);
     }
 
-    private async void OpenSettings()
-    {
-        if (!_started || _tearingDown || _exitPending || _window.PersistenceBusy) return;
-        if (_window.ModalActive) { _window.FocusTopSession(); return; }
-        CancelDisplaySummon();
-        while (_displaySummonWork is { IsCompleted: false } pending)
-        {
-            await pending;
-            CancelDisplaySummon();
-        }
-        if (_exitPending || _tearingDown || _window.PersistenceBusy) return;
-        if (_window.ModalActive) { _window.FocusTopSession(); return; }
-        CancelHiddenMemoryCollection();
-        _requestedDisplay = DisplayAt(null);
-        await _window.OpenSettingsAsync(CurrentSettingsState, (settings, defaults, background) => ApplySettingsAsync(settings, defaults, background),
-            SetHotKeyRecordingAsync, RetryStartReplacementAsync, RequestDataReset);
-    }
+    private async void OpenSettings() => await OpenLaunchPageAsync(LaunchAction.Settings);
 
     private void QueueWindowsStartInvitation()
     {
@@ -509,6 +513,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     public void RemoveTrayIcon() => _tray.Dispose();
     public void DestroyShellHostWindow()
     {
+        _launchChannel.Dispose();
         try
         {
             if (_displayPowerSubscribed)

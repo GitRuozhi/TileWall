@@ -84,6 +84,7 @@ public sealed partial class MainWindow
             wall.Surface.SearchEscapeRequested += HandleSearchEscape;
             wall.SearchEscapeRequested += HandleSearchEscape;
             wall.ForegroundChanged += () => QueueAutomaticHideCheck("SecondaryWallFocus");
+            wall.MicaWallpaperRefreshRequested += QueueMicaWallpaperRefresh;
             wall.Activated += (_, args) =>
             {
                 if (args.WindowActivationState != WindowActivationState.Deactivated && IsForegroundWallSession())
@@ -209,7 +210,8 @@ public sealed partial class MainWindow
     }
 
     private void SetSecondaryAppearance(SecondaryWallWindow wall) => wall.SetAppearance(_themeDark,
-        _accessibilitySettings.HighContrast, !_appearanceSettings.AdvancedEffectsEnabled, _backgroundFrame);
+        _accessibilitySettings.HighContrast, !_appearanceSettings.AdvancedEffectsEnabled, _backgroundFrame,
+        FindMicaWallpaperFrame(wall.DisplayBounds));
 
     private void RefreshWallClocks()
     {

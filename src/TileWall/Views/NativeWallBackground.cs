@@ -28,7 +28,7 @@ internal sealed class NativeWallBackground(IntPtr hwnd) : ICompositionSupportsSy
     private bool _disposed;
 
     internal long CoverRevision { get; private set; }
-    internal bool HasOpaqueSnapshotCover => _cover is { DesktopBounds: { } bounds, Opacity: 1f } &&
+    internal bool HasOpaqueSnapshotCover => _cover is { DesktopBounds: { } bounds, Opacity: 1f, SuppressMaterial: false } &&
         _projection is { IsAttached: true, IsShowingImage: true } && _clientBounds.Width > 0 && _clientBounds.Height > 0 &&
         _clientBounds.X >= bounds.X && _clientBounds.Y >= bounds.Y &&
         (long)_clientBounds.X + _clientBounds.Width <= (long)bounds.X + bounds.Width &&

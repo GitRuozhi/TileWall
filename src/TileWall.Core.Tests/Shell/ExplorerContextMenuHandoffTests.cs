@@ -33,20 +33,77 @@ public sealed class ExplorerContextMenuHandoffTests
     [Fact]
     public void UnknownOwnershipLeavesBothProvidersAndPendingMaterialUntouched()
     {
-        var fixture = new Fixture();
-        var own = Verb(FileVerbPath, InstalledExe, OldLabel);
-        var unknown = Verb(DirectoryVerbPath, Path.Combine(Path.GetTempPath(), "unknown", "TileWall.exe"), OldLabel);
-        fixture.Registry.Write(FileVerbPath, own);
-        fixture.Registry.Write(DirectoryVerbPath, unknown);
+        var root = Directory.CreateTempSubdirectory("tilewall-explorer-handoff-");
+        try
+        {
+            var unknownExe = Path.Combine(root.FullName, "TileWall.exe");
+            File.WriteAllText(unknownExe, "stub");
+            var fixture = new Fixture();
+            var own = Verb(FileVerbPath, InstalledExe, OldLabel);
+            var unknown = Verb(DirectoryVerbPath, unknownExe, OldLabel);
+            fixture.Registry.Write(FileVerbPath, own);
+            fixture.Registry.Write(DirectoryVerbPath, unknown);
 
-        var result = fixture.Handoff.EnableForInstallation(NewLabel);
+            var result = fixture.Handoff.EnableForInstallation(NewLabel);
 
-        Assert.False(result.Success);
-        Assert.False(result.RollbackIncomplete);
-        Assert.Contains("Unrecognized", result.Error);
-        Assert.Equal(own, fixture.Registry.Read(FileVerbPath));
-        Assert.Equal(unknown, fixture.Registry.Read(DirectoryVerbPath));
-        Assert.Null(fixture.Preference.ReadOverride());
+            Assert.False(result.Success);
+            Assert.False(result.RollbackIncomplete);
+            Assert.Contains("Unrecognized", result.Error);
+            Assert.Equal(own, fixture.Registry.Read(FileVerbPath));
+            Assert.Equal(unknown, fixture.Registry.Read(DirectoryVerbPath));
+            Assert.Null(fixture.Preference.ReadOverride());
+            Assert.Null(fixture.Preference.ReadHandoff());
+            Assert.Equal(0, fixture.Notifications);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void StoreDisableRemovesOrphanedClassicMenusAndPreservesUnverifiedEntries()
+    {
+        var root = Directory.CreateTempSubdirectory("tilewall-explorer-handoff-");
+        try
+        {
+            var unknownExe = Path.Combine(root.FullName, "TileWall.exe");
+            File.WriteAllText(unknownExe, "stub");
+            var removedExe = Path.Combine(root.FullName, "Removed Installation", "TileWall.exe");
+            var fixture = new Fixture(packaged: true);
+            fixture.Registry.Write(FileVerbPath, Verb(FileVerbPath, removedExe, OldLabel));
+            fixture.Registry.Write(UrlVerbPath, Verb(UrlVerbPath, removedExe, NewLabel));
+            var unknown = Verb(DirectoryVerbPath, unknownExe, OldLabel);
+            var partial = Verb(ShortcutVerbPath, removedExe, OldLabel) with { Icon = null };
+            fixture.Registry.Write(DirectoryVerbPath, unknown);
+            fixture.Registry.Write(ShortcutVerbPath, partial);
+
+            var result = fixture.Handoff.Disable();
+
+            Assert.True(result.Success, result.Error);
+            Assert.Null(fixture.Registry.Read(FileVerbPath));
+            Assert.Null(fixture.Registry.Read(UrlVerbPath));
+            Assert.Equal(unknown, fixture.Registry.Read(DirectoryVerbPath));
+            Assert.Equal(partial, fixture.Registry.Read(ShortcutVerbPath));
+            Assert.False(fixture.Preference.ReadOverride());
+            Assert.Null(fixture.Preference.ReadHandoff());
+            Assert.False(fixture.Handoff.ReadState().Enabled);
+            Assert.Equal(1, fixture.Notifications);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void AutomaticStoreHandoffKeepsExplicitlyDisabledMenuOffWhenOnlyOrphanedEntriesRemain()
+    {
+        var fixture = new Fixture(packaged: true);
+        var removedExe = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "TileWall.exe");
+        var orphan = Verb(FileVerbPath, removedExe, OldLabel);
+        fixture.Registry.Write(FileVerbPath, orphan);
+        fixture.Preference.WriteOverride(false);
+
+        var result = fixture.Handoff.Enable(NewLabel, automatic: true);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(orphan, fixture.Registry.Read(FileVerbPath));
+        Assert.False(fixture.Preference.ReadOverride());
         Assert.Null(fixture.Preference.ReadHandoff());
         Assert.Equal(0, fixture.Notifications);
     }
@@ -99,14 +156,14 @@ public sealed class ExplorerContextMenuHandoffTests
 
     private sealed class TestInterruption : Exception;
 
-    private sealed class Fixture
+    private sealed class Fixture(bool packaged = false)
     {
         internal MemoryRegistry Registry { get; } = new();
         internal ExplorerMenuPreference Preference { get; } = new(new InMemoryFileStore(),
             Path.Combine(Path.GetTempPath(), "TileWall.ExplorerHandoff.Tests"));
         internal int Notifications { get; private set; }
         internal ExplorerContextMenuHandoff Handoff =>
-            new(Preference, false, InstalledExe, () => Registry, () => true, path => path == PortableExe,
+            new(Preference, packaged, InstalledExe, () => Registry, () => true, path => path == PortableExe,
                 () => Notifications++);
 
         internal void AssertInstalled()

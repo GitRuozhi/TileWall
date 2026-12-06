@@ -166,7 +166,7 @@ internal sealed class ImportDialog : IWallDialogSession
         Func<ImportPageSourceKind, string?, CancellationToken, Task<ImportPageSource>> readSource,
         Func<ImportPageContext, ImportPageSource, ImportSourceProjection, CancellationToken, Task<ImportPagePreparation>> prepare,
         Func<ImportPageRequest, Task<ImportPageResult>> save, Func<ImportPageExportRequest, Task<ImportPageResult>> saveExport,
-        Func<ImportPageContext, bool> contextCurrent, WallVisualStyle style,
+        Func<ImportPageContext, bool> contextCurrent, WallVisualStyle style, ImportPageMode initialMode,
         Func<ImportSourceCandidate, int, int, CancellationToken, Task<PuzzleFrameResult>>? loadIcon = null,
         string? initialExportDirectory = null,
         Func<IReadOnlyList<string>, long, CancellationToken, Task<string?>>? restoreRecycled = null, bool showUnavailableControls = false)
@@ -176,6 +176,7 @@ internal sealed class ImportDialog : IWallDialogSession
         _contextCurrent = contextCurrent; _style = style; _loadIcon = loadIcon; _initialExportDirectory = initialExportDirectory;
         _restoreRecycled = restoreRecycled;
         _showUnavailableControls = showUnavailableControls;
+        _mode.SelectedIndex = initialMode == ImportPageMode.Export ? 1 : 0;
         _position.SelectedIndex = 1;
         if (!string.IsNullOrWhiteSpace(initialExportDirectory)) _exportPath = Path.Combine(initialExportDirectory, DefaultExportFileName());
         _catalogChanged = () => owner.DispatcherQueue.TryEnqueue(() => SourceChanged(ImportPageSourceKind.StartMenu));
@@ -2179,11 +2180,10 @@ internal sealed class ImportDialog : IWallDialogSession
         _refreshingStrings = true;
         try
         {
-            var mode = _mode.SelectedIndex; var source = _source.SelectedIndex; var position = _position.SelectedIndex;
+            var source = _source.SelectedIndex; var position = _position.SelectedIndex;
             _mode.SetItems([ProductStrings.Get("Import.Mode.Import"), ProductStrings.Get("Import.Mode.Export")],
                 showLabels: true, notifyOnReselect: false);
             Id(_mode.Children[0], "mode-import"); Id(_mode.Children[1], "mode-export");
-            _mode.SelectedIndex = mode < 0 || mode == 1 ? 1 : 0;
             _source.Items.Clear();
             for (var index = 0; index < SourceLabels.Length; index++)
             {

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.UI.Dispatching;
 using TileWall.Core.Shell;
+using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Shell.Interop;
 using Windows.Graphics;
@@ -11,13 +12,25 @@ namespace TileWall.ApplicationModel;
 
 internal sealed partial class WallApplicationLifetime
 {
+    private enum DisplaySummonScope { Preference, Single, All }
+
     private nint? _requestedDisplay;
+    private DisplaySummonScope _displaySummonScope;
+    private bool _pendingSummonAll;
+    private nint? _micaSummonFirst, _micaSummonPendingFocus;
+    private DisplayMonitor? _singleMicaSummon;
     private CancellationTokenSource? _displaySummonRequest;
     private Task? _displaySummonWork;
     private bool _resumeDisplaySummon;
     private bool _refreshDisplaysAfterSummon;
     private bool _sharedDisplaySession;
     private bool HasVisibleDisplay => _window.AppWindow.IsVisible || _window.HasVisibleSecondaryWalls;
+    private bool SummonAllDisplays => _window.CanShowSecondaryWalls && (_displaySummonScope switch
+    {
+        DisplaySummonScope.Single => false,
+        DisplaySummonScope.All => true,
+        _ => _window.Settings.MultiDisplaySummon,
+    });
 
     // Display coordinates come from the taskbar click. The desktop origin belongs to the primary screen.
     private static nint? DisplayAt(PointInt32? point) => DisplayTopology.MonitorAt(point ?? default);
@@ -32,9 +45,26 @@ internal sealed partial class WallApplicationLifetime
     {
         if (_displaySummonRequest is { } pending)
         {
-            if (!activate) _refreshDisplaysAfterSummon = true;
+            if (!pending.IsCancellationRequested && _pendingSummonAll != SummonAllDisplays)
+                CancelDisplaySummon(resumeWithFocus: true);
+            else if (!activate)
+            {
+                _refreshDisplaysAfterSummon = true;
+                if (_micaSummonFirst is not null && !pending.IsCancellationRequested &&
+                    (!CanContinueDisplaySummon(pending.Token) || _window.Settings.BackgroundMode != WallBackgroundMode.Mica ||
+                     _singleMicaSummon is { } single && !IsCurrentSingleMicaTarget(single, DisplayTopology.ReadMonitors())))
+                    CancelDisplaySummon(resumeWithFocus: _micaSummonPendingFocus is not null &&
+                        (_singleMicaSummon is not null || !HasVisibleDisplay));
+            }
             else if (pending.IsCancellationRequested) _resumeDisplaySummon = true;
-            else if (activate && HasVisibleDisplay) FocusPresentedDisplay(_requestedDisplay);
+            else if (_micaSummonFirst is { } pendingFirst && _requestedDisplay is { } target)
+            {
+                // Retarget before the first reveal, or defer focus to the matching wall.
+                if (pendingFirst != target && (_singleMicaSummon is not null || !HasVisibleDisplay))
+                    CancelDisplaySummon(resumeWithFocus: true);
+                else _micaSummonPendingFocus = FocusPresentedDisplay(target, requireMatch: true) ? null : target;
+            }
+            else if (HasVisibleDisplay) FocusPresentedDisplay(_requestedDisplay);
             return;
         }
 
@@ -43,24 +73,44 @@ internal sealed partial class WallApplicationLifetime
         var primary = displays.FirstOrDefault(display => display.IsPrimary);
         var requested = displays.FirstOrDefault(display => display.Id == _requestedDisplay) ?? primary;
         _requestedDisplay = requested?.Id;
-        var showAll = _window.CanShowSecondaryWalls && _window.Settings.MultiDisplaySummon;
+        var showAll = SummonAllDisplays;
         var useSecondary = _window.CanShowSecondaryWalls && requested is { IsPrimary: false } && !_window.ModalActive;
-        var keepCurrentDisplays = _window.ModalActive || _sharedDisplaySession && showAll && HasVisibleDisplay;
+        var keepCurrentDisplays = _window.ModalActive ||
+            _sharedDisplaySession && _displaySummonScope != DisplaySummonScope.All && showAll && HasVisibleDisplay;
         var showPrimary = keepCurrentDisplays ? _window.ModalActive || _window.AppWindow.IsVisible : showAll || !useSecondary;
         var openPrimary = showPrimary && !_window.AppWindow.IsVisible;
         var captureBackdrop = !_window.AppWindow.IsVisible && !_window.HasVisibleSecondaryWalls;
-        var currentSecondaries = keepCurrentDisplays ? _window.VisibleSecondaryTaskbarTargets() : [];
+        var mica = _window.Settings.BackgroundMode == WallBackgroundMode.Mica;
+        var currentSecondaries = keepCurrentDisplays || mica ? _window.VisibleSecondaryTaskbarTargets() : [];
         var visible = displays.Where(display => display.IsPrimary ? showPrimary :
             keepCurrentDisplays ? showAll && currentSecondaries.Any(wall => wall.DisplayId == display.Id) :
             showAll || useSecondary && display.Id == _requestedDisplay).ToArray();
-        if (captureBackdrop && !_window.ModalActive && showAll && requested is not null && visible.Length > 1)
+        var singleMica = mica && !keepCurrentDisplays && _window.CanShowSecondaryWalls &&
+            visible is [var only] && (only.IsPrimary ? openPrimary : !currentSecondaries.Any(wall => wall.DisplayId == only.Id))
+            ? only : null;
+        var openingSecondaries = visible.Any(display => !display.IsPrimary &&
+            !currentSecondaries.Any(wall => wall.DisplayId == display.Id));
+        var prepareAll = !_window.ModalActive && showAll && visible.Length > 1 &&
+            (captureBackdrop || mica && !keepCurrentDisplays && (openPrimary || openingSecondaries));
+        var first = singleMica ?? (prepareAll ? requested : null);
+        if (first is not null)
         {
             var request = new CancellationTokenSource();
             _displaySummonRequest = request;
-            _sharedDisplaySession = true;
-            _displaySummonWork = PresentSharedDisplaysAsync(displays, visible, requested, activate, started, request);
+            _pendingSummonAll = showAll;
+            _singleMicaSummon = singleMica;
+            _sharedDisplaySession = singleMica is null;
+            if (mica)
+            {
+                _micaSummonFirst = first.Id;
+                if (activate) _micaSummonPendingFocus = first.Id;
+            }
+            var work = PresentSharedDisplaysAsync(displays, visible, first, activate, started, request,
+                captureBackdrop && _window.NeedsSharedDesktopCapture);
+            if (_displaySummonRequest == request) _displaySummonWork = work;
             return;
         }
+        if (!showAll && !_window.ModalActive) _sharedDisplaySession = false;
         var geometryReady = Stopwatch.GetTimestamp();
         ApplyTaskbarPlacement(visible);
         var taskbarsReady = Stopwatch.GetTimestamp();
@@ -88,21 +138,28 @@ internal sealed partial class WallApplicationLifetime
         static double Milliseconds(long start, long end) => Stopwatch.GetElapsedTime(start, end).TotalMilliseconds;
     }
 
-    private void CancelDisplaySummon()
+    private void CancelDisplaySummon(bool resumeWithFocus = false)
     {
-        _resumeDisplaySummon = false;
+        _resumeDisplaySummon = resumeWithFocus;
+        _micaSummonPendingFocus = null;
         if (_displaySummonRequest is not { IsCancellationRequested: false } request) return;
         request.Cancel();
+        if (_displaySummonRequest != request) return;
         if (!_window.AppWindow.IsVisible) _window.CancelSharedPrimaryBackdrop();
         _window.DiscardHiddenSecondaryPreparations();
     }
 
     private bool CanContinueDisplaySummon(CancellationToken token) =>
         !token.IsCancellationRequested && !_tearingDown && !_exitPending && !_window.ModalActive &&
-        _show.State == WallShowState.Visible && _window.Settings.MultiDisplaySummon && _window.CanShowSecondaryWalls;
+        _show.State == WallShowState.Visible && _window.CanShowSecondaryWalls &&
+        (_singleMicaSummon is null ? SummonAllDisplays : _window.Settings.BackgroundMode == WallBackgroundMode.Mica);
+
+    private bool IsCurrentSingleMicaTarget(DisplayMonitor target, IReadOnlyList<DisplayMonitor> displays) =>
+        (!SummonAllDisplays || displays.Count == 1) && target.Id == _requestedDisplay &&
+        displays.Any(display => SamePhysicalDisplay(display, target));
 
     private async Task PresentSharedDisplaysAsync(IReadOnlyList<DisplayMonitor> attached, DisplayMonitor[] displays,
-        DisplayMonitor first, bool activate, long started, CancellationTokenSource request)
+        DisplayMonitor first, bool activate, long started, CancellationTokenSource request, bool captureDesktop)
     {
         var token = request.Token;
         Task<(CaptureFailure? Failure, DesktopBackdropSnapshot.DesktopCapture? Source)>? read = null;
@@ -113,8 +170,10 @@ internal sealed partial class WallApplicationLifetime
         var firstShown = false;
         try
         {
-            _window.SynchronizeSecondaryDisplays(attached, displays.Where(display => !display.IsPrimary).ToArray());
-            if (_window.NeedsSharedDesktopCapture)
+            // For a single-screen switch, keep the previous wall until the replacement is ready.
+            var retained = _singleMicaSummon is null ? displays : attached;
+            _window.SynchronizeSecondaryDisplays(attached, retained.Where(display => !display.IsPrimary).ToArray());
+            if (captureDesktop)
                 read = Task.Run(() =>
                 {
                     token.ThrowIfCancellationRequested();
@@ -134,10 +193,13 @@ internal sealed partial class WallApplicationLifetime
             if (firstPrepared)
             {
                 var initial = CropSharedDisplay(first, desktop, token, crops);
-                failure = await ShowSharedDisplayAsync(first, initial, token);
+                failure = await ShowSharedDisplayAsync(first, initial, token, captureDesktop);
                 firstShown = failure is null && HasVisibleDisplay;
-                if (firstShown && activate && CanContinueDisplaySummon(token)) FocusPresentedDisplay(first.Id);
+                if (firstShown && activate && _micaSummonFirst is null && CanContinueDisplaySummon(token))
+                    FocusPresentedDisplay(first.Id);
             }
+            else if (_singleMicaSummon is not null && CanContinueDisplaySummon(token))
+                CancelDisplaySummon(resumeWithFocus: activate);
             else failure = CaptureFailure.Geometry;
 
             foreach (var display in displays)
@@ -150,7 +212,8 @@ internal sealed partial class WallApplicationLifetime
                     continue;
                 }
                 var pending = CropSharedDisplay(display, desktop, token, crops);
-                reveals.Add(ShowSharedDisplayAsync(display, pending, token, activate && !firstShown));
+                var focusIfNoWall = !firstShown && (activate || _micaSummonPendingFocus == first.Id);
+                reveals.Add(ShowSharedDisplayAsync(display, pending, token, captureDesktop, focusIfNoWall));
             }
             await Task.WhenAll(crops);
             desktop?.Dispose();
@@ -181,8 +244,12 @@ internal sealed partial class WallApplicationLifetime
             var reportFailure = failure is not null && CanContinueDisplaySummon(token);
             var resume = _resumeDisplaySummon;
             var refresh = _refreshDisplaysAfterSummon;
+            if (_micaSummonFirst is not null) _window.ReleaseMicaWallpaperSharedSource();
             _displaySummonRequest = null;
             _displaySummonWork = null;
+            _micaSummonFirst = null;
+            _micaSummonPendingFocus = null;
+            _singleMicaSummon = null;
             _resumeDisplaySummon = false;
             _refreshDisplaysAfterSummon = false;
             request.Dispose();
@@ -191,7 +258,11 @@ internal sealed partial class WallApplicationLifetime
 
             if (reportFailure) ReportSharedDisplayFailure(first.Id, failure!.Value);
             if (resume && _show.State == WallShowState.Visible && !_exitPending && !_tearingDown)
-                _window.DispatcherQueue.TryEnqueue(() => PresentRequestedDisplays(activate: true));
+                _window.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_show.State == WallShowState.Visible && !_exitPending && !_tearingDown)
+                        SnapShow();
+                });
             else
             {
                 if (refresh) RefreshOpenedDisplays();
@@ -233,7 +304,7 @@ internal sealed partial class WallApplicationLifetime
 
     private async Task<CaptureFailure?> ShowSharedDisplayAsync(DisplayMonitor display,
         (CaptureRequest? Request, Task<(CaptureFailure? Failure, DesktopBackdropSnapshot.CapturedFrame? Frame)>? Crop) background,
-        CancellationToken token, bool focusIfNoWall = false)
+        CancellationToken token, bool captureDesktop, bool focusIfNoWall = false)
     {
         if (background is { Request: { } region, Crop: { } work })
         {
@@ -251,10 +322,17 @@ internal sealed partial class WallApplicationLifetime
                 return CaptureFailure.Presentation;
             }
         }
-        else if (_window.NeedsSharedDesktopCapture) return CaptureFailure.Presentation;
+        else if (captureDesktop) return CaptureFailure.Presentation;
+        else if (_window.Settings.BackgroundMode == WallBackgroundMode.Mica && CanContinueDisplaySummon(token))
+            await _window.PrepareSimulatedMicaForShowAsync(display, token);
 
         if (!CanContinueDisplaySummon(token)) return null;
         var attached = DisplayTopology.ReadMonitors();
+        if (_singleMicaSummon is not null && !IsCurrentSingleMicaTarget(display, attached))
+        {
+            CancelDisplaySummon(resumeWithFocus: _micaSummonPendingFocus is not null);
+            return null;
+        }
         if (!attached.Any(current => SamePhysicalDisplay(current, display))) return CaptureFailure.Geometry;
         ApplyTaskbarPlacement(attached);
         var focus = focusIfNoWall && !HasVisibleDisplay;
@@ -264,7 +342,18 @@ internal sealed partial class WallApplicationLifetime
             _window.SetBackdropVisibility(visible: true);
         }
         else _window.ShowPreparedSecondaryDisplay(display.Id);
-        if (focus) FocusPresentedDisplay(display.Id);
+        if (_micaSummonPendingFocus == display.Id)
+        {
+            _micaSummonPendingFocus = null;
+            FocusPresentedDisplay(display.Id, requireMatch: true);
+        }
+        else if (focus) FocusPresentedDisplay(display.Id);
+        if (_singleMicaSummon is not null)
+        {
+            _window.SynchronizeSecondaryDisplays(attached, display.IsPrimary ? [] : [display]);
+            if (!display.IsPrimary && _window.AppWindow.IsVisible) _window.HideWall();
+            ApplyTaskbarPlacement([display]);
+        }
         TaskbarWallsChanged();
         BackdropTrace.Write($"SharedSummon shown id={display.Id} primary={display.IsPrimary}");
         return null;
@@ -281,10 +370,12 @@ internal sealed partial class WallApplicationLifetime
         return resumed.Task;
     }
 
-    private void FocusPresentedDisplay(nint? display)
+    private bool FocusPresentedDisplay(nint? display, bool requireMatch = false)
     {
-        if (display is { } id && _window.FocusSecondaryDisplay(id)) return;
-        if (_window.AppWindow.IsVisible) _window.FocusTopSession();
+        if (display is { } id && _window.FocusSecondaryDisplay(id)) return true;
+        if (!_window.AppWindow.IsVisible || requireMatch && DisplayAt(null) != display) return false;
+        _window.FocusTopSession();
+        return true;
     }
 
     private void ReportSharedDisplayFailure(nint id, CaptureFailure failure)

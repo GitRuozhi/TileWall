@@ -189,31 +189,9 @@ internal static class DesktopBackdropSnapshot
             captured.SigmaX * workWidth / captured.Pixels.Width,
             captured.SigmaY * workHeight / captured.Pixels.Height);
         token.ThrowIfCancellationRequested();
-        var materialPixels = blurred.BgraPremultiplied.ToArray();
-        var tintLuminosity = Luminosity(recipe.Tint.R, recipe.Tint.G, recipe.Tint.B);
         var luminosityOpacity = Math.Round(Math.Clamp(recipe.LuminosityOpacity, 0, 1) * 255) / 255;
         var tintOpacity = Math.Round(recipe.Tint.A * Math.Clamp(recipe.TintOpacity, 0, 1)) / 255;
-        for (var index = 0; index < materialPixels.Length; index += 4)
-        {
-            double red = materialPixels[index + 2], green = materialPixels[index + 1], blue = materialPixels[index];
-            var luminosityRed = red;
-            var luminosityGreen = green;
-            var luminosityBlue = blue;
-            SetLuminosity(ref luminosityRed, ref luminosityGreen, ref luminosityBlue, tintLuminosity);
-            red += (luminosityRed - red) * luminosityOpacity;
-            green += (luminosityGreen - green) * luminosityOpacity;
-            blue += (luminosityBlue - blue) * luminosityOpacity;
-
-            double tintRed = recipe.Tint.R, tintGreen = recipe.Tint.G, tintBlue = recipe.Tint.B;
-            SetLuminosity(ref tintRed, ref tintGreen, ref tintBlue, Luminosity(red, green, blue));
-            red += (tintRed - red) * tintOpacity;
-            green += (tintGreen - green) * tintOpacity;
-            blue += (tintBlue - blue) * tintOpacity;
-            materialPixels[index + 2] = ToByte(red);
-            materialPixels[index + 1] = ToByte(green);
-            materialPixels[index] = ToByte(blue);
-            materialPixels[index + 3] = 255;
-        }
+        var materialPixels = BackdropColorBlend.Apply(blurred.BgraPremultiplied, recipe.Tint, luminosityOpacity, tintOpacity);
         var opacity = Math.Clamp(recipe.EffectiveOpacity, 0, 1);
         var pixels = new byte[checked(captured.Width * captured.Height * 4)];
         // Scale M in S's padded coordinate space, writing only the crop directly into F.
@@ -240,33 +218,6 @@ internal static class DesktopBackdropSnapshot
             Width = captured.Width, Height = captured.Height, BgraPremultiplied = pixels };
     }
 
-    // Nonseparable luminosity blending keeps the source's hue/saturation; clipping
-    // into gamut must preserve luminance rather than clamp each channel separately.
-    private static void SetLuminosity(ref double red, ref double green, ref double blue, double luminosity)
-    {
-        var delta = luminosity - Luminosity(red, green, blue);
-        red += delta;
-        green += delta;
-        blue += delta;
-        var minimum = Math.Min(red, Math.Min(green, blue));
-        var maximum = Math.Max(red, Math.Max(green, blue));
-        if (minimum < 0)
-        {
-            var scale = luminosity / (luminosity - minimum);
-            red = luminosity + (red - luminosity) * scale;
-            green = luminosity + (green - luminosity) * scale;
-            blue = luminosity + (blue - luminosity) * scale;
-        }
-        if (maximum > 255)
-        {
-            var scale = (255 - luminosity) / (maximum - luminosity);
-            red = luminosity + (red - luminosity) * scale;
-            green = luminosity + (green - luminosity) * scale;
-            blue = luminosity + (blue - luminosity) * scale;
-        }
-    }
-
-    private static double Luminosity(double red, double green, double blue) => .3 * red + .59 * green + .11 * blue;
     private static byte ToByte(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
 
     internal static WriteableBitmap ToBitmap(DecodedImageFrame frame)

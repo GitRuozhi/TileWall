@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         _focusCheckRetry?.Stop();
         CancelTransientState();
         AppWindow.Hide();
+        QueueMicaWallpaperRefresh(recheck: false);
         UpdateWindowZOrder(foregroundInSession: false);
         ReleaseBackdropSnapshot();
         _nativeBackground.ReleaseIdleUploadDevice();
@@ -379,7 +380,7 @@ public sealed partial class MainWindow
         await WaitForUserMutationsAsync();
         await DrainPersistenceAsync();
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
-        _dialogHost = new OwnedDialogWindow(this, () => ActiveDialog?.RequestDismiss());
+        _dialogHost = new OwnedDialogWindow(this, () => ActiveDialog?.RequestDismiss(), QueueMicaWallpaperRefresh);
         RefreshDialogAppearance();
         _dialogHost.Activated += (_, _) => QueueAutomaticHideCheck("DialogActivated");
         await _dialogHost.InitializeAsync();
@@ -400,6 +401,7 @@ public sealed partial class MainWindow
             ActiveDialog = null;
             _dialogHost?.Release();
             _dialogHost = null;
+            QueueMicaWallpaperRefresh(recheck: false);
             _modal = false;
             UpdateWallHitTesting();
             if (_hasDocument && !_viewBlocked)

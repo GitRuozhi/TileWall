@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 
 namespace TileWall.Shell.Interop;
 
-internal sealed record DisplayMonitor(nint Id, bool IsPrimary, RectInt32 OuterBounds, RectInt32 WorkArea);
+internal sealed record DisplayMonitor(nint Id, bool IsPrimary, RectInt32 OuterBounds, RectInt32 WorkArea,
+    string DeviceName = "");
 
 internal static class DisplayTopology
 {
@@ -18,6 +20,41 @@ internal static class DisplayTopology
         return monitor == 0 ? null : monitor;
     }
 
+    internal static DisplayMonitor? ResolveCommandMonitor(string selector)
+    {
+        var displays = ReadMonitors();
+        var primary = displays.FirstOrDefault(display => display.IsPrimary);
+        if (selector is "primary" or "all") return primary;
+        if (selector == "cursor")
+        {
+            if (!Win32Api.GetCursorPos(out var cursor)) return primary;
+            var monitor = MonitorFromPoint(cursor, 0);
+            return displays.FirstOrDefault(display => display.Id == monitor) ?? primary;
+        }
+        return displays.FirstOrDefault(display => string.Equals(display.DeviceName, selector, StringComparison.Ordinal));
+    }
+
+    internal static string ListForCommandLine()
+    {
+        var displays = ReadMonitors()
+            .Where(display => CommandMonitorNumber(display.DeviceName) != int.MaxValue)
+            .OrderBy(display => CommandMonitorNumber(display.DeviceName))
+            .ToArray();
+        if (displays.Length == 0) return "No selectable displays.";
+        return string.Join(Environment.NewLine, displays.Select(display =>
+        {
+            var bounds = display.OuterBounds;
+            var primary = display.IsPrimary ? " primary" : "";
+            return FormattableString.Invariant(
+                $"{CommandMonitorNumber(display.DeviceName)} {display.DeviceName} {bounds.Width}x{bounds.Height} x={bounds.X} y={bounds.Y}{primary}");
+        }));
+    }
+
+    private static int CommandMonitorNumber(string deviceName) =>
+        deviceName.StartsWith("DISPLAY", StringComparison.Ordinal) &&
+        int.TryParse(deviceName.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number : int.MaxValue;
+
     internal static IReadOnlyList<DisplayMonitor> ReadMonitors()
     {
         var result = new List<DisplayMonitor>();
@@ -25,7 +62,11 @@ internal static class DisplayTopology
         {
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             if (GetMonitorInfoW(monitor, ref info) && info.Screen.Right > info.Screen.Left && info.Screen.Bottom > info.Screen.Top)
-                result.Add(new(monitor, (info.Flags & 1) != 0, info.Screen.Bounds, info.Work.Bounds));
+            {
+                var name = info.DeviceName ?? string.Empty;
+                if (name.StartsWith(@"\\.\", StringComparison.Ordinal)) name = name[4..];
+                result.Add(new(monitor, (info.Flags & 1) != 0, info.Screen.Bounds, info.Work.Bounds, name));
+            }
             return true;
         }
         return EnumDisplayMonitors(0, 0, Add, 0) ? result : [];
@@ -38,12 +79,13 @@ internal static class DisplayTopology
         internal readonly RectInt32 Bounds => new(Left, Top, Right - Left, Bottom - Top);
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct MonitorInfo
     {
         internal int Size;
         internal MonitorRect Screen, Work;
         internal uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] internal string? DeviceName;
     }
 
     private delegate bool MonitorCallback(nint monitor, nint dc, nint clip, nint context);

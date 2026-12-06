@@ -36,7 +36,10 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
 
     internal Func<Task<bool>>? WaitForFallbackCommit { get; set; }
     internal Func<bool>? HasOpaqueSnapshotCover { get; set; }
+    internal bool UseSnapshotOnAcrylicFailure { get; init; }
     internal bool NativeMaterialAttached => _selectedMaterial is not null;
+    internal bool UseSimulatedMica { get; private set; }
+    internal Action? SimulatedMicaChanged { get; set; }
 
     internal void ResumeSnapshotResidence(bool visible)
     {
@@ -74,8 +77,9 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         internal ISystemBackdropControllerWithTargets Controller { get; } = controller;
         internal AlphaBackdropTarget Proxy { get; } = proxy;
         internal SystemBackdropConfiguration Configuration { get; } = new();
-        internal bool Attached { get; set; }
         internal bool Available { get; set; }
+        internal SystemBackdropState? ObservedState { get; set; }
+        internal Windows.Foundation.TypedEventHandler<ISystemBackdropControllerWithTargets, object>? StateHandler { get; set; }
     }
 
     private void TraceDiagnostic(string message)
@@ -121,6 +125,9 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         }
         if (_mode != mode)
             _focusCommitRequired = false;
+        if (mode == WallBackgroundMode.Mica && (_mode != mode || _dark != dark) &&
+            _materials.TryGetValue(WallBackgroundMode.Mica, out var mica))
+            mica.Proxy.InvalidateCommit();
         if (_mode != mode || _active != active || _dark != dark) _acrylicFailed = false;
         _mode = mode;
         _transparency = transparency;
@@ -162,6 +169,8 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         _intentGeneration++;
         _pendingCommit = null;
         _acrylicFailed = false;
+        if (_mode == WallBackgroundMode.Mica && _selectedMaterial is { Mode: WallBackgroundMode.Mica } mica)
+            mica.Proxy.InvalidateCommit();
         UpdateMaterial();
     });
 
@@ -169,18 +178,20 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
     {
         if (_materials.TryGetValue(mode, out var cached)) return cached;
         ICompositionSupportsSystemBackdrop output = nativeBackground is not null ? nativeBackground : _target!;
-        var proxy = new AlphaBackdropTarget(output, _diagnosticTrace, OnMaterialReadinessChanged);
+        var proxy = new AlphaBackdropTarget(output, _diagnosticTrace, OnMaterialReadinessChanged,
+            observeAttachmentFailure: mode == WallBackgroundMode.Mica);
         ISystemBackdropControllerWithTargets controller = mode == WallBackgroundMode.Acrylic
             ? new DesktopAcrylicController() : new MicaController();
         var slot = new MaterialSlot(mode, controller, proxy);
         _materials.Add(mode, slot);
         UpdateConfiguration(slot, active: true);
-        controller.StateChanged += OnControllerStateChanged;
+        slot.StateHandler = (_, _) => OnControllerStateChanged(slot);
+        controller.StateChanged += slot.StateHandler;
         TraceDiagnostic($"Controller.AddTarget before mode={mode}");
-        slot.Attached = controller.AddSystemBackdropTarget(proxy);
-        slot.Available = slot.Attached;
-        TraceDiagnostic($"Controller.AddTarget after added={slot.Attached}");
+        var attached = controller.AddSystemBackdropTarget(proxy);
+        TraceDiagnostic($"Controller.AddTarget after added={attached}");
         controller.SetSystemBackdropConfiguration(slot.Configuration);
+        slot.Available = attached;
         TraceDiagnostic("Controller.SetConfiguration once");
         return slot;
     }
@@ -211,14 +222,22 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         outgoing.Proxy.SetEnabled(false);
     }
 
-    private void NotifyFallbackChanged(bool fallback, bool reduced)
+    private void NotifyFallbackChanged(bool fallback, bool reduced, bool useSimulatedMica = false)
     {
-        if (_lastNotifiedState is { } previous && previous.Fallback == fallback && previous.Reduced == reduced &&
-            _lastNotifiedNativeAttached == NativeMaterialAttached) return;
-        if (BackdropTrace.Enabled) TraceDiagnostic($"Fallback notify={fallback} reduced={reduced} nativeAttached={NativeMaterialAttached}");
-        fallbackChanged(fallback, reduced);
-        _lastNotifiedState = (fallback, reduced);
-        _lastNotifiedNativeAttached = NativeMaterialAttached;
+        var simulationChanged = UseSimulatedMica != useSimulatedMica;
+        UseSimulatedMica = useSimulatedMica;
+        if (_lastNotifiedState != (fallback, reduced) || _lastNotifiedNativeAttached != NativeMaterialAttached)
+        {
+            if (BackdropTrace.Enabled) TraceDiagnostic($"Fallback notify={fallback} reduced={reduced} nativeAttached={NativeMaterialAttached}");
+            fallbackChanged(fallback, reduced);
+            _lastNotifiedState = (fallback, reduced);
+            _lastNotifiedNativeAttached = NativeMaterialAttached;
+        }
+        if (simulationChanged)
+        {
+            TraceDiagnostic($"Mica simulation={useSimulatedMica}");
+            SimulatedMicaChanged?.Invoke();
+        }
     }
 
     private void OnMaterialReadinessChanged(AlphaBackdropTarget proxy)
@@ -230,31 +249,29 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         }
         if (_updating || _disconnecting || _target is null || _defaultConfiguration is null ||
             !ReferenceEquals(_selectedMaterial?.Proxy, proxy)) return;
-        if (!proxy.IsReady)
+        if (!proxy.IsReady && _mode != WallBackgroundMode.Mica)
             NotifyFallbackChanged(true, !_uiSettings.AdvancedEffectsEnabled || _defaultConfiguration.IsHighContrast);
         UpdateMaterial();
     }
 
-    private bool HasCommitted(Task<bool> commit)
+    private bool? CommitResult(Task<bool> commit)
     {
-        if (commit.IsCompleted) return commit.IsCompletedSuccessfully && commit.Result;
-        if (!ReferenceEquals(_pendingCommit, commit))
+        if (!commit.IsCompleted && !ReferenceEquals(_pendingCommit, commit))
         {
             _pendingCommit = commit;
-            _ = ResumeAfterCommitAsync(commit, _intentGeneration);
+            _ = ResumeAfterCommitAsync(commit, _intentGeneration, _target);
         }
-        return false;
+        return commit.IsCompleted ? commit.IsCompletedSuccessfully && commit.Result : null;
     }
 
-    private async Task ResumeAfterCommitAsync(Task<bool> commit, long generation)
+    private async Task ResumeAfterCommitAsync(Task<bool> commit, long generation, ICompositionSupportsSystemBackdrop? target)
     {
         try { await commit; }
         catch (Exception ex)
         {
             AppLog.Warn("BackdropCommit", $"Commit completion failed: {ex.GetType().Name}");
-            return;
         }
-        if (generation != _intentGeneration || !ReferenceEquals(_pendingCommit, commit))
+        if (!ReferenceEquals(_target, target) || generation != _intentGeneration || !ReferenceEquals(_pendingCommit, commit))
         {
             if (BackdropTrace.Enabled) TraceDiagnostic($"Commit resume ignored capturedIntent={generation}");
             return;
@@ -262,8 +279,53 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         if (BackdropTrace.Enabled) TraceDiagnostic($"Commit resume success={commit.IsCompletedSuccessfully && commit.Result}");
         _pendingCommit = null;
         // A canceled/superseded source can complete false without another callback.
-        // Re-evaluate once; HasCommitted never queues an already completed failure.
+        // Re-evaluate once. A completed failure does not queue another continuation.
         if (_target is not null) UpdateMaterial();
+    }
+
+    private void UpdateExplicitMica()
+    {
+        var material = MicaController.IsSupported() ? GetMaterial(WallBackgroundMode.Mica) : null;
+        var unavailable = material is not { Available: true };
+        if (!ReferenceEquals(material, _selectedMaterial))
+        {
+            NotifyFallbackChanged(true, false, unavailable || UseSimulatedMica);
+            if (_selectedMaterial is not null && WaitForFallbackCommit is { } waitForCommit &&
+                CommitResult(waitForCommit()) != true) return;
+            DisableSelectedMaterial();
+        }
+        if (material is not { Available: true })
+        {
+            NotifyFallbackChanged(true, false, useSimulatedMica: true);
+            return;
+        }
+
+        material.Proxy.Opacity = (float)LinearBackgroundOpacity(_transparency);
+        UpdateConfiguration(material, active: true);
+        _selectedMaterial = material;
+        material.Proxy.SetEnabled(true);
+        var state = material.Controller.State;
+        // The controller can have an initial state before a brush is delivered.
+        // Either a source or StateChanged establishes the attached state.
+        if ((material.Proxy.IsReady || material.ObservedState is not null) && material.ObservedState != state)
+            ObserveMicaState(material, state);
+        if (state == SystemBackdropState.HighContrast)
+        {
+            NotifyFallbackChanged(true, true);
+            return;
+        }
+
+        if (material.Proxy.AttachmentFailed || material.ObservedState == SystemBackdropState.Fallback)
+        {
+            NotifyFallbackChanged(true, false, useSimulatedMica: true);
+            return;
+        }
+
+        var committed = state == SystemBackdropState.Active && material.Proxy.IsReady
+            ? CommitResult(material.Proxy.WaitForCommitAsync()) : null;
+        // Keep the replacement through recovery until this source has committed.
+        NotifyFallbackChanged(committed != true, false, committed == false || committed is null && UseSimulatedMica);
+        if (committed == true && BackdropTrace.Enabled) TraceDiagnostic($"Mica committed state={state}");
     }
 
     private void UpdateMaterial()
@@ -283,6 +345,8 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
                 _lastNotifiedState = null;
                 _intentGeneration++;
                 _pendingCommit = null;
+                if (_mode == WallBackgroundMode.Mica && _selectedMaterial is { Mode: WallBackgroundMode.Mica } mica)
+                    mica.Proxy.InvalidateCommit();
             }
             _lastMaterialPolicy = (highContrast, contrastBackground);
             // Window/session handling owns focus intent. The default configuration
@@ -290,16 +354,24 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
             // before the queued window appearance update admits the cached F.
             var effectiveActive = _active;
             var reduced = !_uiSettings.AdvancedEffectsEnabled || _defaultConfiguration.IsHighContrast;
+            if (_mode == WallBackgroundMode.Mica && !reduced)
+            {
+                UpdateExplicitMica();
+                return;
+            }
             // A hidden first show also needs the resolved recipe. Creating the
             // disabled proxy does not attach its brush to the window; selection
             // and the existing committed handoff still own that transition.
-            if (!reduced && _mode == WallBackgroundMode.Acrylic && DesktopAcrylicController.IsSupported())
+            var acrylicSupported = _mode == WallBackgroundMode.Acrylic && DesktopAcrylicController.IsSupported();
+            var acrylicUnavailable = _acrylicFailed || !acrylicSupported;
+            if (!reduced && acrylicSupported && !(UseSnapshotOnAcrylicFailure && _acrylicFailed))
                 _ = GetMaterial(WallBackgroundMode.Acrylic);
-            var useSnapshot = !reduced && _snapshotAvailable && _mode == WallBackgroundMode.Acrylic && !effectiveActive;
+            var useSnapshot = !reduced && _snapshotAvailable && _mode == WallBackgroundMode.Acrylic &&
+                (!effectiveActive || UseSnapshotOnAcrylicFailure && acrylicUnavailable);
             var selected = useSnapshot ? WallBackgroundMode.Custom : _mode == WallBackgroundMode.Acrylic &&
-                (!effectiveActive || _acrylicFailed || !DesktopAcrylicController.IsSupported())
+                (!effectiveActive || acrylicUnavailable)
                 ? WallBackgroundMode.Mica : _mode;
-            var supported = selected == WallBackgroundMode.Acrylic ? DesktopAcrylicController.IsSupported()
+            var supported = selected == WallBackgroundMode.Acrylic ? acrylicSupported
                 : selected == WallBackgroundMode.Mica && MicaController.IsSupported();
             var fallback = useSnapshot || selected != WallBackgroundMode.Custom;
             // Prepare the replacement before any old target/source is detached.
@@ -308,7 +380,7 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
             {
                 NotifyFallbackChanged(fallback, reduced);
                 if (_selectedMaterial is not null && WaitForFallbackCommit is { } waitForCommit &&
-                    !HasCommitted(waitForCommit())) return;
+                    CommitResult(waitForCommit()) != true) return;
             }
             // A complete opaque F can cover the already connected native graph.
             // Keep its existing alpha and source rather than clearing/re-attaching
@@ -355,7 +427,7 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
                 if (nativeReady && _focusCommitRequired && _pendingCommit is null && BackdropTrace.Enabled)
                     TraceDiagnostic("Focus fresh native fence requested");
                 if (nativeReady && (!_focusCommitRequired && _lastNotifiedState is { Fallback: false, Reduced: false } ||
-                    HasCommitted(material.Proxy.WaitForCommitAsync())))
+                    CommitResult(material.Proxy.WaitForCommitAsync()) == true))
                 {
                     if (_focusCommitRequired && BackdropTrace.Enabled)
                         TraceDiagnostic("Focus fresh native fence accepted");
@@ -384,11 +456,14 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException)
         {
             AppLog.Warn("WallBackdrop", $"System material unavailable: {ex.GetType().Name}");
-            NotifyFallbackChanged(true, !_uiSettings.AdvancedEffectsEnabled || _defaultConfiguration.IsHighContrast);
-            if (WaitForFallbackCommit is { } waitForCommit && !HasCommitted(waitForCommit())) return;
+            var reduced = !_uiSettings.AdvancedEffectsEnabled || _defaultConfiguration.IsHighContrast;
+            var useSimulatedMica = _mode == WallBackgroundMode.Mica && !reduced;
+            NotifyFallbackChanged(true, reduced, useSimulatedMica);
+            if (useSimulatedMica && _selectedMaterial is { Mode: WallBackgroundMode.Mica }) return;
+            if (WaitForFallbackCommit is { } waitForCommit && CommitResult(waitForCommit()) != true) return;
             DisableSelectedMaterial();
             _target.SystemBackdrop = null!;
-            NotifyFallbackChanged(true, !_uiSettings.AdvancedEffectsEnabled || _defaultConfiguration.IsHighContrast);
+            NotifyFallbackChanged(true, reduced, useSimulatedMica);
             if (_mode == WallBackgroundMode.Acrylic && !_acrylicFailed)
             {
                 _acrylicFailed = true;
@@ -398,12 +473,29 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         finally { _updating = false; }
     }
 
-    private void OnControllerStateChanged(ISystemBackdropControllerWithTargets sender, object args)
+    private void ObserveMicaState(MaterialSlot slot, SystemBackdropState state)
+    {
+        slot.ObservedState = state;
+        _intentGeneration++;
+        _pendingCommit = null;
+        slot.Proxy.InvalidateCommit();
+        if (BackdropTrace.Enabled) TraceDiagnostic($"Mica state={state}");
+    }
+
+    private void OnControllerStateChanged(MaterialSlot slot)
     {
         queue.TryEnqueue(() =>
         {
-            if (_disconnecting || _selectedMaterial is not { Mode: WallBackgroundMode.Acrylic } current ||
-                !ReferenceEquals(sender, current.Controller)) return;
+            if (_disconnecting || _target is null) return;
+            if (_mode == WallBackgroundMode.Mica && slot.Mode == WallBackgroundMode.Mica && slot.Available &&
+                _materials.TryGetValue(WallBackgroundMode.Mica, out var currentMica) && ReferenceEquals(slot, currentMica))
+            {
+                ObserveMicaState(slot, slot.Controller.State);
+                UpdateMaterial();
+                return;
+            }
+            if (_selectedMaterial is not { Mode: WallBackgroundMode.Acrylic } current ||
+                !ReferenceEquals(slot, current)) return;
             // Windows can change the live controller's policy in either direction.
             _intentGeneration++;
             _pendingCommit = null;
@@ -426,6 +518,11 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
         _defaultConfiguration = null;
         disconnectedTarget.SystemBackdrop = null!;
         base.OnTargetDisconnected(disconnectedTarget);
+        if (UseSimulatedMica)
+        {
+            UseSimulatedMica = false;
+            SimulatedMicaChanged?.Invoke();
+        }
     }
 
     internal void ReleaseDetachedMaterials()
@@ -437,7 +534,7 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
     {
         foreach (var slot in _materials.Values)
         {
-            slot.Controller.StateChanged -= OnControllerStateChanged;
+            if (slot.StateHandler is { } handler) slot.Controller.StateChanged -= handler;
             // Our mask graph uses the controller brush's compositor. Detach the
             // borrowed brush and release our graph before removing its last target,
             // which can close that compositor and every brush created from it.
@@ -455,7 +552,8 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
 /// <summary>Intercept every controller replacement, including asynchronous policy/theme changes.</summary>
 [WinRT.GeneratedWinRTExposedType]
 internal sealed partial class AlphaBackdropTarget(ICompositionSupportsSystemBackdrop target, bool trace = false,
-    Action<AlphaBackdropTarget>? readinessChanged = null) : ICompositionSupportsSystemBackdrop, IDisposable
+    Action<AlphaBackdropTarget>? readinessChanged = null, bool observeAttachmentFailure = false)
+    : ICompositionSupportsSystemBackdrop, IDisposable
 {
     private Windows.UI.Composition.CompositionBrush? _source;
     private Windows.UI.Composition.CompositionMaskBrush? _mask;
@@ -470,6 +568,7 @@ internal sealed partial class AlphaBackdropTarget(ICompositionSupportsSystemBack
     private long _revision;
 
     internal bool IsReady => _ready;
+    internal bool AttachmentFailed { get; private set; }
 
     internal void InvalidateCommit()
     {
@@ -558,58 +657,71 @@ internal sealed partial class AlphaBackdropTarget(ICompositionSupportsSystemBack
         set
         {
             if (_disposed) return;
-            TraceDiagnostic($"Setter begin value={(value is null ? "null" : value.GetType().Name)} oldMask={_mask is not null}");
-            _source = value;
-            if (!_enabled)
+            try { ApplyBackdrop(value); }
+            catch (Exception ex) when (observeAttachmentFailure && _enabled &&
+                ex is System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException)
             {
-                if (_mask is not null) _mask.Source = null!;
-                TraceDiagnostic("Setter cached for disabled proxy");
-                return;
+                AttachmentFailed = true;
+                SetReady(false, sourceChanged: true);
+                throw;
             }
-            if (value is null)
-            {
-                TraceDiagnostic("Setter clear target before");
-                SetReady(false);
-                target.SystemBackdrop = null!;
-                // A controller may clear/reassign a brush while changing policy. Keep
-                // our graph alive for the connection and stop retaining its old source.
-                if (_mask is not null) _mask.Source = null!;
-                TraceDiagnostic("Setter clear target after; source detached");
-                return;
-            }
-            // This interface consumes Windows.UI.Composition, unlike XAML visuals.
-            // The entire alpha graph belongs to the incoming material's compositor.
-            if (_mask is null || !_mask.Compositor.Equals(value.Compositor))
-            {
-                TraceDiagnostic("Setter graph replacement before");
-                ReleaseMask();
-                _alpha = value.Compositor.CreateColorBrush(Color.FromArgb((byte)Math.Round(255 * _opacity), 255, 255, 255));
-                // The former NineGrid/ColorBrush mask can remain empty on Windows 11
-                // even after a successful commit. Give the uniform alpha an explicit
-                // 1x1 surface, then stretch it over only the backdrop plane.
-                _alphaVisual = value.Compositor.CreateSpriteVisual();
-                _alphaVisual.Size = System.Numerics.Vector2.One;
-                _alphaVisual.Brush = _alpha;
-                _alphaSurface = value.Compositor.CreateVisualSurface();
-                _alphaSurface.SourceVisual = _alphaVisual;
-                _alphaSurface.SourceSize = System.Numerics.Vector2.One;
-                _alphaMask = value.Compositor.CreateSurfaceBrush(_alphaSurface);
-                _alphaMask.Stretch = Windows.UI.Composition.CompositionStretch.Fill;
-                _mask = value.Compositor.CreateMaskBrush();
-                _mask.Mask = _alphaMask;
-                TraceDiagnostic("Setter graph replacement after");
-            }
-            TraceDiagnostic("Setter mask inputs before");
-            _mask.Source = value;
-            var materialLog = $"Material source={value.GetType().Name} alpha={_opacity:F2} mask=CompositionSurfaceBrush";
-            if (Environment.GetCommandLineArgs().Contains("--trace-input", StringComparer.OrdinalIgnoreCase))
-                AppLog.Warn("WallBackdrop", materialLog);
-            else AppLog.Info("WallBackdrop", materialLog);
-            TraceDiagnostic("Setter alpha target before");
-            target.SystemBackdrop = _mask;
-            SetReady(true, sourceChanged: true);
-            TraceDiagnostic("Setter alpha target after");
         }
+    }
+
+    private void ApplyBackdrop(Windows.UI.Composition.CompositionBrush value)
+    {
+        TraceDiagnostic($"Setter begin value={(value is null ? "null" : value.GetType().Name)} oldMask={_mask is not null}");
+        _source = value;
+        if (!_enabled)
+        {
+            if (_mask is not null) _mask.Source = null!;
+            TraceDiagnostic("Setter cached for disabled proxy");
+            return;
+        }
+        if (value is null)
+        {
+            TraceDiagnostic("Setter clear target before");
+            SetReady(false);
+            target.SystemBackdrop = null!;
+            // A controller may clear/reassign a brush while changing policy. Keep
+            // our graph alive for the connection and stop retaining its old source.
+            if (_mask is not null) _mask.Source = null!;
+            TraceDiagnostic("Setter clear target after; source detached");
+            return;
+        }
+        // This interface consumes Windows.UI.Composition, unlike XAML visuals.
+        // The entire alpha graph belongs to the incoming material's compositor.
+        if (_mask is null || !_mask.Compositor.Equals(value.Compositor))
+        {
+            TraceDiagnostic("Setter graph replacement before");
+            ReleaseMask();
+            _alpha = value.Compositor.CreateColorBrush(Color.FromArgb((byte)Math.Round(255 * _opacity), 255, 255, 255));
+            // The former NineGrid/ColorBrush mask can remain empty on Windows 11
+            // even after a successful commit. Give the uniform alpha an explicit
+            // 1x1 surface, then stretch it over only the backdrop plane.
+            _alphaVisual = value.Compositor.CreateSpriteVisual();
+            _alphaVisual.Size = System.Numerics.Vector2.One;
+            _alphaVisual.Brush = _alpha;
+            _alphaSurface = value.Compositor.CreateVisualSurface();
+            _alphaSurface.SourceVisual = _alphaVisual;
+            _alphaSurface.SourceSize = System.Numerics.Vector2.One;
+            _alphaMask = value.Compositor.CreateSurfaceBrush(_alphaSurface);
+            _alphaMask.Stretch = Windows.UI.Composition.CompositionStretch.Fill;
+            _mask = value.Compositor.CreateMaskBrush();
+            _mask.Mask = _alphaMask;
+            TraceDiagnostic("Setter graph replacement after");
+        }
+        TraceDiagnostic("Setter mask inputs before");
+        _mask.Source = value;
+        var materialLog = $"Material source={value.GetType().Name} alpha={_opacity:F2} mask=CompositionSurfaceBrush";
+        if (Environment.GetCommandLineArgs().Contains("--trace-input", StringComparer.OrdinalIgnoreCase))
+            AppLog.Warn("WallBackdrop", materialLog);
+        else AppLog.Info("WallBackdrop", materialLog);
+        TraceDiagnostic("Setter alpha target before");
+        target.SystemBackdrop = _mask;
+        AttachmentFailed = false;
+        SetReady(true, sourceChanged: true);
+        TraceDiagnostic("Setter alpha target after");
     }
 
     private void ReleaseMask()

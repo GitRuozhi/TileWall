@@ -1,3 +1,5 @@
+using TileWall.ApplicationModel;
+
 namespace TileWall;
 
 /// <summary>
@@ -64,7 +66,7 @@ public static class Program
                 Core.Shell.AppLog.Shutdown();
             }
             else Shell.AppLogSetup.WriteWindowsEventLogError($"TileWall startup: {ex}");
-            return 1;
+            return LaunchConsole.Report(new(1, "TileWall could not start. See the application log for details."));
         }
     }
 
@@ -86,8 +88,22 @@ public static class Program
             !string.IsNullOrWhiteSpace(launch.Arguments))
             args = ApplicationModel.StartupIntent.ReadLaunchArguments(launch.Arguments);
 #endif
-        var scope = ApplicationModel.RuntimeScope.FromArguments(args);
-        var intent = ApplicationModel.StartupIntent.Parse(args, startupTask) with { NotificationActivation = notificationActivation };
+        if (!StartupIntent.TryParse(args, startupTask, out var intent, out var error))
+            return LaunchConsole.Report(new(2, error));
+        switch (intent.Launch?.Action)
+        {
+            case LaunchAction.Help:
+                return LaunchConsole.Report(new(0, LaunchConsole.Help));
+            case LaunchAction.Version:
+                return LaunchConsole.Report(new(0, Resources.ProductVersion.Display));
+            case LaunchAction.ListMonitors:
+                return LaunchConsole.Report(new(0, Shell.Interop.DisplayTopology.ListForCommandLine()));
+        }
+
+        RuntimeScope scope;
+        try { scope = RuntimeScope.FromArguments(args); }
+        catch (ArgumentException ex) { return LaunchConsole.Report(new(2, ex.Message)); }
+        intent = intent with { NotificationActivation = notificationActivation };
 
         // Preserve the generated Main's XAML dispatcher/synchronization-context startup sequence.
         global::Microsoft.UI.Xaml.Application.Start(p =>
@@ -97,7 +113,7 @@ public static class Program
             global::System.Threading.SynchronizationContext.SetSynchronizationContext(context);
             _ = new App(scope, intent);
         });
-        return 0;
+        return Environment.ExitCode;
     }
 
 }

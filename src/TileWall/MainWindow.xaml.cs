@@ -275,6 +275,7 @@ public sealed partial class MainWindow : Window
             UpdateBackgroundLayer();
         }
         _wallBackdrop.SetFocusIntent(active);
+        if (active && !wasActive) QueueMicaWallpaperRefresh(recheck: true);
         if (BackdropTrace.Enabled)
             BackdropTrace.Write($"FocusIntent applied active={active} generation={_snapshotGeneration}");
         if (_backdropUpdateQueued || _windowClosing) return;

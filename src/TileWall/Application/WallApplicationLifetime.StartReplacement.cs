@@ -424,7 +424,8 @@ internal sealed partial class WallApplicationLifetime
 
     private async Task<SettingsDialogState> ApplySettingsAsync(WallSettings proposed, bool restoreDefaults,
         PreparedMediaAsset? preparedBackground, Func<WallSettings, Task<string?>>? commitPackage = null,
-        bool includesPackageLogin = false)
+        bool includesPackageLogin = false, Func<WallSettings, WallSettings>? applyAppearance = null,
+        Func<string?>? validateCommit = null)
     {
         if (_window.PersistenceMutationBlocked || _settingsBusy || _hotKeyRecording || _exitPending || _tearingDown)
             return CurrentSettingsState() with { Error = ProductStrings.Get("Wall.SettingsSaving") };
@@ -516,9 +517,9 @@ internal sealed partial class WallApplicationLifetime
             }
             var oldLogin = await _login.ReadAsync();
             oldLoginEnabled = oldLogin.Enabled;
-            var loginChanged = commitPackage is null
+            var loginChanged = applyAppearance is null && (commitPackage is null
                 ? proposed.RunAtLogin != displayedLoginEnabled || restoreDefaults && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin)
-                : includesPackageLogin && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin);
+                : includesPackageLogin && proposed.RunAtLogin != (oldLogin.Enabled ?? old.RunAtLogin));
             if (!loginChanged) _loginEnabled = oldLogin.Enabled;
             if (hotKeyChanged)
             {
@@ -559,10 +560,14 @@ internal sealed partial class WallApplicationLifetime
             }
             if (_exitPending || _tearingDown)
                 return await RejectAsync(ProductStrings.Get("Wall.SettingsSaving"));
+            if (validateCommit?.Invoke() is { } invalid)
+                return await RejectAsync(invalid);
             commitAttempted = true;
             try
             {
-                var normalized = proposed with { HotKey = nextKey!.ToConfigString(), SecondaryHotKey = nextSecondaryKey!.ToConfigString() };
+                // A command edits only the options it named and keeps unrelated saved settings from the latest document.
+                var normalized = applyAppearance?.Invoke(_window.Settings) ??
+                    proposed with { HotKey = nextKey!.ToConfigString(), SecondaryHotKey = nextSecondaryKey!.ToConfigString() };
                 error = commitPackage is null ? _window.CommitSettings(normalized, preparedBackground) : await commitPackage(normalized);
             }
             catch (Exception ex) { error = string.Format(ProductStrings.Get("Wall.OperationFailed"), ex.Message); }

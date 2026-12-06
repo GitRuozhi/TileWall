@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Views;
@@ -17,11 +16,8 @@ public sealed partial class MainWindow
     private readonly AccessibilitySettings _accessibilitySettings = new();
     private DecodedImageFrame? _backgroundFrame, _snapshotFrame;
     private FloatingPanelOutline? _wallOutline;
-    private ImageSource? _dialogSnapshotSource;
-    private bool? _dialogSnapshotDark;
     private readonly SemaphoreSlim _snapshotSlot = new(1, 1);
     private CancellationTokenSource? _snapshotRequest;
-    private CancellationTokenSource? _dialogSnapshotRequest;
     private DesktopBackdropSnapshot.CapturedFrame? _snapshotCapture;
     private (int X, int Y, int W, int H, double Scale)? _snapshotCaptureGeometry;
     private (int X, int Y, int W, int H, double Scale, bool Dark, AcrylicSnapshotRecipe? Recipe)? _snapshotKey;
@@ -50,6 +46,11 @@ public sealed partial class MainWindow
         _wallBackdrop.WaitForFallbackCommit = EnsureBackgroundCommittedAsync;
         _wallBackdrop.HasOpaqueSnapshotCover = () => AppWindow.IsVisible && HasValidSnapshot &&
             _nativeBackground.HasOpaqueSnapshotCover;
+        _wallBackdrop.SimulatedMicaChanged = () =>
+        {
+            DispatcherQueue.TryEnqueue(UpdateBackgroundLayer);
+            QueueMicaWallpaperRefresh(recheck: false);
+        };
         WallRoot.Loaded += (_, _) =>
         {
             if (Settings.VisualStyle == WallVisualStyle.Win11) UpdateNativeBackgroundViewport();
@@ -78,6 +79,7 @@ public sealed partial class MainWindow
         if (visible && !_windowClosing && !_appearanceStopping)
         {
             RefreshAppearance();
+            QueueMicaWallpaperRefresh(recheck: true);
         }
     }
 
@@ -89,6 +91,7 @@ public sealed partial class MainWindow
         var foreground = _appearanceSettings.GetColorValue(UIColorType.Foreground);
         _themeDark = settings.ThemeMode == WallThemeMode.Dark || settings.ThemeMode == WallThemeMode.System &&
             (foreground.R * 299 + foreground.G * 587 + foreground.B * 114) > 128_000;
+        ObserveMicaWallpaperAppearance(settings.BackgroundMode);
         var theme = _themeDark ? ElementTheme.Dark : ElementTheme.Light;
         if (WallRoot.RequestedTheme != theme) WallRoot.RequestedTheme = theme;
         Surface.RefreshCalendarAppearance();
@@ -133,61 +136,14 @@ public sealed partial class MainWindow
         var settings = Settings;
         var contrast = _accessibilitySettings.HighContrast
             ? _appearanceSettings.GetColorValue(UIColorType.Background) : (Color?)null;
-        ImageSource? snapshot = null;
-        RectInt32? bounds = null;
-        if (!_appearanceStopping && contrast is null && _snapshotCapture is { } capture &&
-            _snapshotCaptureGeometry is { } captured)
-        {
-            if (_dialogSnapshotDark != _themeDark)
-            {
-                CancelDialogSnapshot();
-                _dialogSnapshotDark = _themeDark;
-                _dialogSnapshotRequest = new();
-                TrackAppearanceWork(PrepareDialogSnapshotAsync(capture, _themeDark, _dialogSnapshotRequest.Token));
-            }
-            snapshot = _dialogSnapshotSource;
-            bounds = new(captured.X, captured.Y, captured.W, captured.H);
-        }
-        (DecodedImageFrame Image, RectInt32 Bounds)? wallSnapshot = null;
-        if (HasValidSnapshot && _snapshotFrame is { } frame && _snapshotKey?.Recipe is { } recipe &&
+        (DecodedImageFrame Image, RectInt32 Bounds, double Scale)? wallSnapshot = null;
+        if (CanUseWallSnapshot && HasValidSnapshot && _snapshotFrame is { } frame && _snapshotKey?.Recipe is { } recipe &&
             _snapshotCaptureGeometry is { } source &&
             recipe.EffectiveOpacity == Math.Round((float)AcrylicSnapshotRecipe.BackgroundOpacity(settings.BackgroundTransparency) * 255) / 255d)
-            wallSnapshot = (frame, new(source.X, source.Y, source.W, source.H));
+            wallSnapshot = (frame, new(source.X, source.Y, source.W, source.H), source.Scale);
         var wallAppearance = new OwnedDialogWindow.WallAppearance(settings.BackgroundMode, settings.BackgroundTransparency,
-            !_appearanceSettings.AdvancedEffectsEnabled, _backgroundFrame, wallSnapshot);
-        host.ApplyAppearance(WallRoot.RequestedTheme, settings.VisualStyle, contrast, snapshot, bounds, wallAppearance);
-    }
-
-    private async Task PrepareDialogSnapshotAsync(DesktopBackdropSnapshot.CapturedFrame capture, bool dark,
-        CancellationToken token)
-    {
-        // Use a fixed, fully frosted recipe for the modal surface in each theme.
-        var tint = dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 239, 239, 239);
-        var recipe = new AcrylicSnapshotRecipe(tint, .65f, .85f, 1);
-        try
-        {
-            await _snapshotSlot.WaitAsync(token);
-            DecodedImageFrame blurred;
-            try { blurred = await Task.Run(() => DesktopBackdropSnapshot.BlurAndTint(capture, recipe, token), token); }
-            finally { _snapshotSlot.Release(); }
-            if (token.IsCancellationRequested || _windowClosing || _appearanceStopping || ShutdownStarted ||
-                !ReferenceEquals(capture, _snapshotCapture) || _themeDark != dark) return;
-            _dialogSnapshotSource = DesktopBackdropSnapshot.ToBitmap(blurred);
-            RefreshDialogAppearance();
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is OutOfMemoryException or System.Runtime.InteropServices.COMException or
-            IOException or ArgumentException or InvalidOperationException)
-        { AppLog.Warn("DialogBackdrop", $"Fixed frost unavailable: {ex.GetType().Name}"); }
-    }
-
-    private void CancelDialogSnapshot()
-    {
-        _dialogSnapshotRequest?.Cancel();
-        _dialogSnapshotRequest?.Dispose();
-        _dialogSnapshotRequest = null;
-        _dialogSnapshotSource = null;
-        _dialogSnapshotDark = null;
+            !_appearanceSettings.AdvancedEffectsEnabled, _backgroundFrame, wallSnapshot, FindMicaWallpaperFrame);
+        host.ApplyAppearance(WallRoot.RequestedTheme, settings.VisualStyle, contrast, wallAppearance);
     }
 
     private void OnMaterialFallbackChanged(bool fallback, bool reduced)
@@ -257,24 +213,28 @@ public sealed partial class MainWindow
         var transitionCover = _backdropTransitionCover && !reduced && settings.BackgroundMode == WallBackgroundMode.Acrylic;
         var snapshotReady = !reduced && settings.BackgroundMode == WallBackgroundMode.Acrylic && HasValidSnapshot &&
             (transitionCover || !_backdropActive || _materialFallback);
+        var mica = settings.BackgroundMode == WallBackgroundMode.Mica;
+        var simulatedMica = mica && !reduced && _wallBackdrop.UseSimulatedMica;
+        var micaFrame = simulatedMica ? FindMicaWallpaperFrame(PrimaryMicaBounds) : null;
         var visible = transitionCover || snapshotReady || _materialFallback || settings.BackgroundMode == WallBackgroundMode.Custom || reduced;
-        var opacity = transitionCover || reduced || snapshotReady || _materialFallback && _wallBackdrop.NativeMaterialAttached
+        visible |= simulatedMica;
+        var opacity = transitionCover || reduced || snapshotReady || !mica && _materialFallback && _wallBackdrop.NativeMaterialAttached
             ? 1f : (float)WallBackdrop.LinearBackgroundOpacity(settings.BackgroundTransparency);
         var color = highContrast ? _appearanceSettings.GetColorValue(UIColorType.Background)
             : WallBackdrop.SolidBackgroundColor(_themeDark);
         var image = snapshotReady ? _snapshotFrame : !reduced && settings.BackgroundMode == WallBackgroundMode.Custom
-            ? _backgroundFrame : null;
+            ? _backgroundFrame : micaFrame?.Image;
         RectInt32? bounds = snapshotReady && _snapshotCaptureGeometry is { } screen
-            ? new(screen.X, screen.Y, screen.W, screen.H) : null;
+            ? new(screen.X, screen.Y, screen.W, screen.H) : micaFrame?.Bounds;
         if (image is not null) UpdateNativeBackgroundViewport();
         try
         {
             var generation = _nativeBackground.CoverRevision;
             _nativeBackground.SetCover(visible ? new NativeWallBackground.Cover(color, opacity, image, bounds,
-                SuppressMaterial: settings.BackgroundMode == WallBackgroundMode.Custom) : null);
+                SuppressMaterial: mica || settings.BackgroundMode == WallBackgroundMode.Custom) : null);
             _backgroundCoverFailed = false;
             if (_nativeBackground.CoverRevision != generation)
-                TraceInput($"BackdropLayer HWND visible={visible} snapshot={snapshotReady} image={image is not null} opacity={opacity:F2}");
+                TraceInput($"BackdropLayer HWND visible={visible} snapshot={snapshotReady} mica={simulatedMica} image={image is not null} opacity={opacity:F2}");
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException)
         {
@@ -343,7 +303,8 @@ public sealed partial class MainWindow
 
     private void InvalidateSnapshotIfGeometryChanged()
     {
-        if (_snapshotFrame is not null || _backgroundFrame is not null || Settings.VisualStyle == WallVisualStyle.Win11)
+        if (_snapshotFrame is not null || _backgroundFrame is not null || _wallBackdrop.UseSimulatedMica ||
+            Settings.VisualStyle == WallVisualStyle.Win11)
             UpdateNativeBackgroundViewport();
         var current = CurrentSnapshotKey;
         var geometryChanged = _snapshotCaptureGeometry is { } geometry &&
@@ -366,7 +327,6 @@ public sealed partial class MainWindow
             _preparingSharedBackdrop = false;
             _snapshotCapture = null;
             _snapshotCaptureGeometry = null;
-            CancelDialogSnapshot();
         }
         if (!AppWindow.IsVisible) _backdropTransitionCover = false;
         _snapshotKey = null;
@@ -380,7 +340,8 @@ public sealed partial class MainWindow
 
     private DesktopBackdropSnapshot.CaptureRequest? HiddenBackdropRequest()
     {
-        if (_appearanceStopping || _windowClosing || AppWindow.IsVisible || _modal || _accessibilitySettings.HighContrast) return null;
+        if (_appearanceStopping || _windowClosing || AppWindow.IsVisible || _modal || _accessibilitySettings.HighContrast ||
+            Settings.BackgroundMode != WallBackgroundMode.Acrylic) return null;
         var key = CurrentSnapshotKey;
         return new(new RectInt32(key.X, key.Y, key.W, key.H), key.Scale);
     }
@@ -514,10 +475,10 @@ public sealed partial class MainWindow
     private async Task ShutdownAppearanceAsync()
     {
         _appearanceStopping = true;
+        _micaWallpaperLifetime.Cancel();
         CancelBackgroundCommit();
         _backgroundRequest?.Cancel();
         _snapshotRequest?.Cancel();
-        _dialogSnapshotRequest?.Cancel();
         try { await Task.WhenAll(_appearanceWork); }
         catch (Exception ex) { AppLog.Warn("WallBackdrop", $"Appearance shutdown: {ex.Message}"); }
         finally { _appearanceWork.Clear(); }
@@ -555,6 +516,10 @@ public sealed partial class MainWindow
     private void DisposeAppearance()
     {
         _appearanceStopping = true;
+        _micaWallpaperLifetime.Cancel();
+        _micaWallpaperLifetime.Dispose();
+        _micaDisplays.Clear();
+        ReleaseMicaWallpaperSharedSource();
         CancelBackgroundCommit();
         _appearanceSettings.ColorValuesChanged -= OnSystemColorsChanged;
         _appearanceSettings.AdvancedEffectsEnabledChanged -= OnAdvancedEffectsChanged;

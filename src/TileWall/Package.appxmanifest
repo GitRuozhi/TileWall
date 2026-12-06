@@ -4,6 +4,7 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
@@ -11,7 +12,7 @@
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap com desktop desktop4 desktop5 desktop6 virtualization rescap">
+  IgnorableNamespaces="uap uap5 com desktop desktop4 desktop5 desktop6 virtualization rescap">
 
   <!--
     正式商店身份来自 Partner Center。Name、Publisher 与 Application Id 发布后保持稳定。
@@ -20,7 +21,7 @@
   <Identity
     Name="Ruozhi.TileWall"
     Publisher="CN=E85F876C-CE51-47F1-A1F6-9007A3C15A22"
-    Version="1.6.6.0" />
+    Version="1.6.7.0" />
 
   <mp:PhoneIdentity PhoneProductId="1A027D37-1D32-492F-ACD2-E456FB4E670C" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -68,6 +69,11 @@
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
       <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="TileWall.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="tilewall.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <!-- One native Explorer command uses the system COM surrogate and package activation. -->
         <com:Extension Category="windows.comServer">
           <com:ComServer>

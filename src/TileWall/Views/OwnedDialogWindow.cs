@@ -22,11 +22,23 @@ namespace TileWall.Views;
 internal sealed class OwnedDialogWindow : Window
 {
     internal sealed record WallAppearance(WallBackgroundMode Mode, int Transparency, bool Reduced,
-        DecodedImageFrame? CustomImage, (DecodedImageFrame Image, RectInt32 Bounds)? AcrylicSnapshot);
+        DecodedImageFrame? CustomImage, (DecodedImageFrame Image, RectInt32 Bounds, double Scale)? AcrylicSnapshot,
+        Func<RectInt32, MicaWallpaper.Frame?> ResolveMicaWallpaper);
+
+    internal bool NeedsSimulatedMica => !_releasing &&
+        (_shown && _backdrop?.UseSimulatedMica == true || _confirmation?.Window?.NeedsSimulatedMica == true);
+
+    internal void CollectMicaWallpaperDisplays(HashSet<RectInt32> displays)
+    {
+        if (_releasing) return;
+        if (_shown && _backdrop?.UseSimulatedMica == true && _micaWallpaperDisplay is { } bounds)
+            displays.Add(bounds);
+        _confirmation?.Window?.CollectMicaWallpaperDisplays(displays);
+    }
 
     private sealed class ResizeOption { }
     // A backdrop keeps WinUI's default opaque window fill out of the gutter.
-    // The dialog itself supplies the frosted panel and native shadow.
+    // The native background supplies the panel and shadow once the host is ready.
     private sealed class DialogSurfaceBackdrop : SystemBackdrop { }
     private sealed class PrimaryPage(FrameworkElement content)
     {
@@ -79,6 +91,8 @@ internal sealed class OwnedDialogWindow : Window
     private int _resizeEdges;
     private RectInt32 _resizeOrigin;
     private readonly Window _owner;
+    private readonly Action<bool> _refreshMicaWallpaper;
+    private RectInt32? _micaWallpaperDisplay;
     private readonly DialogRoot _root;
     private readonly Border _host = new();
     private readonly FloatingPanelOutline _outline;
@@ -87,15 +101,10 @@ internal sealed class OwnedDialogWindow : Window
     private int _shadowPixels;
     private bool _rounded;
     private readonly Grid _backgroundLayer = new() { IsHitTestVisible = false };
-    private readonly Brush _darkFrost = CreateFrostFallback(43, 30);
-    private readonly Brush _lightFrost = CreateFrostFallback(246, 226);
-    private readonly Image _snapshotImage = new() { Stretch = Stretch.Fill, Opacity = 1 };
-    private readonly Canvas _snapshotViewport = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-    private readonly RectangleGeometry _snapshotClip = new();
-    private RectInt32? _snapshotBounds;
     private double _appearanceScale;
-    private readonly SolidColorBrush _contrastBackground = new();
+    private readonly SolidColorBrush _solidBackground = new();
     private readonly SolidColorBrush _previewCardBackground = new();
+    private readonly CancellationTokenSource _coverCommitLifetime = new();
     private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ContentDialog? _dialog;
     private CancellationToken _dialogCancellation;
@@ -108,9 +117,11 @@ internal sealed class OwnedDialogWindow : Window
     private bool _pageChrome;
     private Color? _highContrastBackground;
     private WallAppearance? _wallAppearance;
-    private WallBackdrop? _confirmationBackdrop;
-    private (WallBackgroundMode Mode, int Transparency, bool Dark)? _confirmationConfiguration;
-    private bool _confirmationFallback = true, _confirmationReduced;
+    private WallBackdrop? _backdrop;
+    private (WallBackgroundMode Mode, int Transparency, bool Dark, bool Active, bool SnapshotAvailable)? _backgroundConfiguration;
+    private bool _active, _materialFallback = true, _materialReduced, _coverFailed;
+    private Task<bool>? _coverCommit;
+    private long _coverCommitRevision;
     private Size _resizeContentInset;
     private Size _manualPageSize;
     private Size? _stockCardLimit;
@@ -123,16 +134,14 @@ internal sealed class OwnedDialogWindow : Window
     private ComboBox? _themeWaitCombo;
     private bool _themeQueued;
     private readonly bool _traceInput = Environment.GetEnvironmentVariable("TILEWALL_TRACE_INPUT") == "1";
-    internal OwnedDialogWindow(Window owner, Action dismiss)
+    internal OwnedDialogWindow(Window owner, Action dismiss, Action<bool> refreshMicaWallpaper)
     {
         _owner = owner;
+        _refreshMicaWallpaper = refreshMicaWallpaper;
         _root = new DialogRoot(this) { Background = Transparent };
         _host.Child = _root;
         _outline = new(_root);
         _rounded = VisualStyles.Rounded;
-        _snapshotViewport.Children.Add(_snapshotImage);
-        _snapshotViewport.Clip = _snapshotClip;
-        _backgroundLayer.Children.Add(_snapshotViewport);
         _root.Children.Add(_backgroundLayer);
         _root.RequestedTheme = owner is OwnedDialogWindow parent ? parent._root.RequestedTheme
             : (owner.Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default;
@@ -140,10 +149,7 @@ internal sealed class OwnedDialogWindow : Window
         UpdateBackground();
         Title = "TileWall";
         Content = _host;
-        Activated += (_, args) =>
-        {
-            if (args.WindowActivationState == WindowActivationState.Deactivated) HoverTip.Dismiss(_root);
-        };
+        Activated += OnActivated;
         if (_rounded) SystemBackdrop = new DialogSurfaceBackdrop();
         _root.Loaded += (_, _) =>
         {
@@ -231,12 +237,10 @@ internal sealed class OwnedDialogWindow : Window
     }
 
     internal void ApplyAppearance(ElementTheme theme, WallVisualStyle style, Color? contrastBackground,
-        ImageSource? snapshot, RectInt32? snapshotBounds, WallAppearance? wallAppearance)
+        WallAppearance? wallAppearance)
     {
         if (_releasing) return;
         _highContrastBackground = contrastBackground;
-        if (!ReferenceEquals(_snapshotImage.Source, snapshot)) _snapshotImage.Source = snapshot;
-        _snapshotBounds = snapshotBounds;
         _wallAppearance = wallAppearance;
         ApplyTheme(theme);
         var rounded = style == WallVisualStyle.Win11;
@@ -244,24 +248,28 @@ internal sealed class OwnedDialogWindow : Window
         {
             var panel = PanelBounds;
             _rounded = rounded;
-            if (_confirmationBackdrop is null) SystemBackdrop = rounded ? new DialogSurfaceBackdrop() : null;
+            if (_backdrop is null) SystemBackdrop = rounded ? new DialogSurfaceBackdrop() : null;
             if (_dialog is { } dialog) ApplyDialogChrome(dialog);
             ApplyPanelBounds(panel, Scale);
         }
         else if (_rounded) ApplyFrameVisuals(PanelBounds);
         UpdateBackground();
-        _confirmation?.Window?.ApplyAppearance(theme, style, contrastBackground, snapshot, snapshotBounds, wallAppearance);
+        _confirmation?.Window?.ApplyAppearance(theme, style, contrastBackground, wallAppearance);
     }
 
-    private static Brush CreateFrostFallback(byte start, byte end) => new LinearGradientBrush
+    private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
-        StartPoint = new Point(0, 0), EndPoint = new Point(1, 1),
-        GradientStops =
-        {
-            new GradientStop { Color = Color.FromArgb(255, start, start, start), Offset = 0 },
-            new GradientStop { Color = Color.FromArgb(255, end, end, end), Offset = 1 },
-        }
-    };
+        if (_releasing) return;
+        var active = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (!active) HoverTip.Dismiss(_root);
+        if (_active == active) return;
+        _active = active;
+        // Keep the cover until the current focus revision commits live Acrylic.
+        if (_wallAppearance?.Mode == WallBackgroundMode.Acrylic) _materialFallback = true;
+        _backdrop?.SetFocusIntent(active);
+        UpdateBackground();
+        if (active && NeedsSimulatedMica) _refreshMicaWallpaper(true);
+    }
 
     private void UpdateBackground()
     {
@@ -272,110 +280,137 @@ internal sealed class OwnedDialogWindow : Window
         var cardOpacity = _highContrastBackground is not null ? 1 : tile.Opacity;
         if (_previewCardBackground.Color != cardColor) _previewCardBackground.Color = cardColor;
         if (_previewCardBackground.Opacity != cardOpacity) _previewCardBackground.Opacity = cardOpacity;
-        if (_confirmationBackdrop is { } backdrop && _wallAppearance is { } wall)
+        if (_backdrop is not { } backdrop || _wallAppearance is not { } wall)
         {
-            UpdateConfirmationCover(wall, backdrop, dark);
-            var configuration = (wall.Mode, wall.Transparency, dark);
-            if (_confirmationConfiguration != configuration)
-            {
-                _confirmationConfiguration = configuration;
-                backdrop.Configure(wall.Mode, wall.Transparency, active: true, dark: dark);
-            }
+            ShowSolidBackground(_highContrastBackground ?? WallBackdrop.SolidBackgroundColor(dark));
             return;
         }
-        if (_highContrastBackground is { } contrast)
-        {
-            if (_contrastBackground.Color != contrast) _contrastBackground.Color = contrast;
-            _backgroundLayer.Background = _contrastBackground;
-            _snapshotViewport.Visibility = Visibility.Collapsed;
-            return;
-        }
-        _backgroundLayer.Background = dark ? _darkFrost : _lightFrost;
-        var showSnapshot = HasValidSnapshot;
-        if (showSnapshot) UpdateSnapshotViewport();
-        _snapshotViewport.Visibility = showSnapshot ? Visibility.Visible : Visibility.Collapsed;
+
+        var panel = PanelBounds;
+        var snapshotAvailable = HasAcrylicSnapshot(wall, panel);
+        UpdateBackgroundCover(wall, backdrop, dark, panel, snapshotAvailable);
+        var configuration = (wall.Mode, wall.Transparency, dark, _active, snapshotAvailable);
+        if (_backgroundConfiguration == configuration) return;
+        _backgroundConfiguration = configuration;
+        backdrop.Configure(wall.Mode, wall.Transparency, _active, dark, snapshotAvailable);
     }
 
-    private void EnableConfirmationBackdrop()
+    private void EnableBackdrop()
     {
-        if (_confirmationBackdrop is not null || _wallAppearance is null) return;
+        if (_backdrop is not null || _wallAppearance is null) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _nativeSurface ??= new(hwnd);
-        _nativeBackground ??= new(hwnd);
-        _confirmationBackdrop = new(DispatcherQueue, OnConfirmationMaterialChanged, nativeBackground: _nativeBackground);
+        var background = _nativeBackground ??= new(hwnd);
+        _backdrop = new(DispatcherQueue, OnMaterialChanged, nativeBackground: background)
+        {
+            HasOpaqueSnapshotCover = () => background.HasOpaqueSnapshotCover,
+            WaitForFallbackCommit = WaitForCoverAsync,
+            UseSnapshotOnAcrylicFailure = true,
+            SimulatedMicaChanged = () =>
+            {
+                DispatcherQueue.TryEnqueue(UpdateBackground);
+                _refreshMicaWallpaper(false);
+            },
+        };
         ApplyFrameVisuals(PanelBounds);
         UpdateBackground();
-        SystemBackdrop = _confirmationBackdrop;
+        SystemBackdrop = _backdrop;
     }
 
-    private void OnConfirmationMaterialChanged(bool fallback, bool reduced)
+    private void OnMaterialChanged(bool fallback, bool reduced)
     {
-        if (_releasing || _wallAppearance is not { } wall || _confirmationBackdrop is not { } backdrop) return;
-        _confirmationFallback = fallback;
-        _confirmationReduced = reduced;
-        UpdateConfirmationCover(wall, backdrop, _root.RequestedTheme == ElementTheme.Dark);
+        if (_releasing || _wallAppearance is not { } wall || _backdrop is not { } backdrop) return;
+        _materialFallback = fallback;
+        _materialReduced = reduced;
+        var panel = PanelBounds;
+        UpdateBackgroundCover(wall, backdrop, _root.RequestedTheme == ElementTheme.Dark, panel, HasAcrylicSnapshot(wall, panel));
     }
 
-    private void UpdateConfirmationCover(WallAppearance wall, WallBackdrop backdrop, bool dark)
+    private void UpdateBackgroundCover(WallAppearance wall, WallBackdrop backdrop, bool dark, RectInt32 panel, bool snapshotAvailable)
     {
         var background = _nativeBackground!;
-        var panel = PanelBounds;
         var outer = new RectInt32(panel.X - _shadowPixels, panel.Y - _shadowPixels,
             panel.Width + 2 * _shadowPixels, panel.Height + 2 * _shadowPixels);
-        var reduced = wall.Reduced || _confirmationReduced || _highContrastBackground is not null;
+        var reduced = wall.Reduced || _materialReduced || _highContrastBackground is not null;
         var custom = wall.Mode == WallBackgroundMode.Custom;
-        (DecodedImageFrame Image, RectInt32 Bounds)? snapshot = !reduced && _confirmationFallback && wall.Mode == WallBackgroundMode.Acrylic &&
-            _root.RequestedTheme == _pendingTheme && wall.AcrylicSnapshot is { } frame && Contains(frame.Bounds, panel)
-            ? frame : null;
+        var mica = wall.Mode == WallBackgroundMode.Mica;
+        var simulatedMica = mica && !reduced && backdrop.UseSimulatedMica;
+        var wallpaperDisplay = simulatedMica ? ResolveWallpaperDisplay(panel) : null;
+        if (!Nullable.Equals(_micaWallpaperDisplay, wallpaperDisplay))
+        {
+            _micaWallpaperDisplay = wallpaperDisplay;
+            _refreshMicaWallpaper(false);
+        }
+        var snapshot = snapshotAvailable && !reduced && (!_active || _materialFallback) ? wall.AcrylicSnapshot : null;
         var color = _highContrastBackground ?? WallBackdrop.SolidBackgroundColor(dark);
-        var image = snapshot?.Image ?? (custom && !reduced ? wall.CustomImage : null);
-        var opacity = reduced || snapshot is not null || _confirmationFallback && backdrop.NativeMaterialAttached
+        var opacity = reduced || snapshot is not null || !mica && _materialFallback && backdrop.NativeMaterialAttached
             ? 1f : (float)WallBackdrop.LinearBackgroundOpacity(wall.Transparency);
-        _snapshotViewport.Visibility = Visibility.Collapsed;
         try
         {
+            var micaFrame = wallpaperDisplay is { } display && _root.RequestedTheme == _pendingTheme
+                ? wall.ResolveMicaWallpaper(display) : null;
+            var image = snapshot?.Image ?? (custom && !reduced ? wall.CustomImage : micaFrame?.Image);
+            var revision = background.CoverRevision;
             background.SetScreenExtent(outer.Width, outer.Height);
             background.SetClientBounds(outer);
-            background.SetCover(custom || reduced || _confirmationFallback
-                ? new NativeWallBackground.Cover(color, opacity, image, snapshot?.Bounds, SuppressMaterial: custom) : null);
+            background.SetCover(custom || reduced || _materialFallback || snapshot is not null || simulatedMica
+                ? new NativeWallBackground.Cover(color, opacity, image, snapshot?.Bounds ?? micaFrame?.Bounds,
+                    SuppressMaterial: custom || mica) : null);
+            _coverFailed = false;
             _backgroundLayer.Background = Transparent;
+            if (BackdropTrace.Enabled && revision != background.CoverRevision)
+                BackdropTrace.Write($"DialogCover mode={wall.Mode} active={_active} fallback={_materialFallback} reduced={reduced} snapshot={snapshot is not null} mica={simulatedMica} image={image is not null}");
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
         {
-            if (_contrastBackground.Color != color) _contrastBackground.Color = color;
-            _backgroundLayer.Background = _contrastBackground;
-            AppLog.Warn("DialogBackdrop", $"Confirmation background unavailable: 0x{ex.HResult:X8}");
+            _coverFailed = true;
+            _coverCommit = null;
+            ShowSolidBackground(color);
+            AppLog.Warn("DialogBackdrop", $"Dialog background unavailable: 0x{ex.HResult:X8}");
         }
     }
 
-    private bool HasValidSnapshot
+    private static RectInt32? ResolveWallpaperDisplay(RectInt32 panel)
     {
-        get
-        {
-            if (_root.RequestedTheme != _pendingTheme || _snapshotImage.Source is null ||
-                _snapshotBounds is not { Width: > 0, Height: > 0 } bounds || Scale <= 0) return false;
-            var panel = PanelBounds;
-            return Contains(bounds, panel);
-        }
+        var center = new PointInt32(panel.X + panel.Width / 2, panel.Y + panel.Height / 2);
+        var display = DisplayArea.GetFromPoint(center, DisplayAreaFallback.Nearest);
+        return display is not null && Contains(display.OuterBounds, panel) ? display.OuterBounds : null;
     }
+
+    private void ShowSolidBackground(Color color)
+    {
+        if (_solidBackground.Color != color) _solidBackground.Color = color;
+        _backgroundLayer.Background = _solidBackground;
+    }
+
+    private bool HasAcrylicSnapshot(WallAppearance wall, RectInt32 panel) =>
+        wall.Mode == WallBackgroundMode.Acrylic && !wall.Reduced && _highContrastBackground is null &&
+        _root.RequestedTheme == _pendingTheme && wall.AcrylicSnapshot is { } frame &&
+        frame.Scale == Scale && Contains(frame.Bounds, panel);
 
     private static bool Contains(RectInt32 bounds, RectInt32 panel) =>
         panel.X >= bounds.X && panel.Y >= bounds.Y && panel.Width > 0 && panel.Height > 0 &&
         (long)panel.X + panel.Width <= (long)bounds.X + bounds.Width &&
         (long)panel.Y + panel.Height <= (long)bounds.Y + bounds.Height;
 
-    private void UpdateSnapshotViewport()
+    private Task<bool> WaitForCoverAsync()
     {
-        if (_snapshotBounds is not { } bounds || Scale <= 0) return;
-        var panel = PanelBounds; var scale = Scale;
-        // Use the panel's screen rectangle to crop the frozen physical backdrop.
-        var width = bounds.Width / scale; var height = bounds.Height / scale;
-        if (_snapshotImage.Width != width) _snapshotImage.Width = width;
-        if (_snapshotImage.Height != height) _snapshotImage.Height = height;
-        Canvas.SetLeft(_snapshotImage, (bounds.X - panel.X) / scale);
-        Canvas.SetTop(_snapshotImage, (bounds.Y - panel.Y) / scale);
-        var clip = new Rect(0, 0, panel.Width / scale, panel.Height / scale);
-        if (_snapshotClip.Rect != clip) _snapshotClip.Rect = clip;
+        if (_releasing || !_shown) return Task.FromResult(true);
+        if (_coverFailed || _nativeBackground is not { } background) return Task.FromResult(false);
+        if (_coverCommit is not null && _coverCommitRevision == background.CoverRevision) return _coverCommit;
+        _coverCommitRevision = background.CoverRevision;
+        return _coverCommit = CommitCoverAsync(background, _coverCommitLifetime.Token);
+    }
+
+    private static async Task<bool> CommitCoverAsync(NativeWallBackground background, CancellationToken token)
+    {
+        try { return await background.WaitForCoverCommitAsync(token); }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            AppLog.Warn("DialogBackdrop", $"Dialog background commit unavailable: {ex.GetType().Name}");
+            return false;
+        }
     }
 
     private void ApplyTheme(ElementTheme theme)
@@ -427,11 +462,11 @@ internal sealed class OwnedDialogWindow : Window
         return null;
     }
 
-    internal static Task<ContentDialogResult> ShowAsync(ContentDialog dialog, bool followWallBackground = false)
+    internal static Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
     {
         if (GetDialogRoot(dialog.XamlRoot) is not { } root)
             throw new InvalidOperationException("The dialog requires its owned modal root.");
-        return root.Host.ShowDialogAsync(dialog, followWallBackground: followWallBackground);
+        return root.Host.ShowDialogAsync(dialog);
     }
 
     internal static Task<ContentDialogResult> ShowConfirmationAsync(ContentDialog page, ContentDialog confirmation)
@@ -466,16 +501,16 @@ internal sealed class OwnedDialogWindow : Window
         _confirmation = request;
         try
         {
-            var window = new OwnedDialogWindow(this, request.Cancel);
+            var window = new OwnedDialogWindow(this, request.Cancel, _refreshMicaWallpaper);
             request.Window = window;
             window.ApplyAppearance(_pendingTheme, _rounded ? WallVisualStyle.Win11 : WallVisualStyle.Win10,
-                _highContrastBackground, _snapshotImage.Source, _snapshotBounds, _wallAppearance);
+                _highContrastBackground, _wallAppearance);
             var token = request.Cancellation.Token;
             await window.InitializeAsync(token);
             token.ThrowIfCancellationRequested();
             if (_releasing || !ReferenceEquals(_dialog, page)) return ContentDialogResult.None;
             confirmation.XamlRoot = window._root.XamlRoot;
-            var result = await window.ShowDialogAsync(confirmation, token, followWallBackground: true);
+            var result = await window.ShowDialogAsync(confirmation, token);
             return token.IsCancellationRequested ? ContentDialogResult.None : result;
         }
         catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested)
@@ -549,10 +584,9 @@ internal sealed class OwnedDialogWindow : Window
             : new Size(Math.Max(400, work.Width / scale - 72), Math.Max(240, work.Height / scale - 180));
     }
 
-    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog, CancellationToken token = default,
-        bool followWallBackground = false)
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog, CancellationToken token = default)
     {
-        if (followWallBackground) EnableConfirmationBackdrop();
+        EnableBackdrop();
         ApplyDialogChrome(dialog);
         dialog.Background = Transparent;
         _dialog = dialog; _dialogCancellation = token;
@@ -661,10 +695,8 @@ internal sealed class OwnedDialogWindow : Window
                 BackdropTrace.Write($"DialogLayer {element.GetType().Name}/{element.Name} size={element.ActualWidth}x{element.ActualHeight} " +
                     $"fill={(brush is SolidColorBrush solid ? solid.Color.ToString() : brush?.GetType().Name)} shadow={element.Shadow is not null} z={element.Translation.Z:R}");
             }
-            if (_confirmationBackdrop is not null && _wallAppearance is { } wall)
-                BackdropTrace.Write($"DialogBackground confirmation mode={wall.Mode} transparency={wall.Transparency} fallback={_confirmationFallback} contrast={_highContrastBackground is not null}");
-            else
-                BackdropTrace.Write($"DialogBackground fixed-frost snapshot={_snapshotViewport.Visibility} contrast={_highContrastBackground is not null}");
+            if (_wallAppearance is { } wall)
+                BackdropTrace.Write($"DialogBackground mode={wall.Mode} transparency={wall.Transparency} fallback={_materialFallback} contrast={_highContrastBackground is not null}");
         }
     }
 
@@ -826,6 +858,7 @@ internal sealed class OwnedDialogWindow : Window
                 var cloak = 0;
                 Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(hwnd, 13, ref cloak, sizeof(int)));
                 _shown = true;
+                if (NeedsSimulatedMica) _refreshMicaWallpaper(true);
                 if (activate)
                 {
                     Activate();
@@ -917,7 +950,7 @@ internal sealed class OwnedDialogWindow : Window
             AppWindow.MoveAndResize(outer);
         if (!_rounded) ApplySquareRegion(hwnd, panel.Width, panel.Height);
         ApplyFrameVisuals(panel);
-        if (_confirmationBackdrop is not null) UpdateBackground();
+        if (_backdrop is not null) UpdateBackground();
         return resized;
     }
 
@@ -1229,6 +1262,7 @@ internal sealed class OwnedDialogWindow : Window
     {
         if (_releasing) return;
         _releasing = true;
+        if (_backdrop?.UseSimulatedMica == true) _refreshMicaWallpaper(false);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var owner = WinRT.Interop.WindowNative.GetWindowHandle(_owner);
         var nested = _owner is OwnedDialogWindow;
@@ -1236,12 +1270,12 @@ internal sealed class OwnedDialogWindow : Window
         var restoreOwner = _disabledOwner && (!nested || foreground == hwnd || foreground == owner);
         try
         {
-            _snapshotImage.Source = null;
-            _snapshotBounds = null;
+            Activated -= OnActivated;
+            _coverCommitLifetime.Cancel();
             _root.SetResizeCursor(0);
             DetachThemeWait();
             _outline.Dispose();
-            if (_confirmationBackdrop is { } backdrop)
+            if (_backdrop is { } backdrop)
             {
                 SystemBackdrop = null;
                 backdrop.ReleaseDetachedMaterials();
@@ -1251,6 +1285,7 @@ internal sealed class OwnedDialogWindow : Window
         }
         finally
         {
+            _coverCommitLifetime.Dispose();
             if (_disabledOwner)
             {
                 _disabledOwner = false;

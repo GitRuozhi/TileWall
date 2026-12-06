@@ -60,17 +60,14 @@ public sealed partial class ImageFrameDecoder
         try
         {
             // An existing STA is also valid for WIC. Balance only our successful COM initialization.
-            if (initialized < 0 && initialized != unchecked((int)0x80010106)) Marshal.ThrowExceptionForHR(initialized);
-            var classId = new Guid("cacaf262-9370-4615-a13b-9f5539da4c0a");
-            var interfaceId = new Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70");
-            Marshal.ThrowExceptionForHR(WicPixels.CoCreateInstance(in classId, 0, 1, in interfaceId, out factory));
-            var format = new Guid("6fddc324-4e03-4bfe-b185-3d77768dc910"); // GUID_WICPixelFormat32bppPBGRA
+            if (initialized < 0 && initialized != WicPixels.ChangedApartment) Marshal.ThrowExceptionForHR(initialized);
+            Marshal.ThrowExceptionForHR(WicPixels.CreateFactory(out factory));
             Marshal.ThrowExceptionForHR(WicPixels.Method<WicPixels.CreateBitmapFromMemory>(factory, 20)(factory,
-                checked((uint)source.Width), checked((uint)source.Height), in format,
+                checked((uint)source.Width), checked((uint)source.Height), in WicPixels.Pbgra32,
                 checked((uint)source.Width * 4), checked((uint)input.Count), inputPin.AddrOfPinnedObject() + input.Offset, out bitmap));
             Marshal.ThrowExceptionForHR(WicPixels.Method<WicPixels.CreateBitmapScaler>(factory, 11)(factory, out scaler));
             Marshal.ThrowExceptionForHR(WicPixels.Method<WicPixels.InitializeScaler>(scaler, 8)(scaler, bitmap,
-                checked((uint)width), checked((uint)height), 3)); // WICBitmapInterpolationModeFant
+                checked((uint)width), checked((uint)height), WicPixels.Fant));
             token.ThrowIfCancellationRequested();
             var outputBytes = checked((uint)output.Length);
             var outputAddress = outputPin.AddrOfPinnedObject();
@@ -84,9 +81,9 @@ public sealed partial class ImageFrameDecoder
         }
         finally
         {
-            if (scaler != 0) Marshal.Release(scaler);
-            if (bitmap != 0) Marshal.Release(bitmap);
-            if (factory != 0) Marshal.Release(factory);
+            WicPixels.Release(scaler);
+            WicPixels.Release(bitmap);
+            WicPixels.Release(factory);
             if (initialized >= 0) WicPixels.CoUninitialize();
             outputPin.Free(); inputPin.Free();
         }
@@ -105,10 +102,23 @@ public sealed partial class ImageFrameDecoder
     // order and signatures below were checked against the installed SDK's um/wincodec.h.
     private static class WicPixels
     {
+        private static readonly Guid FactoryClass = new("cacaf262-9370-4615-a13b-9f5539da4c0a");
+        private static readonly Guid FactoryInterface = new("ec5ec8a9-c395-4314-9c77-54d7a935ff70");
+        internal static readonly Guid Pbgra32 = new("6fddc324-4e03-4bfe-b185-3d77768dc910");
+        internal const int Fant = 3;
+        internal const int ChangedApartment = unchecked((int)0x80010106);
+
         [DllImport("ole32.dll")] internal static extern int CoInitializeEx(nint reserved, uint flags);
         [DllImport("ole32.dll")] internal static extern void CoUninitialize();
-        [DllImport("ole32.dll")] internal static extern int CoCreateInstance(in Guid classId, nint outer,
+        [DllImport("ole32.dll")] private static extern int CoCreateInstance(in Guid classId, nint outer,
             uint context, in Guid interfaceId, out nint instance);
+        internal static int CreateFactory(out nint factory) =>
+            CoCreateInstance(in FactoryClass, 0, 1, in FactoryInterface, out factory);
+        internal static void Release(nint instance)
+        {
+            if (instance != 0) Marshal.Release(instance);
+        }
+
         internal static T Method<T>(nint instance, int slot) where T : Delegate =>
             Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * nint.Size));
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]

@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TileWall.ApplicationModel;
+using TileWall.Core.Settings;
 using TileWall.Core.Shell;
 
 namespace TileWall.Shell.Interop;
@@ -19,6 +21,9 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
     private const int DisableVersion = 2;
     private const int InstallVersion = 3;
     private static readonly IReadOnlyList<string> Paths = ExplorerContextMenuRegistration.HandoffPaths;
+    private static readonly HashSet<string> ClassicMenuLabels = WallLanguages.Supported
+        .Select(mode => new ContextMenuUserCommand(ContextMenuUserAction.Enable, WallLanguages.ResolveTag(mode)).MenuText)
+        .ToHashSet(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions JournalOptions = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -26,6 +31,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
     };
 
     private enum EnableSource { Automatic, Settings, Installer }
+    private enum ClassicMenuOwner { Unknown, Active, MissingExecutable }
 
     private sealed record Journal(int Version, string Target, bool PackageInstalled, bool? PackageBefore,
         ExplorerMenuVerb?[]? ClassicBefore, string? Label, string? Failure = null,
@@ -37,7 +43,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
     }
 
     private sealed record RegisteredMenus(ExplorerMenuVerb?[] Classic, ExplorerMenuVerb?[] Owned,
-        bool PackageInstalled, bool? PackageOverride, string[] Unverified)
+        bool ActiveClassic, bool PackageInstalled, bool? PackageOverride, string[] Unverified)
     {
         internal bool PackageEnabled => PackageInstalled && PackageOverride != false;
         internal bool Enabled => PackageEnabled || Owned.Any(entry => entry is not null);
@@ -111,7 +117,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             var packageInstalled = observed.PackageInstalled;
             var hasOtherClassic = classic.Any(entry => entry is not null && (packaged || !IsOwnEntry(entry, executable)));
             var otherEnabled = hasOtherClassic || !packaged && observed.PackageEnabled;
-            if (automatic && (!otherEnabled || !observed.Enabled)) return new(true);
+            if (automatic && (!otherEnabled || !(observed.ActiveClassic || observed.PackageEnabled))) return new(true);
 
             if (observed.Unverified.Length != 0)
                 throw new IOException($"Unrecognized Explorer menu registration: {string.Join(", ", observed.Unverified)}");
@@ -206,7 +212,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
                 {
                     if (observed.Owned[index] is not { } entry) continue;
                     var path = Paths[index];
-                    if (registry.Read(path) != entry)
+                    if (registry.Read(path) != entry || Recognize(entry, path, out _) == ClassicMenuOwner.Unknown)
                         throw new IOException($"Explorer menu ownership changed: {path}");
                     before = RecordStarted(before, index);
                     registry.Delete(path);
@@ -333,7 +339,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
     {
         var actual = registry.Read(path);
         if (actual == original) return;
-        if (original is not null && !TryRecognize(original, path, out _))
+        if (original is not null && Recognize(original, path, out _) == ClassicMenuOwner.Unknown)
             throw new IOException($"Previous Explorer menu ownership can no longer be verified: {path}");
         if (actual is not null)
         {
@@ -401,7 +407,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             var path = Paths[index];
             var actual = registry.Read(path);
             if (actual is null) continue;
-            var owned = TryRecognize(actual, path, out var owner) && SameTarget(owner, target);
+            var owned = Recognize(actual, path, out var owner) != ClassicMenuOwner.Unknown && SameTarget(owner, target);
             var matchesExpected = desired?[index] is { } intended && actual.IsPartOf(intended);
             var matchesPrevious = previous?[index] == actual;
             if (!(matchesExpected || owned && (previous is null || matchesPrevious)))
@@ -430,7 +436,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             throw new IOException($"Unable to verify that the target menu is closed: {string.Join(", ", unverified.Distinct())}");
     }
 
-    private static void SetClassic(ExplorerContextMenuRegistry registry, ExplorerMenuVerb?[] previous,
+    private void SetClassic(ExplorerContextMenuRegistry registry, ExplorerMenuVerb?[] previous,
         ExplorerMenuVerb?[] desired, Action<int>? startChange)
     {
         for (var index = 0; index < Paths.Count; index++)
@@ -439,8 +445,10 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             var path = Paths[index];
             if (registry.Read(path) != previous[index])
                 throw new IOException($"Explorer menu ownership changed: {path}");
-            if (previous[index] is not null)
+            if (previous[index] is { } entry)
             {
+                if (Recognize(entry, path, out _) == ClassicMenuOwner.Unknown)
+                    throw new IOException($"Explorer menu ownership changed: {path}");
                 startChange?.Invoke(index);
                 registry.Delete(path);
             }
@@ -480,12 +488,18 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
     {
         var classic = ReadAll(registry);
         var owned = new ExplorerMenuVerb?[Paths.Count];
+        var activeClassic = false;
         var unverified = new List<string>();
         for (var index = 0; index < Paths.Count; index++)
         {
             if (classic[index] is not { } entry) continue;
             var path = Paths[index];
-            if (TryRecognize(entry, path, out _)) owned[index] = entry;
+            var owner = Recognize(entry, path, out _);
+            if (owner != ClassicMenuOwner.Unknown)
+            {
+                owned[index] = entry;
+                activeClassic |= owner == ClassicMenuOwner.Active;
+            }
             else
             {
                 var detail = ExplorerContextMenuRegistration.TryParseCommand(entry.Command, out var target)
@@ -494,7 +508,7 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             }
         }
         var packageInstalled = packaged || isPackageInstalled();
-        return new(classic, owned, packageInstalled, packageInstalled ? preference.ReadOverride() : null,
+        return new(classic, owned, activeClassic, packageInstalled, packageInstalled ? preference.ReadOverride() : null,
             unverified.ToArray());
     }
 
@@ -508,15 +522,35 @@ internal sealed class ExplorerContextMenuHandoff(ExplorerMenuPreference preferen
             path == ExplorerContextMenuRegistration.UrlVerbPath ? ExplorerContextMenuRegistration.UrlAppliesTo : null,
             ExplorerContextMenuRegistration.BuildCommand(target))).ToArray();
 
-    private bool TryRecognize(ExplorerMenuVerb entry, string path, out string target)
+    private ClassicMenuOwner Recognize(ExplorerMenuVerb entry, string path, out string target)
     {
         if (!entry.Unknown && ExplorerContextMenuRegistration.TryParseCommand(entry.Command, out target) &&
-            (SameTarget(target, executable) || recognizeTileWall(target)) &&
             (entry.Icon is null || entry.Icon.Equals("\"" + target + "\"", StringComparison.OrdinalIgnoreCase)) &&
             (entry.Selection is null or "Single") &&
             (entry.AppliesTo is null || path == ExplorerContextMenuRegistration.UrlVerbPath &&
-                entry.AppliesTo == ExplorerContextMenuRegistration.UrlAppliesTo)) return true;
+                entry.AppliesTo == ExplorerContextMenuRegistration.UrlAppliesTo))
+        {
+            if (SameTarget(target, executable) || recognizeTileWall(target)) return ClassicMenuOwner.Active;
+            if (IsMissingTileWallEntry(entry, path, target)) return ClassicMenuOwner.MissingExecutable;
+        }
         target = string.Empty;
+        return ClassicMenuOwner.Unknown;
+    }
+
+    private static bool IsMissingTileWallEntry(ExplorerMenuVerb entry, string path, string target)
+    {
+        if (!string.Equals(Path.GetFileName(target), "TileWall.exe", StringComparison.OrdinalIgnoreCase) ||
+            entry.Title is not { } title || title != entry.MuiVerb || !ClassicMenuLabels.Contains(title) ||
+            !string.Equals(entry.Icon, "\"" + target + "\"", StringComparison.OrdinalIgnoreCase) ||
+            entry.Selection != "Single" ||
+            entry.AppliesTo != (path == ExplorerContextMenuRegistration.UrlVerbPath
+                ? ExplorerContextMenuRegistration.UrlAppliesTo : null)) return false;
+
+        // File.Exists also returns false for denied reads. Only an unambiguous
+        // missing file or directory permits cleaning a complete classic verb.
+        try { _ = File.GetAttributes(target); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception ex) when (IsOperationError(ex)) { return false; }
         return false;
     }
 
