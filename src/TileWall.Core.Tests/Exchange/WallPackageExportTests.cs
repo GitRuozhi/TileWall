@@ -379,6 +379,25 @@ public sealed class WallPackageExportTests : IDisposable
             additionalProtectedPaths: additionalPath ? [linked] : null)).Status);
     }
 
+    [Fact]
+    public void SolidWallBackgroundProjectsANonMediaColorAndOldSettingsKeepTheRecipientColor()
+    {
+        var recipient = new WallSettings { BackgroundColor = "#123456" };
+        var sender = new WallSettings { BackgroundMode = WallBackgroundMode.SolidColor, BackgroundColor = "#ABCDEF" };
+        var restored = WallPackageSettings.Apply(WallPackageSettings.Write(sender), recipient, out var media, out _);
+        Assert.Equal(WallBackgroundMode.SolidColor, restored.BackgroundMode);
+        Assert.Equal(sender.BackgroundColor, restored.BackgroundColor);
+        Assert.Null(media);
+
+        var oldSettings = Encoding.UTF8.GetBytes("{\"backgroundMode\":1}");
+        var imported = WallPackageSettings.Apply(oldSettings, recipient, out _, out _);
+        Assert.Equal(WallBackgroundMode.Mica, imported.BackgroundMode);
+        Assert.Equal(recipient.BackgroundColor, imported.BackgroundColor);
+
+        var invalid = Encoding.UTF8.GetBytes("{\"backgroundMode\":3}");
+        Assert.Throws<InvalidDataException>(() => WallPackageSettings.Apply(invalid, recipient, out _, out _));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -397,6 +416,7 @@ public sealed class WallPackageExportTests : IDisposable
             {
                 ShowGrid = true, WindowedColumns = 3, WindowedRows = 12, WindowedViewportWidthDip = 800,
                 BackgroundMode = WallBackgroundMode.Custom, BackgroundMedia = asset.Reference, BackgroundImagePath = senderImagePath,
+                BackgroundColor = "#123ABC",
             },
             Lanes = [new() { Groups = [new() { Id = "g", Members = [new ClockMember
                 { Id = "clock", LocalBounds = new(0, 0, 2, 2), Images = new() { Kind = MemberImageSourceKind.None } }] }] }],
@@ -432,6 +452,7 @@ public sealed class WallPackageExportTests : IDisposable
             Assert.Equal(recipient.Settings.ManualWindowedViewportWidthDip, settings.ManualWindowedViewportWidthDip);
             Assert.Null(settings.BackgroundImagePath);
             Assert.Equal(asset.Reference, settings.BackgroundMedia);
+            Assert.Equal(proposed.Settings.BackgroundColor, settings.BackgroundColor);
             var prepared = await import.PrepareResourcesAsync([], [], includeSettings: true);
             Assert.Equal(asset.Reference, Assert.Single(prepared.MediaAssets).Reference);
             var receiver = new WallStore(files, new FakeLinkFileService(files), Path.Combine(_directory, "settings-receiver"));

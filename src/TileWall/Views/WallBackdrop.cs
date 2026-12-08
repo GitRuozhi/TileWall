@@ -142,6 +142,12 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
     internal static Color SolidBackgroundColor(bool dark) => dark
         ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243);
 
+    private static readonly Color DefaultSolidColor = WallSurface.ParseColor(
+        WallSettings.DefaultSolidBackgroundColor, SolidBackgroundColor(dark: false));
+
+    internal static Color ResolveSolidColor(string? value) =>
+        WallSurface.ParseColor(value is { Length: 7 } ? value : null, DefaultSolidColor);
+
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
     {
         base.OnTargetConnected(connectedTarget, xamlRoot);
@@ -373,10 +379,11 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
                 ? WallBackgroundMode.Mica : _mode;
             var supported = selected == WallBackgroundMode.Acrylic ? acrylicSupported
                 : selected == WallBackgroundMode.Mica && MicaController.IsSupported();
-            var fallback = useSnapshot || selected != WallBackgroundMode.Custom;
+            var explicitCover = selected is WallBackgroundMode.Custom or WallBackgroundMode.SolidColor;
+            var fallback = useSnapshot || !explicitCover;
             // Prepare the replacement before any old target/source is detached.
             // A missing or invalid snapshot uses the existing readable solid plane.
-            if (reduced || selected == WallBackgroundMode.Custom || _selectedMaterial?.Mode != selected)
+            if (reduced || explicitCover || _selectedMaterial?.Mode != selected)
             {
                 NotifyFallbackChanged(fallback, reduced);
                 if (_selectedMaterial is not null && WaitForFallbackCommit is { } waitForCommit &&
@@ -396,7 +403,7 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
                 if (BackdropTrace.Enabled) TraceDiagnostic("Residence kept beneath opaque snapshot");
                 return;
             }
-            var material = !reduced && selected != WallBackgroundMode.Custom && supported ? GetMaterial(selected) : null;
+            var material = !reduced && supported ? GetMaterial(selected) : null;
             if (!ReferenceEquals(material, _selectedMaterial)) DisableSelectedMaterial();
             foreach (var slot in _materials.Values)
             {

@@ -19,7 +19,7 @@ public sealed class ExplorerContextMenuHandoffTests
     public void InstallationTakesOverKnownClassicAndStoreMenusBeforeReturningSuccess()
     {
         var fixture = new Fixture();
-        fixture.Registry.Write(FileVerbPath, Verb(FileVerbPath, PortableExe, OldLabel));
+        fixture.Registry.SeedMixedCaseFileVerb(Verb(FileVerbPath, PortableExe, OldLabel));
         fixture.Registry.Write(LegacyInternetShortcutVerbPath, Verb(LegacyInternetShortcutVerbPath, PortableExe, OldLabel));
         fixture.Registry.BeforeDelete = _ => Assert.False(fixture.Preference.ReadOverride());
 
@@ -177,14 +177,28 @@ public sealed class ExplorerContextMenuHandoffTests
 
     private sealed class MemoryRegistry : ExplorerContextMenuRegistry
     {
-        private readonly Dictionary<string, Dictionary<string, string>> _keys = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<string, string>> _keys = new(StringComparer.OrdinalIgnoreCase);
         internal Action<string>? BeforeDelete { get; set; }
         internal Func<string, bool>? SkipValue { get; set; }
+
+        internal void SeedMixedCaseFileVerb(ExplorerMenuVerb verb)
+        {
+            CreateKey(FileVerbPath);
+            SetString(FileVerbPath, "", verb.Title!);
+            SetString(FileVerbPath, "MUIVERB", verb.MuiVerb!);
+            SetString(FileVerbPath, "Icon", verb.Icon!);
+            SetString(FileVerbPath, "MultiSelectModel", verb.Selection!);
+            var command = FileVerbPath + @"\Command";
+            CreateKey(command);
+            SetString(command, "", verb.Command!);
+        }
 
         protected override Key? ReadKey(string path)
         {
             if (!_keys.TryGetValue(path, out var values)) return null;
-            var children = _keys.ContainsKey(path + @"\command") ? new[] { "command" } : [];
+            var prefix = path + @"\";
+            var children = _keys.Keys.Where(key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .Select(key => key[prefix.Length..]).Where(name => !name.Contains('\\')).ToArray();
             return new(children, values);
         }
 
@@ -195,7 +209,7 @@ public sealed class ExplorerContextMenuHandoffTests
             _keys.Remove(path);
         }
 
-        protected override void CreateKey(string path) => _keys.Add(path, new(StringComparer.Ordinal));
+        protected override void CreateKey(string path) => _keys.Add(path, new(StringComparer.OrdinalIgnoreCase));
 
         protected override void SetString(string path, string name, string value)
         {

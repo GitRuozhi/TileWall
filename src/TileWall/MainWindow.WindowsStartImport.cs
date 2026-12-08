@@ -16,16 +16,16 @@ public sealed partial class MainWindow
     internal bool HasPendingWindowsStartInvitation { get; private set; }
     internal event Action? WindowsStartInvitationReady;
 
-    internal async Task OfferWindowsStartImportAsync()
+    internal async Task OfferWindowsStartImportAsync(SecondaryWallWindow? origin)
     {
-        if (!HasPendingWindowsStartInvitation || !AppWindow.IsVisible || _modal || !CanProcessExternalImport ||
+        if (!HasPendingWindowsStartInvitation || !(origin?.IsVisible ?? AppWindow.IsVisible) || _modal || !CanProcessExternalImport ||
             _windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return;
 
-        HasPendingWindowsStartInvitation = false;
         WindowsStartImportResult? result = null;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
+            HasPendingWindowsStartInvitation = false;
             var dialog = new WindowsStartImportInvitation(DialogOwner, ImportWindowsStartAsync);
             ActiveDialog = dialog;
             result = await dialog.ShowAsync();
@@ -39,8 +39,7 @@ public sealed partial class MainWindow
 
         if (result is not null && !_windowClosing && !ShutdownStarted)
         {
-            if (result.Failed) Status(result.Message);
-            else TransientStatus(result.Message);
+            ReportWallStatus(result.Message, origin, result.Failed ? FeedbackKind.Failure : FeedbackKind.Information);
         }
     }
 

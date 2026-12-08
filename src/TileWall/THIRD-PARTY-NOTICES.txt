@@ -15,6 +15,12 @@ MIT License. See Licenses\InnoSetupChineseTranslationLicense.txt.
 Source: https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation
 Snapshot: 1ff90acc4ed4aee82b1cda43253243deee3daed4.
 
+Microsoft Detours 4.0.1 (experimental Start menu interception in the x64 development build)
+Copyright (c) Microsoft Corporation. All rights reserved.
+MIT License. See Licenses\DetoursLicense.txt.
+Source: https://github.com/microsoft/Detours/tree/e4bfd6b03e50de46b47abfbd1e46b384f0c5f833
+Statically linked from the detours, disasm and modules source files.
+
 AsmResolver 6.0.1
 Copyright © 2016-2026 Washi
 MIT License. See Licenses\AsmResolverLicense.txt.

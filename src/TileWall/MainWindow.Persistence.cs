@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     private bool PersistenceWriteBlocked => _persistencePending || _persistenceAdmissionClosed || _openingWall;
     private bool LayoutMutationBlocked => PersistenceWriteBlocked || _userMutationReservations != 0;
     private bool CanAcceptBackgroundWrite => !PersistenceWriteBlocked && _userMutationReservations == 0 &&
-        !_modal && !_resizing && _gesture.Phase == GesturePhase.Idle && !Surface.HasActiveTitleEdit &&
+        !_modal && !_resizing && !WallPointerGestureActive && !WallTitleEditActive &&
         !_viewBlocked && _hasDocument && !_windowClosing && !ShutdownStarted && AppWindow.IsVisible;
     internal bool PersistenceBusy => PersistenceInteractionBlocked;
     internal void TraceExit(string stage) => TraceInput("Exit " + stage);
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
         IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool background = false,
         bool useWelcomeIconDefaults = false, bool allowInteraction = false, bool layoutDrop = false,
-        ImportOperation? importOperation = null, bool initializeRecentSeeds = false)
+        ImportOperation? importOperation = null, bool initializeRecentSeeds = false, bool prepareFormalMedia = true)
     {
         Task<string?> Reject(string error, string reason)
         {
@@ -104,7 +104,7 @@ public sealed partial class MainWindow
         Surface.IsHitTestVisible = !_viewBlocked && !PersistenceInteractionBlocked;
         UpdateResizeZones();
         var operation = CommitProposalAsyncCore(proposal, changes, settle, preparedMedia, expectedEntrySha256, managedGalleries,
-            useWelcomeIconDefaults, layoutDrop, importOperation, initializeRecentSeeds);
+            useWelcomeIconDefaults, layoutDrop, importOperation, initializeRecentSeeds, prepareFormalMedia);
         _pendingPersistence = operation.IsCompleted ? null : operation;
         return operation;
     }
@@ -112,14 +112,14 @@ public sealed partial class MainWindow
     private async Task<string?> CommitProposalAsyncCore(WallProposal proposal,
         IReadOnlyList<EntryChange>? changes, Action<string?>? settle, IReadOnlyList<PreparedMediaAsset>? preparedMedia,
         IReadOnlyDictionary<string, string>? expectedEntrySha256, IReadOnlyList<PreparedManagedGallery>? managedGalleries,
-        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation, bool initializeRecentSeeds)
+        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation, bool initializeRecentSeeds, bool prepareFormalMedia)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         string? error = null;
         WallSessionResult? result = null;
         try
         {
-            var prepareMedia = !layoutDrop || DropNeedsMediaPreparation(proposal.Document);
+            var prepareMedia = prepareFormalMedia && (!layoutDrop || DropNeedsMediaPreparation(proposal.Document));
             var media = prepareMedia
                 ? await PrepareFormalMediaAsync(proposal, changes, Scale, useWelcomeIconDefaults)
                 : (Proposal: proposal, Assets: Array.Empty<PreparedMediaAsset>());

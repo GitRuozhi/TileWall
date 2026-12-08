@@ -107,7 +107,6 @@ internal sealed class ImportDialog : IWallDialogSession
     private readonly StatusOverlay _galleryFeedback = new();
     private CandidateRow? _shownGalleryWarning;
     private (string Message, FeedbackKind Kind) _statusState;
-    private readonly StackPanel _options = new() { Spacing = 6 };
     private readonly ContentControl _optionsHost;
     private readonly ItemsRepeater _repeater = new() { HorizontalCacheLength = .5, VerticalCacheLength = .5 };
     private readonly ImportPreviewLayout _previewLayout = new();
@@ -201,7 +200,12 @@ internal sealed class ImportDialog : IWallDialogSession
         sizes.Children.Add(_small); sizes.Children.Add(_medium);
         FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll,
             _exportSettings, _importSettings, _exportGalleries, _filter];
-        _optionsHost = new ContentControl { Content = VisualStyles.Card(_options), HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+        var options = new StackPanel { Spacing = 6 };
+        var selection = new StackPanel { Spacing = 6 };
+        var optionCards = new StackPanel { Spacing = 8 };
+        optionCards.Children.Add(VisualStyles.Card(options));
+        optionCards.Children.Add(VisualStyles.Card(selection));
+        _optionsHost = new ContentControl { Content = optionCards, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
         foreach (var row in _statisticRows)
         {
             for (var column = 0; column < 4; column++) row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -255,7 +259,11 @@ internal sealed class ImportDialog : IWallDialogSession
             _rightWidth = e.NewSize.Width;
             UpdateStatisticLayout();
         };
-        for (var index = 0; index < values.Length; index++) AddOption(index, values[index]);
+        for (var index = 0; index < values.Length; index++)
+        {
+            var value = values[index];
+            AddOption(value == _selectAll || value == _filter ? selection : options, index, value);
+        }
         _dialog = new ContentDialog { XamlRoot = (owner.Content as FrameworkElement)?.XamlRoot, Content = page, DefaultButton = ContentDialogButton.None };
         _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48; _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         OwnedDialogWindow.EnablePageChrome(_dialog, page);
@@ -2237,12 +2245,12 @@ internal sealed class ImportDialog : IWallDialogSession
         "INVALID_SOURCE_GEOMETRY" or "MEMBER_SIZE_LIMIT" or "SOURCE_LAYOUT_LIMIT" => "Import.LayoutRejected",
         "CacheInvalid" or "CacheWriteFailed" => "Import.CacheUnavailable", "RefreshFailed" => "Import.RefreshFailed", _ => "Import.SourceUnavailable",
     });
-    private void AddOption(int index, FrameworkElement value)
+    private void AddOption(StackPanel cardRows, int index, FrameworkElement value)
     {
         var row = _rightWidth >= 310
             ? VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 92, gap: 8)
             : VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 0, gap: 6);
-        _options.Children.Add(row);
+        cardRows.Children.Add(row);
         if (!_showUnavailableControls && value != _exportSettings && value != _importSettings && value != _exportGalleries)
             UnavailableControls.WatchRow(row, value);
     }

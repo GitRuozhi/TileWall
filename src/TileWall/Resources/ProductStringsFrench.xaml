@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">Une demande d’ajout externe attend d’être importée.</x:String>
   <x:String x:Key="Wall.QueueFull">La file d’ajout est pleine. Réessayez plus tard par petits lots.</x:String>
   <x:String x:Key="Wall.Resize">Redimensionner le mur par colonnes et lignes entières</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">Vous faites glisser une tuile sur l’écran secondaire. Les autres tuiles ne se déplaceront pas automatiquement.</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">Vous faites glisser un groupe sur l’écran secondaire. Les autres groupes ne se déplaceront pas automatiquement.</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">Pour redimensionner le mur en faisant glisser son bord, utilisez l’écran principal.</x:String>
   <x:String x:Key="Wall.ResizeSettled">Mur : {0} colonnes, {1} lignes.</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">Raccourci non enregistré. Affichez le mur depuis la zone de notification.</x:String>
   <x:String x:Key="Entry.PickerFailed">Échec de la sélection du fichier : {0}</x:String>
@@ -372,6 +375,8 @@
   <x:String x:Key="Settings.Acrylic">Acrylique</x:String>
   <x:String x:Key="Settings.Mica">Mica</x:String>
   <x:String x:Key="Settings.Custom">Personnalisé</x:String>
+  <x:String x:Key="Settings.SolidColor">Couleur unie</x:String>
+  <x:String x:Key="Settings.BackgroundColor">Choisir la couleur d’arrière-plan</x:String>
   <x:String x:Key="Settings.Transparency">Transparence de l’arrière-plan</x:String>
   <x:String x:Key="Settings.FullScreen">Mode plein écran</x:String>
   <x:String x:Key="Settings.FullScreenLabel">Plein écran</x:String>
@@ -635,6 +640,9 @@
   <x:String x:Key="Import.ExportConflict">La destination a changé pendant l’exportation ou la publication n’a pas pu être confirmée. Son contenu précédent est conservé ici : {0}. Vérifiez ce fichier avant de le restaurer ou de le conserver.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Choisissez un ZIP de sortie</x:String>
   <x:String x:Key="Recycle.Title">Corbeille</x:String>
+  <x:String x:Key="Recycle.Clear">Vider la corbeille</x:String>
+  <x:String x:Key="Recycle.ClearConfirm">Supprimer définitivement les {0} éléments de la corbeille de TileWall ? Une fois la corbeille vidée, ces éléments ne pourront plus être restaurés depuis celle-ci.</x:String>
+  <x:String x:Key="Recycle.ClearedCount">La corbeille a été vidée et {0} éléments ont été supprimés.</x:String>
   <x:String x:Key="Settings.RecycleRecoveryHint">Les vignettes désépinglées sont placées dans Importer et exporter → Corbeille, où vous pouvez les restaurer.</x:String>
   <x:String x:Key="Recycle.Empty">La corbeille est vide.</x:String>
   <x:String x:Key="Recycle.SelectFirst">Sélectionnez d’abord un élément.</x:String>
@@ -705,6 +713,9 @@
   <x:String x:Key="Settings.TaskbarStartReplacementHelp">Un clic gauche local complet sur un bouton Win de la barre des tâches principale ou secondaire bascule TileWall. Les raccourcis personnalisés restent inchangés. Les clics injectés à distance, le clic droit, le tactile et le stylet conservent le comportement système.</x:String>
   <x:String x:Key="Settings.ReplaceStartMenu">Remplacer les touches Win du clavier</x:String>
   <x:String x:Key="Settings.StartReplacementHelp">Appuyez uniquement sur l’une des touches Win physiques pour basculer TileWall. Lorsque l’interception est active, les deux raccourcis personnalisés ouvrent le menu Démarrer de Windows. Ctrl+Échap conserve le comportement système.</x:String>
+  <x:String x:Key="Settings.InterceptSystemStartMenu">Intercepter le menu Démarrer du système</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">TileWall s’ouvre à chaque demande d’ouverture du menu Démarrer de Windows. Activer cette option désactive les deux options liées aux touches Win.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">Cette version de TileWall ne peut pas intercepter le menu Démarrer de Windows sur ce PC.</x:String>
   <x:String x:Key="Common.ActionUnavailable">Cette action n’est pas disponible. Vérifiez le mode et les options actuels.</x:String>
   <x:String x:Key="Import.SelectionEmpty">Sélectionnez d’abord un élément disponible.</x:String>
   <x:String x:Key="Import.NoSelectableItems">Aucun élément sélectionnable ne correspond au filtre actuel.</x:String>
@@ -965,7 +976,7 @@
     <x:String x:Key="Wall.CaptureRead">L’image du bureau n’a pas pu être lue.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Les arrière-plans des écrans n’ont pas pu être recadrés.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Impossible de préparer l’arrière-plan acrylique simulé.</x:String>
-    <x:String x:Key="Search.Input">Filtrer les vignettes. Entrée ouvre la recherche.</x:String>
+    <x:String x:Key="Search.Input">Filtrer les vignettes</x:String>
     <x:String x:Key="Search.DragHandle">Faire glisser pour déplacer le composant de filtre et de recherche</x:String>
     <x:String x:Key="Search.Component">Filtrer et rechercher</x:String>
     <x:String x:Key="Search.Compact">Étroit</x:String>

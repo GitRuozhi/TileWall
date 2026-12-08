@@ -31,6 +31,8 @@ public sealed partial class MainWindow
     private WorkAreaRect _lastEnvironmentWork;
     private WorkAreaRect _lastEnvironmentScreen;
     private OwnedDialogWindow? _dialogHost;
+    private SecondaryWallWindow? _modalOrigin;
+    internal bool SecondaryModalActive => _modalOrigin is not null;
     private TaskCompletionSource? _modalClosed;
     private Window DialogOwner => _dialogHost ?? throw new InvalidOperationException("No modal host is active.");
 
@@ -41,8 +43,8 @@ public sealed partial class MainWindow
     internal bool SettingsPersistenceBlocked => !_hasDocument || _session.ResultUnknown ||
         _session.RequiresReopen || _session.RecoveryBlocked;
     internal event Action? HideRequested;
-    internal event Action? AutomaticHideRequested;
-    internal event Action? SettingsRequested;
+    internal event Action<nint>? AutomaticHideRequested;
+    internal event Action<SecondaryWallWindow?>? SettingsRequested;
     internal event Action? DialogClosed;
     internal event Action? DialogOpened;
 
@@ -147,7 +149,7 @@ public sealed partial class MainWindow
             if (!inSession)
             {
                 UpdateWindowZOrder(foregroundInSession: false);
-                AutomaticHideRequested?.Invoke();
+                AutomaticHideRequested?.Invoke(foreground);
             }
         });
     }
@@ -243,6 +245,7 @@ public sealed partial class MainWindow
 
     internal void CancelTransientState([CallerMemberName] string reason = "")
     {
+        CancelSecondaryPointerGesture();
         TerminateGesture();
         CancelResize(reason);
         if (_viewportTransition is { AutomaticHeight: true } or { ResizeSettlement: true }) StopViewportTransition();
@@ -250,7 +253,7 @@ public sealed partial class MainWindow
     }
 
     internal string? FinishActiveTitleEditForExit() =>
-        ActiveDialog is null ? Surface.FinishActiveTitleEdit(save: true) : null;
+        ActiveDialog is null ? FinishWallTitleEdits() : null;
 
     internal void RefreshProductStrings()
     {
@@ -311,23 +314,25 @@ public sealed partial class MainWindow
     internal async Task OpenSettingsAsync(Func<SettingsDialogState> read,
         Func<WallSettings, bool, PreparedMediaAsset?, Task<SettingsDialogState>> apply,
         Func<int, bool, Task>? hotKeyRecordingChanged = null,
-        Func<bool, Task<SettingsDialogState>>? retryStartReplacement = null, Action? resetData = null)
+        Func<bool, Task<SettingsDialogState>>? retryStartReplacement = null, Action? resetData = null,
+        SecondaryWallWindow? origin = null)
     {
         if (PersistenceInteractionBlocked || _modal || !_hasDocument) return;
         try
         {
-            if (!await BeginModalAsync()) return;
-            var dialog = new SettingsDialog(DialogOwner, _images, ExplorerContextMenu, read, apply, hotKeyRecordingChanged, retryStartReplacement,
+            if (!await BeginModalAsync(origin)) return;
+            var dialog = new SettingsDialog(DialogOwner, _images, ExplorerContextMenu, read, apply,
+                ReadSettingsRecycleBinAsync, ClearSettingsRecycleBinAsync, hotKeyRecordingChanged, retryStartReplacement,
                 token => InitializeWelcomeWallAsync(fresh: false, token), ImportWindowsStartAsync, OpenLogDirectory,
                 OpenUserDataDirectory, resetData);
             ActiveDialog = dialog;
             await dialog.ShowAsync();
         }
-        catch (Exception ex) { Status(ex.Message); }
+        catch (Exception ex) { ReportWallStatus(ex.Message, origin); }
         finally { EndModal(); }
     }
 
-    private async Task CreateClockAsync(string? groupId, int lane)
+    private async Task CreateClockAsync(string? groupId, int lane, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         var clock = new ClockMember
@@ -338,12 +343,12 @@ public sealed partial class MainWindow
         await QueueUserMutationAsync(() =>
         {
             var error = AddDefaultMember(clock, groupId, lane);
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private Task CreateCalendarAsync(string? groupId, int lane)
+    private Task CreateCalendarAsync(string? groupId, int lane, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return Task.CompletedTask;
         return QueueUserMutationAsync(() =>
@@ -353,16 +358,16 @@ public sealed partial class MainWindow
                 Id = $"calendar-{Guid.NewGuid():N}",
                 LocalBounds = MemberSizeRules.TileBounds(CalendarComponentRules.DefaultSize),
             }, groupId, lane);
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private async Task<bool> BeginModalAsync()
+    private async Task<bool> BeginModalAsync(SecondaryWallWindow? origin = null)
     {
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
-        var titleError = Surface.FinishActiveTitleEdit(save: true);
-        if (titleError is not null) { Status(titleError); return false; }
+        var titleError = FinishWallTitleEdits();
+        if (titleError is not null) { ReportWallStatus(titleError, origin); return false; }
         CancelSearchHandoff();
         // A tray-opened page can be the first visible TileWall window. Reuse the
         // hidden capture entry before creating/showing its host; F preparation
@@ -370,9 +375,11 @@ public sealed partial class MainWindow
         CaptureBackdropBeforeShow();
         _modalClosed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _modal = true;
+        _modalOrigin = origin;
         YieldDeferredReclamation();
         UpdateWallHitTesting();
         Surface.ClearTransientInteraction();
+        foreach (var wall in _secondaryWalls.Values) wall.Surface.ClearTransientInteraction();
         UpdateNativeSizingRegion(); // Remove the opt-in native edge before any asynchronous dialog setup.
         UpdatePuzzleGate();
         CancelTransientState();
@@ -380,7 +387,8 @@ public sealed partial class MainWindow
         await WaitForUserMutationsAsync();
         await DrainPersistenceAsync();
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
-        _dialogHost = new OwnedDialogWindow(this, () => ActiveDialog?.RequestDismiss(), QueueMicaWallpaperRefresh);
+        if (origin is { IsVisible: false }) return false;
+        _dialogHost = new OwnedDialogWindow((Window?)origin ?? this, () => ActiveDialog?.RequestDismiss(), QueueMicaWallpaperRefresh);
         RefreshDialogAppearance();
         _dialogHost.Activated += (_, _) => QueueAutomaticHideCheck("DialogActivated");
         await _dialogHost.InitializeAsync();
@@ -401,6 +409,7 @@ public sealed partial class MainWindow
             ActiveDialog = null;
             _dialogHost?.Release();
             _dialogHost = null;
+            _modalOrigin = null;
             QueueMicaWallpaperRefresh(recheck: false);
             _modal = false;
             UpdateWallHitTesting();
@@ -421,7 +430,12 @@ public sealed partial class MainWindow
 
     internal Task WaitForModalClosedAsync() => _modalClosed?.Task ?? Task.CompletedTask;
 
-    private void UpdateWallHitTesting() => WallRoot.IsHitTestVisible = !_modal && !PersistenceInteractionBlocked;
+    private void UpdateWallHitTesting()
+    {
+        var enabled = !_modal && !PersistenceInteractionBlocked;
+        WallRoot.IsHitTestVisible = enabled;
+        foreach (var wall in _secondaryWalls.Values) wall.SetInteractionEnabled(enabled && CanShowSecondaryWalls);
+    }
 
     internal void QueueEnvironmentRefresh(bool observeDisplay = false)
     {

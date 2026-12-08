@@ -47,6 +47,8 @@ internal sealed class StartButtonLocator : IAsyncDisposable
 {
     public const int RefreshIntervalMilliseconds = 500;
     public const int SnapshotLifetimeMilliseconds = 1500;
+    private const int AutoHideProbeIntervalMilliseconds = 16;
+    private const int EmptyObservationRetryMilliseconds = 100;
     private readonly object _lifecycle = new();
     private readonly AutoResetEvent _refresh = new(false);
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -187,6 +189,8 @@ internal sealed class StartButtonLocator : IAsyncDisposable
             if (!dpi.IsSet) throw new StartButtonLocatorException(StartButtonLocatorFailure.NativeQueryFailed);
             using var automation = new StartButtonAutomationInterop.Session();
             var startupTimeoutRetried = false;
+            IReadOnlyList<Native.Taskbar> hiddenTaskbars = [];
+            long publishedEpoch = -1;
             while (Volatile.Read(ref _stopping) == 0)
             {
                 try
@@ -197,6 +201,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                     var taskbars = Native.FindExplorerTaskbars();
                     ValidateTaskbarContinuity(taskbars);
                     var candidates = new List<Candidate>();
+                    List<Native.Taskbar>? observedHidden = null;
                     var pendingAutoHideCount = 0;
                     foreach (var taskbar in taskbars)
                     {
@@ -223,11 +228,20 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                             if (buttons.Count == 0)
                             {
                                 // A single empty UIA observation is not proof that Explorer no longer has
-                                // a Start button. Confirm once, without publishing partial/guessed targets.
-                                // The existing snapshot still has its original expiry and native hit guards.
-                                _refresh.WaitOne(100);
-                                if (Cancelled()) throw new OperationCanceledException();
-                                buttons = automation.ReadButtons(taskbar.Window, taskbar.ProcessId, Cancelled);
+                                // a Start button. On a confirmed reveal, retry sooner within the original wait budget.
+                                var revealed = publishedEpoch == epoch && hiddenTaskbars.Any(hidden =>
+                                    hidden.Window == taskbar.Window && hidden.ProcessId == taskbar.ProcessId)
+                                    && Native.IsFullyOnMonitor(taskbar.Window, taskbar.Bounds);
+                                var deadline = Environment.TickCount64 + EmptyObservationRetryMilliseconds;
+                                do
+                                {
+                                    var remaining = deadline - Environment.TickCount64;
+                                    _refresh.WaitOne(revealed ? (int)Math.Clamp(remaining, 0, AutoHideProbeIntervalMilliseconds)
+                                        : EmptyObservationRetryMilliseconds);
+                                    if (Cancelled()) throw new OperationCanceledException();
+                                    buttons = automation.ReadButtons(taskbar.Window, taskbar.ProcessId, Cancelled);
+                                }
+                                while (revealed && buttons.Count == 0 && Environment.TickCount64 < deadline);
                             }
                         }
                         catch (StartButtonLocatorException error)
@@ -240,9 +254,10 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                         if (buttons.Count == 0 && Native.IsHiddenAutoHideTaskbar(current))
                         {
                             // Win11 can remove the button provider while the taskbar is hidden.
-                            // Keep keyboard admission ready, but publish no guessed mouse target.
+                            // Discovery is ready for this hidden taskbar, with no capture target.
                             // Revealing this taskbar must pass the normal UIA identity checks again.
                             pendingAutoHideCount++;
+                            (observedHidden ??= []).Add(current);
                             continue;
                         }
                         if (buttons.Count == 0) throw new StartButtonLocatorException(StartButtonLocatorFailure.ButtonUnrecognized,
@@ -262,9 +277,14 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                         var canCapture = button.IsEnabled && !button.IsOffscreen && taskbar.Bounds.Intersect(button.Bounds).IsValid
                             && Native.IsFullyOnMonitor(taskbar.Window, taskbar.Bounds) && Native.IsWindowVisible(taskbar.Window);
                         candidates.Add(new(taskbar.Window, taskbar.ProcessId, button, taskbar.Bounds, canCapture, nativeWholeButton));
+                        if (!canCapture && Native.IsHiddenAutoHideTaskbar(current)) (observedHidden ??= []).Add(current);
                     }
 
-                    Publish(epoch, readTick, taskbars, candidates, pendingAutoHideCount);
+                    if (Publish(epoch, readTick, taskbars, candidates, pendingAutoHideCount))
+                    {
+                        hiddenTaskbars = observedHidden is null ? [] : observedHidden;
+                        publishedEpoch = epoch;
+                    }
                 }
                 catch (StartButtonLocatorException error) when (
                     (error.Code is StartButtonLocatorFailure.TaskbarUnavailable or StartButtonLocatorFailure.AutomationUnavailable
@@ -288,7 +308,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                     Invalidate();
                 }
 
-                _refresh.WaitOne(RefreshIntervalMilliseconds);
+                WaitForObservation(hiddenTaskbars, publishedEpoch);
             }
         }
         catch (Exception error)
@@ -305,6 +325,26 @@ internal sealed class StartButtonLocator : IAsyncDisposable
         {
             _ready.TrySetCanceled();
             _finished.TrySetResult();
+        }
+    }
+
+    private void WaitForObservation(IReadOnlyList<Native.Taskbar> hiddenTaskbars, long publishedEpoch)
+    {
+        if (hiddenTaskbars.Count == 0 || Interlocked.Read(ref _epoch) != publishedEpoch)
+        {
+            _refresh.WaitOne(RefreshIntervalMilliseconds);
+            return;
+        }
+
+        // Poll native geometry only for verified hidden auto-hide trays. The UIA scan
+        // resumes as soon as a tray is fully available, or at the normal refresh interval.
+        var deadline = Environment.TickCount64 + RefreshIntervalMilliseconds;
+        while (Volatile.Read(ref _stopping) == 0 && Interlocked.Read(ref _epoch) == publishedEpoch)
+        {
+            foreach (var tray in hiddenTaskbars)
+                if (Native.NeedsAutoHideRefresh(tray)) return;
+            var remaining = deadline - Environment.TickCount64;
+            if (remaining <= 0 || _refresh.WaitOne((int)Math.Min(remaining, AutoHideProbeIntervalMilliseconds))) return;
         }
     }
 
@@ -330,14 +370,14 @@ internal sealed class StartButtonLocator : IAsyncDisposable
             context: "Explorer taskbar windows or processes changed after discovery.");
     }
 
-    private void Publish(long epoch, long readTick, IReadOnlyList<Native.Taskbar> taskbars, List<Candidate> candidates,
+    private bool Publish(long epoch, long readTick, IReadOnlyList<Native.Taskbar> taskbars, List<Candidate> candidates,
         int pendingAutoHideCount)
     {
         StartButtonSnapshot snapshot;
         lock (_lifecycle)
         {
-            if (Volatile.Read(ref _stopping) != 0 || Interlocked.Read(ref _epoch) != epoch) return;
-            if (candidates.Count + pendingAutoHideCount != taskbars.Count) return;
+            if (Volatile.Read(ref _stopping) != 0 || Interlocked.Read(ref _epoch) != epoch) return false;
+            if (candidates.Count + pendingAutoHideCount != taskbars.Count) return false;
             // A locator lifetime belongs to this confirmed set. Explorer replacement or
             // monitor/taskbar additions/removals require a fresh preparation.
             if (_publishedTaskbars.Length == 0)
@@ -355,6 +395,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
         }
 
         if (snapshot.Generation == CurrentSnapshot.Generation && Volatile.Read(ref _stopping) == 0) SnapshotChanged?.Invoke(snapshot);
+        return true;
     }
 
     /// <summary>Win32 declarations for taskbar discovery and physical hit validation.</summary>
@@ -472,6 +513,14 @@ internal sealed class StartButtonLocator : IAsyncDisposable
             var monitor = MonitorFromWindow(window, 2); // MONITOR_DEFAULTTONEAREST
             var info = new MonitorInformation { Size = (uint)Marshal.SizeOf<MonitorInformation>() };
             return monitor != 0 && GetMonitorInfoW(monitor, ref info) && info.Monitor.ToPhysical().Contains(rectangle);
+        }
+
+        internal static bool NeedsAutoHideRefresh(Taskbar hidden)
+        {
+            if (!GetWindowRect(hidden.Window, out var rectangle)) return true;
+            var bounds = rectangle.ToPhysical();
+            return bounds != hidden.Bounds && (!bounds.IsValid ||
+                IsWindowVisible(hidden.Window) && IsFullyOnMonitor(hidden.Window, bounds));
         }
 
         internal static bool IsHiddenAutoHideTaskbar(Taskbar taskbar)

@@ -299,7 +299,7 @@ public sealed partial class MainWindow
         _pendingCommittedScrollAnchor = null;
         if (_windowClosing || !_hasDocument || _viewBlocked || !_committedScrollExpanded ||
             !next.Settings.ExpandColumns || WallScroll.HorizontalScrollMode != ScrollMode.Enabled ||
-            _resizing || _gesture.Phase != ApplicationModel.GesturePhase.Idle ||
+            _resizing || WallPointerGestureActive ||
             _committedScrollGeometry is not { } previous || Surface.Geometry is not { } displayed)
             return null;
 
@@ -356,7 +356,7 @@ public sealed partial class MainWindow
 
     private bool CommittedScrollAnchorIsCurrent(CommittedScrollAnchor anchor) =>
         !_windowClosing && _hasDocument && !_viewBlocked && WallScroll.HorizontalScrollMode == ScrollMode.Enabled &&
-        !_resizing && _gesture.Phase == ApplicationModel.GesturePhase.Idle &&
+        !_resizing && !WallPointerGestureActive &&
         anchor.Revision == _scrollAnchorRevision && _session.Current.Generation == anchor.Generation &&
         Scale == anchor.RasterizationScale && Settings.ExpandColumns;
 

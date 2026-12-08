@@ -15,5 +15,5 @@ internal sealed class ImportCandidateCover : Grid
     }
 
     internal void SetReason(string? reason, FrameworkElement preview, FrameworkElement? host = null) =>
-        HoverTip.Set(this, reason, hoverRegion: preview, decorationHost: host);
+        HoverTip.Set(this, reason, hoverRegion: preview, decorationHost: host, isTile: true);
 }

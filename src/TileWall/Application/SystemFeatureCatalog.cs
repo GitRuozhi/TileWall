@@ -14,7 +14,11 @@ internal static class SystemFeatureCatalog
 {
     private sealed record Definition(string Id, string NameKey, string Target,
         int MinimumBuild = 10240, int MaximumBuild = int.MaxValue, string? Hardware = null,
-        bool RequiresProfessionalEdition = false);
+        string? Windows11Target = null, string? SnapIn = null, string? SnapInExtension = null);
+
+    private const string LocalGroupPolicySnapIn = "{8FC0B734-A0E1-11D1-A7D3-0000F87571E3}";
+    private const string SecuritySettingsExtension = "{803E14A0-B4FB-11D0-A0D0-00A0C90F574B}";
+    private const string MmcPolicyPath = @"Software\Policies\Microsoft\MMC";
 
     // Shell's registered canonical names resolve redirection and per-instance identity.
     private static readonly Definition[] Locations =
@@ -107,7 +111,7 @@ internal static class SystemFeatureCatalog
         new("work-school", "Catalog.Settings.work-school", "ms-settings:workplace"),
         new("other-users", "Catalog.Settings.other-users", "ms-settings:otherusers"),
         new("account-sync", "Catalog.Settings.account-sync", "ms-settings:sync", MaximumBuild: 21999),
-        new("backup", "Catalog.Settings.backup", "ms-settings:backup", 22000),
+        new("backup", "Catalog.Settings.backup", "ms-settings:backup", Windows11Target: "ms-settings:sync"),
         new("apps", "Catalog.Settings.apps", "ms-settings:appsfeatures"),
         new("default-apps", "Catalog.Settings.default-apps", "ms-settings:defaultapps"),
         new("apps-websites", "Catalog.Settings.apps-websites", "ms-settings:appsforwebsites", 14393),
@@ -196,14 +200,15 @@ internal static class SystemFeatureCatalog
         new("windows-features", "Catalog.Tool.windows-features", "OptionalFeatures.exe"),
         new("optimize", "Catalog.Tool.optimize", "dfrgui.exe"),
         new("cleanup", "Catalog.Tool.cleanup", "cleanmgr.exe"),
-        new("group-policy", "Catalog.Tool.group-policy", "gpedit.msc", RequiresProfessionalEdition: true),
-        new("security-policy", "Catalog.Tool.security-policy", "secpol.msc", RequiresProfessionalEdition: true),
-        new("local-users", "Catalog.Tool.local-users", "lusrmgr.msc", RequiresProfessionalEdition: true),
+        new("group-policy", "Catalog.Tool.group-policy", "gpedit.msc", SnapIn: LocalGroupPolicySnapIn),
+        new("security-policy", "Catalog.Tool.security-policy", "secpol.msc",
+            SnapIn: LocalGroupPolicySnapIn, SnapInExtension: SecuritySettingsExtension),
+        new("local-users", "Catalog.Tool.local-users", "lusrmgr.msc", SnapIn: "{5D6179C8-17EC-11D1-9AA9-00C04FD8FE93}"),
         new("user-certificates", "Catalog.Tool.user-certificates", "certmgr.msc"),
         new("machine-certificates", "Catalog.Tool.machine-certificates", "certlm.msc"),
         new("firewall", "Catalog.Tool.firewall", "WF.msc"),
         new("component-services", "Catalog.Tool.component-services", "comexp.msc"),
-        new("print-management", "Catalog.Tool.print-management", "printmanagement.msc", RequiresProfessionalEdition: true),
+        new("print-management", "Catalog.Tool.print-management", "printmanagement.msc", SnapIn: "{D06342BD-9057-4673-B43A-0E9BBBE99F11}"),
         new("odbc", "Catalog.Tool.odbc", "odbcad32.exe"),
         new("directx", "Catalog.Tool.directx", "dxdiag.exe"),
         new("advanced-system", "Catalog.Tool.advanced-system", "SystemPropertiesAdvanced.exe"),
@@ -308,21 +313,25 @@ internal static class SystemFeatureCatalog
             token.ThrowIfCancellationRequested();
             bool? hardware = definition.Hardware switch { "wifi" => hasWifi, "battery" => hasBattery, _ => true };
             var applicable = build >= definition.MinimumBuild && build <= definition.MaximumBuild && hardware != false;
-            var available = applicable && hardware == true && RegisteredUrlProtocols.IsSupported(definition.Target);
-            result.Add(CreateEntry(NativeImportCatalog.Key("system|settings|" + definition.Id), Name(definition), definition.Target,
+            var target = build >= 22000 ? definition.Windows11Target ?? definition.Target : definition.Target;
+            var available = applicable && hardware == true && RegisteredUrlProtocols.IsSupported(target);
+            result.Add(CreateEntry(NativeImportCatalog.Key("system|settings|" + definition.Id), Name(definition), target,
                 NativeImportTarget.Uri, SettingsGroups[definition.Id], false,
                 error: !applicable ? "SourceNotApplicable" : available ? null : "SourceUnavailable"));
         }
-        var professionalTools = HasProfessionalToolsEdition();
+        var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var mmc = Path.Combine(systemDirectory, "mmc.exe");
+        var hasMmc = File.Exists(mmc) && string.Equals(ShellItemCatalog.AssociationValue(".msc", false, 2), mmc,
+            StringComparison.OrdinalIgnoreCase); // ASSOCSTR_EXECUTABLE
         foreach (var definition in Tools)
         {
             token.ThrowIfCancellationRequested();
-            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), definition.Target);
-            string? error = definition.RequiresProfessionalEdition && !professionalTools ? "SourceUnavailable" : null;
-            try { if ((File.GetAttributes(path) & FileAttributes.Directory) != 0) error = "SourceUnavailable"; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { error = "SourceUnavailable"; }
+            var path = Path.Combine(systemDirectory, definition.Target);
+            var available = File.Exists(path) &&
+                (definition.SnapIn is null || (hasMmc && IsMmcSnapInAvailable(definition.SnapIn))) &&
+                (definition.SnapInExtension is null || IsMmcSnapInAvailable(definition.SnapInExtension));
             result.Add(CreateEntry(NativeImportCatalog.Key("system|tool|" + definition.Id), Name(definition), path,
-                NativeImportTarget.Path, ToolGroups[definition.Id], false, error: error));
+                NativeImportTarget.Path, ToolGroups[definition.Id], false, error: available ? null : "SourceUnavailable"));
         }
         AddShell(new("run", "Catalog.Location.run", "shell:::{2559A1F3-21D7-11D4-BDAF-00C04F60B9F0}"), ToolGroups["run"]);
         // The main integration verifies this native protocol actually presents taskbar Search, not Explorer search.
@@ -418,27 +427,22 @@ internal static class SystemFeatureCatalog
     private static bool? HasBattery() => GetSystemPowerStatus(out var status) && status.BatteryFlag != 255
         ? (status.BatteryFlag & 128) == 0 : null;
 
-    private static bool HasProfessionalToolsEdition()
+    private static bool IsMmcSnapInAvailable(string id)
     {
-        // GetProductInfo uses SDK PRODUCT_* values, not localized registry product names.
-        // This is a conservative desktop-edition gate, followed by the tool's actual file check.
-        // Home/Core/Starter, unknown SKUs and a failed query cannot enable these snap-ins.
-        // It does not prove optional features, policy or a tool's runtime availability.
-        if (!GetProductInfo(10, 0, 0, 0, out var product)) return false;
-        return product is
-            0x30 or 0x31 or                         // PROFESSIONAL / PROFESSIONAL_N
-            0xA1 or 0xA2 or 0xA4 or 0xA5 or         // PRO_WORKSTATION[_N] / PRO_FOR_EDUCATION[_N]
-            0x79 or 0x7A or                         // EDUCATION / EDUCATION_N
-            0x04 or 0x1B or 0x48 or 0x54 or         // ENTERPRISE[_N] / their evaluation editions
-            0x7D or 0x7E or 0x81 or 0x82 or         // ENTERPRISE_S[_N] / their evaluation editions
-            0x8C or 0x8D or 0xAB or 0xAC;           // ENTERPRISE_SUBSCRIPTION[_N] / ENTERPRISEG[N]
-    }
+        try
+        {
+            using var policies = Registry.CurrentUser.OpenSubKey(MmcPolicyPath);
+            using var policy = policies?.OpenSubKey(id);
+            var restriction = policy?.GetValue("Restrict_Run");
+            if (restriction is 1 || (restriction is not 0 && policies?.GetValue("RestrictToPermittedSnapins") is 1))
+                return false;
 
-    // Windows SDK 10.0.26100.0: SysInfoApi.h GetProductInfo / WinNT.h PRODUCT_*.
-    // https://learn.microsoft.com/windows/win32/api/sysinfoapi/nf-sysinfoapi-getproductinfo
-    [DllImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetProductInfo(uint major, uint minor, uint servicePackMajor, uint servicePackMinor, out uint product);
+            using var registration = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\MMC\SnapIns\" + id);
+            using var server = Registry.ClassesRoot.OpenSubKey(@"CLSID\" + id + @"\InprocServer32");
+            return registration is not null && server?.GetValue(null) is string module && File.Exists(module);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException) { return false; }
+    }
 
     // Windows SDK 10.0.26100.0, WinBase.h: SYSTEM_POWER_STATUS / GetSystemPowerStatus.
     [StructLayout(LayoutKind.Sequential)]

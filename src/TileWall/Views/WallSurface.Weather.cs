@@ -39,7 +39,7 @@ public sealed partial class WallSurface
         PresentWeatherAccessibility(button, view);
         _weatherViews.Add(member.Id, view);
         _memberInteractions[member.Id] = WallMemberVisualFactory.ConfigureInteraction(button, wrapper, corners);
-        if (!IsSecondaryView) AttachMemberContextMenu(button, member);
+        AttachMemberContextMenu(button, member);
         button.Click += (_, _) =>
         {
             if (_searchNonMatches?.Contains(member.Id) != true) MemberInvoked?.Invoke(member.Id);

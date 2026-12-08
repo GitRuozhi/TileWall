@@ -4,6 +4,7 @@ using TileWall.Core.Shell;
 using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
+using TileWall.Shell.Interop;
 using TileWall.Views;
 
 namespace TileWall;
@@ -13,6 +14,7 @@ public sealed partial class MainWindow
     private MenuStartView _menuStart = null!;
     private MenuStartStateStore? _menuStateStore;
     private Task? _menuStateWrite;
+    private readonly Dictionary<string, MenuGroupExpansion> _secondaryMenuExpansions = new(StringComparer.OrdinalIgnoreCase);
     private bool _menuImagesActive;
 
     private void InitializeMenuStart()
@@ -53,6 +55,47 @@ public sealed partial class MainWindow
             try { store.Write(ids); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { AppLog.Warn("MenuStart", $"UI preference could not be saved: {ex.GetType().Name}"); }
+            return true;
+        });
+    }
+
+    internal IReadOnlyList<string> ReadSecondaryMenuExpansion(DisplayMonitor display)
+    {
+        var deviceName = display.DeviceName.Trim();
+        if (deviceName.Length == 0)
+        {
+            AppLog.Warn("MenuStart", "Secondary UI preference has no display device name.");
+            return _menuStart.ExpandedGroups;
+        }
+        if (_secondaryMenuExpansions.TryGetValue(deviceName, out var cached)) return cached.Expanded;
+
+        var initial = new MenuGroupExpansion(_menuStart.ExpandedGroups);
+        if (_menuStateStore is { } store)
+        {
+            try { initial = store.ReadSecondary(deviceName, initial.Expanded); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            { AppLog.Warn("MenuStart", $"Secondary UI preference could not be read: {ex.GetType().Name}"); }
+        }
+        _secondaryMenuExpansions[deviceName] = initial;
+        return initial.Expanded;
+    }
+
+    internal void SaveSecondaryMenuExpansion(DisplayMonitor display, IReadOnlyList<string> ids)
+    {
+        var deviceName = display.DeviceName.Trim();
+        if (deviceName.Length == 0)
+        {
+            AppLog.Warn("MenuStart", "Secondary UI preference has no display device name.");
+            return;
+        }
+        var expansion = new MenuGroupExpansion(ids);
+        _secondaryMenuExpansions[deviceName] = expansion;
+        if (_storageExecutor is not { } executor || _menuStateStore is not { } store) return;
+        _menuStateWrite = executor.ExecuteAsync(() =>
+        {
+            try { store.WriteSecondary(deviceName, expansion.Expanded); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { AppLog.Warn("MenuStart", $"Secondary UI preference could not be saved: {ex.GetType().Name}"); }
             return true;
         });
     }

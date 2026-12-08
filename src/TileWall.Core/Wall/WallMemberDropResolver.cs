@@ -6,6 +6,8 @@ internal static class WallMemberDropResolver
 {
     public static DipRect DragBounds(DipPoint pointer, DipPoint grabOffset, GridSize size, WallMetrics metrics) =>
         new(pointer.X - grabOffset.X, pointer.Y - grabOffset.Y, metrics.WidthOf(size.Columns), metrics.HeightOf(size.Rows));
+
+    public static int GridRow(double y, WallMetrics metrics) => (int)Math.Floor((y - metrics.TopMargin) / metrics.Pitch + .5);
 }
 
 /// <summary>The member's single snapped footprint in the gesture's original logical grid.</summary>
@@ -18,7 +20,7 @@ internal sealed class WallMemberDropSession
 
     private readonly WallDocument _document;
     private readonly string _memberId, _sourceId, _newGroupId;
-    private readonly bool _sourceDisappears;
+    private readonly bool _sourceDisappears, _requireFreeSpace;
     private readonly GridSize _size;
     private readonly GridRect _originalBounds;
     private readonly WallMemberDropSlot _originalSlot;
@@ -26,12 +28,14 @@ internal sealed class WallMemberDropSession
     private readonly GroupRows[] _groups;
     private WallMemberDropSlot? _displayedSlot;
 
-    public WallMemberDropSession(WallDocument document, string memberId, string newGroupId, WallMetrics metrics)
+    public WallMemberDropSession(WallDocument document, string memberId, string newGroupId, WallMetrics metrics,
+        bool requireFreeSpace = false)
     {
         _document = document;
         _memberId = memberId;
         _newGroupId = newGroupId;
         _metrics = metrics;
+        _requireFreeSpace = requireFreeSpace;
         var source = document.Lanes.SelectMany(lane => lane.Groups)
             .Single(group => group.Members.Any(member => member.Id == memberId));
         _sourceId = source.Id;
@@ -42,8 +46,8 @@ internal sealed class WallMemberDropSession
         _groups = document.Lanes.SelectMany((lane, index) => lane.Groups.Select(group =>
         {
             var placement = geometry.Groups.Single(placed => placed.GroupId == group.Id);
-            var title = GridRow(placement.TitleBounds.Y);
-            var members = GridRow(placement.TitleBounds.Y + metrics.TitleHeight + metrics.TitleToMembersGap);
+            var title = WallMemberDropResolver.GridRow(placement.TitleBounds.Y, metrics);
+            var members = WallMemberDropResolver.GridRow(placement.TitleBounds.Y + metrics.TitleHeight + metrics.TitleToMembersGap, metrics);
             var occupied = group.Members.Where(member => member.Id != memberId)
                 .Select(member => member.LocalBounds.Bottom).DefaultIfEmpty(0).Max();
             return new GroupRows(group.Id, index, title, members, members + (document.Settings.LayoutLocked
@@ -74,7 +78,7 @@ internal sealed class WallMemberDropSession
             column = candidateColumn;
         }
 
-        var row = GridRow(dragged.Y);
+        var row = WallMemberDropResolver.GridRow(dragged.Y, _metrics);
         if (_displayedSlot is { } displayed && displayed.LaneIndex == lane &&
             Math.Abs(dragged.Y - _metrics.TopMargin - displayed.Bounds.Row * _metrics.Pitch) <=
                 _metrics.Pitch / 2 + _metrics.Gap)
@@ -83,6 +87,12 @@ internal sealed class WallMemberDropSession
     }
 
     public MoveMemberAction Resolve(WallMemberDropSlot slot)
+    {
+        var action = ResolveTarget(slot);
+        return _requireFreeSpace ? action with { RequireFreeSpace = true, SnappedSlot = slot } : action;
+    }
+
+    private MoveMemberAction ResolveTarget(WallMemberDropSlot slot)
     {
         if (slot == _originalSlot)
             return new(_document.Generation, _memberId, _originalBounds, _sourceId);
@@ -108,6 +118,4 @@ internal sealed class WallMemberDropSession
     }
 
     public void SetDisplayed(WallMemberDropSlot? slot) => _displayedSlot = slot;
-
-    private int GridRow(double y) => (int)Math.Floor((y - _metrics.TopMargin) / _metrics.Pitch + .5);
 }

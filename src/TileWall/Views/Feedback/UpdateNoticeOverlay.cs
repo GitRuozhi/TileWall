@@ -8,7 +8,7 @@ internal sealed class UpdateNoticeOverlay : StatusOverlay
     private static readonly TimeSpan DisplayDuration = TimeSpan.FromSeconds(32);
     private UpdateChannel _channel;
 
-    internal UpdateNoticeOverlay()
+    internal UpdateNoticeOverlay() : base(followWallStyle: true)
     {
         SetAutomationIds("wall-update-notice", "wall-update-notice-dismiss");
     }

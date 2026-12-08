@@ -43,6 +43,8 @@ internal static class WallPackageSettings
             ["activateTaskbar"] = settings.ActivateTaskbar,
             ["runAtLogin"] = settings.RunAtLogin,
         };
+        if (settings.BackgroundColor is { } color)
+            fields.Add("backgroundColor", color);
         if (settings.BackgroundMode == WallBackgroundMode.Custom)
             fields.Add("backgroundMedia", settings.BackgroundMedia);
         return WallPackageJson.Serialize(fields);
@@ -68,6 +70,7 @@ internal static class WallPackageSettings
             VisualStyle = Read("visualStyle", recipient.VisualStyle),
             ThemeMode = Read("themeMode", recipient.ThemeMode),
             BackgroundMode = Read("backgroundMode", recipient.BackgroundMode),
+            BackgroundColor = Read("backgroundColor", recipient.BackgroundColor),
             BackgroundTransparency = Read("backgroundTransparency", recipient.BackgroundTransparency),
             AlwaysOnTop = Read("alwaysOnTop", recipient.AlwaysOnTop),
             StayVisibleOnFocusLoss = Read("stayVisibleOnFocusLoss", recipient.StayVisibleOnFocusLoss),
@@ -89,6 +92,10 @@ internal static class WallPackageSettings
             ActivateTaskbar = Read("activateTaskbar", recipient.ActivateTaskbar),
             RunAtLogin = Read("runAtLogin", recipient.RunAtLogin),
         };
+        settings = settings.NormalizeStartInputPreferences();
+        if (settings.BackgroundMode == WallBackgroundMode.SolidColor && fields.TryGetProperty("backgroundMode", out _) &&
+            !fields.TryGetProperty("backgroundColor", out _))
+            throw new InvalidDataException("Package settings require an explicit solid wall background color.");
         packageBackground = null;
         if (fields.TryGetProperty("backgroundMedia", out var background))
         {

@@ -62,6 +62,7 @@ public sealed partial class MainWindow
             _ => WallRoot.ActualTheme,
         };
         var background = _accessibilitySettings.HighContrast ? _appearanceSettings.GetColorValue(UIColorType.Background)
+            : settings.BackgroundMode == WallBackgroundMode.SolidColor ? WallBackdrop.ResolveSolidColor(settings.BackgroundColor)
             : WallBackdrop.SolidBackgroundColor(theme == ElementTheme.Dark);
         var scene = new Canvas
         {

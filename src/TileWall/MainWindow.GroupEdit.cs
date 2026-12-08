@@ -13,12 +13,12 @@ public sealed partial class MainWindow
     private StartGroup? FindEditedGroup(string id) =>
         Document.Lanes.SelectMany(lane => lane.Groups).FirstOrDefault(group => group.Id == id);
 
-    private async Task EditGroupAsync(string id)
+    private async Task EditGroupAsync(string id, SecondaryWallWindow? origin)
     {
         if (_modal || _viewBlocked || !_hasDocument || PersistenceInteractionBlocked) return;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
             if (FindEditedGroup(id) is not { Members.Count: > 0 } group) return;
             var generation = Document.Generation;
             var dialog = new GroupEditorDialog(DialogOwner, group, Settings, _metrics, _puzzles.FrameFor,
@@ -27,7 +27,7 @@ public sealed partial class MainWindow
             ActiveDialog = dialog;
             await dialog.ShowAsync();
         }
-        catch (Exception ex) { Status(string.Format(ProductStrings.Get("Wall.EditFailed"), ex.Message)); }
+        catch (Exception ex) { ReportWallStatus(string.Format(ProductStrings.Get("Wall.EditFailed"), ex.Message), origin); }
         finally { EndModal(); }
     }
 

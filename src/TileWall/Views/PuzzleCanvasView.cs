@@ -162,7 +162,7 @@ public sealed class PuzzleCanvasView : Canvas
                 var showCue = WallMemberVisualFactory.ConfigurePreviewHover(content, content.CornerRadius);
                 _partitionHover.Add((hover, immediate) => { showCue(hover, immediate); SetTitleHover(hover); });
                 _previewPartitions.Add(content);
-                HoverTip.Set(content, _previewTargetTip, hoverRegion: _previewTipRegion);
+                HoverTip.Set(content, _previewTargetTip, hoverRegion: _previewTipRegion, isTile: true);
             }
             SetLeft(part, x);
             SetTop(part, y);
@@ -197,7 +197,7 @@ public sealed class PuzzleCanvasView : Canvas
         if (_previewTargetTip == text && _previewTipRegion == hoverRegion) return;
         _previewTargetTip = text;
         _previewTipRegion = hoverRegion;
-        foreach (var partition in _previewPartitions) HoverTip.Set(partition, text, hoverRegion: hoverRegion);
+        foreach (var partition in _previewPartitions) HoverTip.Set(partition, text, hoverRegion: hoverRegion, isTile: true);
     }
 
     internal void SetTargetCommand(string? command)

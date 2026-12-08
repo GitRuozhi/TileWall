@@ -29,18 +29,29 @@ public static class WallJson
                 property.Name.Equals("activateTaskbar", StringComparison.OrdinalIgnoreCase)))
                 throw new JsonException("Taskbar activation requires the current wall schema.");
             if (document.SchemaVersion < WallDocument.CurrentSchemaVersion && settingsJson.EnumerateObject().Any(property =>
+                property.Name.Equals("interceptSystemStartMenu", StringComparison.OrdinalIgnoreCase)))
+                throw new JsonException("System Start menu interception requires wall schema 6.");
+            if (document.SchemaVersion < WallDocument.CurrentSchemaVersion && settingsJson.EnumerateObject().Any(property =>
                 property.Name.Equals("defaultTileBackground", StringComparison.OrdinalIgnoreCase) ||
                 property.Name.Equals("defaultTileBackgroundColor", StringComparison.OrdinalIgnoreCase)))
                 throw new JsonException("Initial tile background requires the current wall schema.");
+            if (document.SchemaVersion < WallDocument.CurrentSchemaVersion &&
+                (document.Settings.BackgroundMode == WallBackgroundMode.SolidColor || settingsJson.EnumerateObject().Any(property =>
+                    property.Name.Equals("backgroundColor", StringComparison.OrdinalIgnoreCase))))
+                throw new JsonException("Solid wall background requires wall schema 6.");
             document = document with { Settings = ReadStartInputPreferences(document.Settings, settingsJson, caseInsensitive: true) };
         }
         return ValidateAndFreeze(document);
     }
 
-    internal static WallSettings ReadStartInputPreferences(WallSettings settings, JsonElement json, bool caseInsensitive = false) =>
-        json.EnumerateObject().Any(property => property.Name.Equals("redirectTaskbarStartButton",
-            caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            ? settings : settings with { RedirectTaskbarStartButton = settings.ReplaceStartMenu };
+    internal static WallSettings ReadStartInputPreferences(WallSettings settings, JsonElement json, bool caseInsensitive = false)
+    {
+        var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!json.EnumerateObject().Any(property => property.Name.Equals("redirectTaskbarStartButton", comparison)))
+            settings = settings with { RedirectTaskbarStartButton = settings.ReplaceStartMenu };
+
+        return settings.NormalizeStartInputPreferences();
+    }
 
     internal static WallDocument ValidateAndFreeze(WallDocument document)
     {

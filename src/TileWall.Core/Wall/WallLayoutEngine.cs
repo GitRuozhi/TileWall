@@ -17,9 +17,16 @@ public sealed record AddBatchAction(long ExpectedGeneration,
     IReadOnlyList<AddBatchItem> Items) : WallAction(ExpectedGeneration);
 /// <summary>GroupInsertIndex is interpreted after removal of a now-empty source group.</summary>
 public sealed record MoveMemberAction(long ExpectedGeneration, string MemberId, GridRect TargetBounds,
-    string? TargetGroupId, int LaneIndex = 0, int GroupInsertIndex = 0, string? NewGroupId = null) : WallAction(ExpectedGeneration);
+    string? TargetGroupId, int LaneIndex = 0, int GroupInsertIndex = 0, string? NewGroupId = null) : WallAction(ExpectedGeneration)
+{
+    internal bool RequireFreeSpace { get; init; }
+    internal WallMemberDropSlot? SnappedSlot { get; init; }
+}
 /// <summary>GroupInsertIndex is interpreted after removal of the moving group.</summary>
-public sealed record MoveGroupAction(long ExpectedGeneration, string GroupId, int LaneIndex, int GroupInsertIndex) : WallAction(ExpectedGeneration);
+public sealed record MoveGroupAction(long ExpectedGeneration, string GroupId, int LaneIndex, int GroupInsertIndex) : WallAction(ExpectedGeneration)
+{
+    internal bool RequireFreeSpace { get; init; }
+}
 public sealed record AddRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId, int LaneIndex = 0,
     int GroupInsertIndex = 0) : WallAction(ExpectedGeneration);
 public sealed record RemoveRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId) : WallAction(ExpectedGeneration);
@@ -154,7 +161,7 @@ public static partial class WallLayoutEngine
                 rejection = MoveMember(lanes, move, current.Rows, metrics);
                 break;
             case MoveGroupAction moveGroup:
-                rejection = MoveGroup(lanes, moveGroup);
+                rejection = MoveGroup(lanes, moveGroup, current.Rows, metrics);
                 break;
             case AddRecentlyUsedGroupAction addRecent:
                 rejection = AddRecentlyUsedGroup(lanes, inactive, addRecent,
@@ -208,7 +215,9 @@ public static partial class WallLayoutEngine
             proposed = proposed with { Rows = Math.Max(proposed.Rows, Math.Min(MaxRows, requiredRows)) };
         }
 
-        var capacity = FitCapacity(ref proposed, requiredHeight, action is not ResizeWallAction,
+        var allowCompression = action is not (ResizeWallAction or MoveMemberAction { RequireFreeSpace: true } or
+            MoveGroupAction { RequireFreeSpace: true });
+        var capacity = FitCapacity(ref proposed, requiredHeight, allowCompression,
             workWidthDip, workHeightDip, metrics, out var capacityDetail);
         if (capacity != WallRejection.None) return Reject(capacity, capacityDetail);
 
@@ -347,6 +356,10 @@ public static partial class WallLayoutEngine
                 errors.Add("SETTINGS_TILE_BACKGROUND_COLOR");
             if (document.Settings.BackgroundTransparency is < 0 or > 100)
                 errors.Add("SETTINGS_TRANSPARENCY");
+            var backgroundColor = document.Settings.BackgroundColor;
+            if ((backgroundColor is not null || document.Settings.BackgroundMode == WallBackgroundMode.SolidColor) &&
+                (backgroundColor is not { Length: 7 } || !MemberPresentationRules.IsColor(backgroundColor)))
+                errors.Add("SETTINGS_WALL_BACKGROUND_COLOR");
             if (document.Settings.BackgroundMode == WallBackgroundMode.Custom && document.Settings.BackgroundMedia is null &&
                 string.IsNullOrWhiteSpace(document.Settings.BackgroundImagePath))
                 errors.Add("SETTINGS_BACKGROUND_PATH");
@@ -498,7 +511,7 @@ public static partial class WallLayoutEngine
                 var title = new DipRect(x, y, metrics.LaneWidth, metrics.TitleHeight);
                 var membersY = y + metrics.TitleHeight + metrics.TitleToMembersGap;
                 var occupiedRows = EffectiveGroupRows(group);
-                var groupHeight = metrics.TitleHeight + metrics.TitleToMembersGap + metrics.HeightOf(occupiedRows);
+                var groupHeight = GroupHeight(occupiedRows, metrics);
                 var members = MemberLayoutOrder.Order(group.Members).Select(m => new MemberPlacement(m.Id,
                     metrics.MemberRect(m.LocalBounds, x, membersY))).ToArray();
                 positions.Add(new GroupPlacement(group.Id, laneIndex, title,
@@ -576,10 +589,12 @@ public static partial class WallLayoutEngine
     {
         var height = metrics.TopMargin + metrics.Margin;
         foreach (var group in groups)
-            height += metrics.TitleHeight + metrics.TitleToMembersGap +
-                metrics.HeightOf(EffectiveGroupRows(group)) + metrics.GroupGap;
+            height += GroupHeight(EffectiveGroupRows(group), metrics) + metrics.GroupGap;
         return groups.Count > 0 ? height - metrics.GroupGap : height;
     }
+
+    private static double GroupHeight(int rows, WallMetrics metrics) =>
+        metrics.TitleHeight + metrics.TitleToMembersGap + metrics.HeightOf(rows);
 
     private static WallRejection ReplaceMember(List<List<StartGroup>> lanes, ReplaceMemberAction action,
         WallDocument current, double workWidthDip, double workHeightDip, WallMetrics metrics)
@@ -708,11 +723,17 @@ public static partial class WallLayoutEngine
         var source = lanes[sourceLane][sourceGroup];
         var remaining = source.Members.Where(m =>
             !string.Equals(m.Id, action.MemberId, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (remaining.Length == 0 && source.ReservedRows is null &&
-            !string.Equals(source.Id, action.TargetGroupId, StringComparison.OrdinalIgnoreCase))
+        var sameGroup = string.Equals(source.Id, action.TargetGroupId, StringComparison.OrdinalIgnoreCase);
+        var removeSource = remaining.Length == 0 && source.ReservedRows is null && !sameGroup;
+        if (action.RequireFreeSpace)
+        {
+            var sourceRows = removeSource ? (int?)null : Math.Max(source.ReservedRows ?? 0, GroupContentRows(remaining));
+            var freeSpace = CheckMemberDropSpace(lanes, action, member, source, sourceRows, currentRows, metrics);
+            if (freeSpace != WallRejection.None) return freeSpace;
+        }
+        if (removeSource)
             lanes[sourceLane].RemoveAt(sourceGroup);
         else lanes[sourceLane][sourceGroup] = source with { Members = remaining };
-        var sameGroup = string.Equals(source.Id, action.TargetGroupId, StringComparison.OrdinalIgnoreCase);
         var moved = WithBounds(member, action.TargetBounds);
         if (member.ImportSource is not null)
         {
@@ -835,21 +856,30 @@ public static partial class WallLayoutEngine
         return best;
     }
 
-    private static WallRejection MoveGroup(List<List<StartGroup>> lanes, MoveGroupAction action)
+    private static WallRejection MoveGroup(List<List<StartGroup>> lanes, MoveGroupAction action,
+        int currentRows, WallMetrics metrics)
     {
         var location = FindGroup(lanes, action.GroupId);
         if (location is null) return WallRejection.ObjectNotFound;
         if (action.LaneIndex < 0 || action.LaneIndex >= MaxColumns) return WallRejection.InvalidAction;
         var (sourceLane, sourceIndex) = location.Value;
         var group = lanes[sourceLane][sourceIndex];
+        var targetCount = action.LaneIndex < lanes.Count ? lanes[action.LaneIndex].Count : 0;
+        if (action.LaneIndex == sourceLane) targetCount--;
+        if (action.GroupInsertIndex < 0 || action.GroupInsertIndex > targetCount) return WallRejection.InvalidAction;
+        if (action.RequireFreeSpace)
+        {
+            var positions = DropGroupPositions(lanes, action.LaneIndex, group, null, metrics);
+            var (top, bottom) = DropGap(positions, action.GroupInsertIndex, currentRows, metrics);
+            if (!FitsDropHeight(top, GroupHeight(EffectiveGroupRows(group), metrics), bottom))
+                return WallRejection.NoSpace;
+        }
         var changedPosition = action.LaneIndex != sourceLane || action.GroupInsertIndex != sourceIndex;
         if (group.ImportSource is not null && changedPosition)
             group = group with { UserClaimed = true };
         lanes[sourceLane].RemoveAt(sourceIndex);
         while (action.LaneIndex >= lanes.Count) lanes.Add([]);
-        var target = lanes[action.LaneIndex];
-        if (action.GroupInsertIndex < 0 || action.GroupInsertIndex > target.Count) return WallRejection.InvalidAction;
-        target.Insert(action.GroupInsertIndex, group);
+        lanes[action.LaneIndex].Insert(action.GroupInsertIndex, group);
         return WallRejection.None;
     }
 

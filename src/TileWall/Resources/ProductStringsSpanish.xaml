@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">Una solicitud de adición externa está esperando para importarse.</x:String>
   <x:String x:Key="Wall.QueueFull">La cola de adición está llena. Prueba con lotes más pequeños más tarde.</x:String>
   <x:String x:Key="Wall.Resize">Arrastra para cambiar el tamaño del panel por columnas y filas completas</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">Estás arrastrando un mosaico en la pantalla secundaria. Los demás mosaicos no se apartarán automáticamente.</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">Estás arrastrando un grupo en la pantalla secundaria. Los demás grupos no se apartarán automáticamente.</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">Para cambiar el tamaño del panel arrastrando el borde, usa la pantalla principal.</x:String>
   <x:String x:Key="Wall.ResizeSettled">Panel: {0} columnas, {1} filas.</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">El atajo no está registrado. Usa la bandeja del sistema para mostrar el panel.</x:String>
   <x:String x:Key="Entry.PickerFailed">Error al seleccionar archivo: {0}</x:String>
@@ -372,6 +375,8 @@
   <x:String x:Key="Settings.Acrylic">Acrílico</x:String>
   <x:String x:Key="Settings.Mica">Mica</x:String>
   <x:String x:Key="Settings.Custom">Personalizado</x:String>
+  <x:String x:Key="Settings.SolidColor">Color sólido</x:String>
+  <x:String x:Key="Settings.BackgroundColor">Elegir color de fondo</x:String>
   <x:String x:Key="Settings.Transparency">Transparencia del fondo</x:String>
   <x:String x:Key="Settings.FullScreen">Modo de pantalla completa</x:String>
   <x:String x:Key="Settings.FullScreenLabel">Pantalla completa</x:String>
@@ -639,6 +644,9 @@ Nuevo destino:
   <x:String x:Key="Import.ExportConflict">El destino cambió durante la exportación o no se pudo confirmar la publicación. Su contenido anterior se conserva en: {0}. Comprueba este archivo antes de restaurarlo o conservarlo.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Elegir ZIP de salida</x:String>
   <x:String x:Key="Recycle.Title">Papelera de reciclaje</x:String>
+  <x:String x:Key="Recycle.Clear">Vaciar la papelera de reciclaje</x:String>
+  <x:String x:Key="Recycle.ClearConfirm">¿Eliminar permanentemente {0} elementos de la papelera de reciclaje de TileWall? Después de vaciarla, no se podrán restaurar desde la papelera.</x:String>
+  <x:String x:Key="Recycle.ClearedCount">Se ha vaciado la papelera de reciclaje. Se han eliminado {0} elementos.</x:String>
   <x:String x:Key="Settings.RecycleRecoveryHint">Los mosaicos desanclados van a Importar y exportar → Papelera de reciclaje, donde puedes restaurarlos.</x:String>
   <x:String x:Key="Recycle.Empty">La papelera de reciclaje está vacía.</x:String>
   <x:String x:Key="Recycle.SelectFirst">Selecciona primero un elemento.</x:String>
@@ -709,6 +717,9 @@ Nuevo destino:
   <x:String x:Key="Settings.TaskbarStartReplacementHelp">Completa un clic izquierdo con el ratón local en un botón Win de la barra de tareas principal o secundaria para mostrar u ocultar TileWall. Los atajos personalizados no cambian. Los clics remotos inyectados, el clic derecho y la entrada táctil o con lápiz conservan el comportamiento del sistema.</x:String>
   <x:String x:Key="Settings.ReplaceStartMenu">Sustituir teclas Win del teclado</x:String>
   <x:String x:Key="Settings.StartReplacementHelp">Pulsa solo una de las teclas Win físicas para mostrar u ocultar TileWall. Mientras se interceptan las teclas, ambos atajos personalizados abren el menú Inicio de Windows. Ctrl+Esc mantiene el comportamiento del sistema.</x:String>
+  <x:String x:Key="Settings.InterceptSystemStartMenu">Interceptar el menú Inicio del sistema</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">TileWall se abre cada vez que se solicita abrir el menú Inicio de Windows. Al activar esta opción, se desactivan las dos opciones de las teclas Win.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">Esta compilación de TileWall no puede interceptar el menú Inicio de Windows en este PC.</x:String>
   <x:String x:Key="Common.ActionUnavailable">Esta acción no está disponible. Comprueba el modo y las opciones actuales.</x:String>
   <x:String x:Key="Import.SelectionEmpty">Selecciona primero un elemento disponible.</x:String>
   <x:String x:Key="Import.NoSelectableItems">No hay elementos seleccionables que coincidan con el filtro actual.</x:String>
@@ -969,7 +980,7 @@ Nuevo destino:
     <x:String x:Key="Wall.CaptureRead">No se pudo leer la imagen del escritorio.</x:String>
     <x:String x:Key="Wall.CaptureCrop">No se pudieron recortar los fondos de las pantallas.</x:String>
     <x:String x:Key="Wall.CapturePresentation">No se pudo preparar el fondo acrílico simulado.</x:String>
-    <x:String x:Key="Search.Input">Filtra mosaicos. Pulsa Intro para buscar.</x:String>
+    <x:String x:Key="Search.Input">Filtrar mosaicos</x:String>
     <x:String x:Key="Search.DragHandle">Arrastra para mover el componente de filtro y búsqueda</x:String>
     <x:String x:Key="Search.Component">Filtrar y buscar</x:String>
     <x:String x:Key="Search.Compact">Estrecho</x:String>

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -155,6 +156,54 @@ public sealed class WallPackageTests : IDisposable
         var result = await Harness().ReadPreviewAsync(path);
         Assert.Equal(WallPackageReadStatus.Valid, result.Status);
         Assert.Null(result.Preview!.Manifest.FormatVersion);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ReaderAcceptsSmallEntriesWithZip64Sizes(bool zip64Length, bool zip64CompressedLength)
+    {
+        var path = Path.Combine(_directory, "small-zip64.zip");
+        CreatePackage(path);
+        WriteZip64ManifestSizes(path, zip64Length, zip64CompressedLength);
+
+        var result = await Harness().ReadPreviewAsync(path);
+
+        Assert.Equal(WallPackageReadStatus.Valid, result.Status);
+        Assert.NotNull(result.Preview);
+    }
+
+    [Theory]
+    [InlineData(1024L * 1024 * 1024 + 1, 4L * 1024 * 1024 * 1024)]
+    [InlineData(16_385L, 16_384L)]
+    public async Task ReaderEnforcesFileAndTotalBudgetsForZip64Sizes(long declaredLength, long expansionBudget)
+    {
+        var path = Path.Combine(_directory, "over-budget-zip64.zip");
+        CreatePackage(path);
+        WriteZip64ManifestSizes(path, zip64Length: true, zip64CompressedLength: true, declaredLength);
+
+        var result = await Harness().ReadPreviewAsync(path, new() { MaximumExpandedBytes = expansionBudget });
+
+        Assert.Equal(WallPackageReadStatus.InvalidPackage, result.Status);
+        Assert.Equal("ZIP expansion exceeds its budget.", result.Diagnostic);
+    }
+
+    [Fact]
+    public async Task ReaderRejectsTruncatedZip64Sizes()
+    {
+        var path = Path.Combine(_directory, "truncated-zip64.zip");
+        CreatePackage(path);
+        var extraStart = WriteZip64ManifestSizes(path, zip64Length: true, zip64CompressedLength: false);
+        var bytes = File.ReadAllBytes(path);
+        // Declare two 64-bit values in the extra field, when only one fits there.
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(extraStart + 2), 16);
+        File.WriteAllBytes(path, bytes);
+
+        var result = await Harness().ReadPreviewAsync(path);
+
+        Assert.Equal(WallPackageReadStatus.InvalidPackage, result.Status);
+        Assert.Equal("Missing or invalid ZIP64 entry sizes.", result.Diagnostic);
     }
 
     [Theory]
@@ -418,6 +467,44 @@ public sealed class WallPackageTests : IDisposable
             using var output = zip.CreateEntry(name).Open();
             output.Write(payload.Bytes);
         }
+    }
+
+    // Add a ZIP64 extra field to the first central directory record (manifest.json).
+    private static int WriteZip64ManifestSizes(string path, bool zip64Length, bool zip64CompressedLength,
+        long? declaredLength = null)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var end = bytes.Length - 22;
+        var directorySize = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(end + 12));
+        var central = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(end + 16));
+        var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(central + 28));
+        var extraLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(central + 30));
+        Assert.Equal("manifest.json", Encoding.UTF8.GetString(bytes, central + 46, nameLength));
+        var extraStart = central + 46 + nameLength;
+
+        using var extra = new MemoryStream();
+        using (var writer = new BinaryWriter(extra, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write((ushort)0x0001);
+            writer.Write((ushort)((zip64Length ? 8 : 0) + (zip64CompressedLength ? 8 : 0)));
+            if (zip64Length)
+            {
+                var originalLength = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(central + 24));
+                writer.Write(declaredLength ?? originalLength);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(central + 24), uint.MaxValue);
+            }
+            if (zip64CompressedLength)
+            {
+                writer.Write((long)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(central + 20)));
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(central + 20), uint.MaxValue);
+            }
+        }
+        var extraBytes = extra.ToArray();
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(central + 6), 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(central + 30), (ushort)(extraLength + extraBytes.Length));
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(end + 12), directorySize + (uint)extraBytes.Length);
+        File.WriteAllBytes(path, [.. bytes.AsSpan(0, extraStart), .. extraBytes, .. bytes.AsSpan(extraStart)]);
+        return extraStart;
     }
 
     private static void Mutate(string path, Action<Dictionary<string, byte[]>> change)

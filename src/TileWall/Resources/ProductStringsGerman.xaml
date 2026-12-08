@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">Eine externe Hinzufügeanforderung wartet auf den Import.</x:String>
   <x:String x:Key="Wall.QueueFull">Die Warteschlange zum Hinzufügen ist voll. Versuchen Sie es später mit kleineren Stapeln.</x:String>
   <x:String x:Key="Wall.Resize">Ziehen, um die Kachelwand in ganzen Spalten und Zeilen zu vergrößern oder zu verkleinern</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">Eine Kachel wird auf dem zweiten Bildschirm gezogen. Andere Kacheln weichen nicht automatisch aus.</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">Eine Gruppe wird auf dem zweiten Bildschirm gezogen. Andere Gruppen weichen nicht automatisch aus.</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">Die Kachelwand lässt sich nur auf dem Hauptbildschirm durch Ziehen vergrößern oder verkleinern.</x:String>
   <x:String x:Key="Wall.ResizeSettled">Kachelwand: {0} Spalten, {1} Zeilen.</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">Tastenkürzel nicht registriert. Zeigen Sie die Kachelwand über den Infobereich an.</x:String>
   <x:String x:Key="Entry.PickerFailed">Dateiauswahl fehlgeschlagen: {0}</x:String>
@@ -372,6 +375,8 @@
   <x:String x:Key="Settings.Acrylic">Acryl</x:String>
   <x:String x:Key="Settings.Mica">Mica</x:String>
   <x:String x:Key="Settings.Custom">Benutzerdefiniert</x:String>
+  <x:String x:Key="Settings.SolidColor">Einfarbig</x:String>
+  <x:String x:Key="Settings.BackgroundColor">Hintergrundfarbe auswählen</x:String>
   <x:String x:Key="Settings.Transparency">Hintergrundtransparenz</x:String>
   <x:String x:Key="Settings.FullScreen">Vollbildmodus</x:String>
   <x:String x:Key="Settings.FullScreenLabel">Vollbild</x:String>
@@ -639,6 +644,9 @@ Fortfahren?</x:String>
   <x:String x:Key="Import.ExportConflict">Das Ziel wurde während des Exports geändert oder die Veröffentlichung konnte nicht bestätigt werden. Der vorherige Inhalt wird hier aufbewahrt: {0}. Prüfen Sie diese Datei, bevor Sie sie wiederherstellen oder behalten.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">Ausgabe-ZIP auswählen</x:String>
   <x:String x:Key="Recycle.Title">Papierkorb</x:String>
+  <x:String x:Key="Recycle.Clear">Papierkorb leeren</x:String>
+  <x:String x:Key="Recycle.ClearConfirm">Sollen {0} Elemente im TileWall-Papierkorb endgültig gelöscht werden? Nach dem Leeren können sie nicht mehr aus dem Papierkorb wiederhergestellt werden.</x:String>
+  <x:String x:Key="Recycle.ClearedCount">Der Papierkorb wurde geleert und {0} Elemente wurden entfernt.</x:String>
   <x:String x:Key="Settings.RecycleRecoveryHint">Gelöste Kacheln gelangen unter Import und Export → Papierkorb und können dort wiederhergestellt werden.</x:String>
   <x:String x:Key="Recycle.Empty">Der Papierkorb ist leer.</x:String>
   <x:String x:Key="Recycle.SelectFirst">Wählen Sie zuerst ein Element aus.</x:String>
@@ -709,6 +717,9 @@ Fortfahren?</x:String>
   <x:String x:Key="Settings.TaskbarStartReplacementHelp">Ein vollständiger lokaler Linksklick auf eine Win-Schaltfläche der primären oder sekundären Taskleiste zeigt oder verbirgt TileWall. Benutzerdefinierte Tastenkürzel bleiben unverändert. Aus der Ferne eingespeiste Klicks, Rechtsklick sowie Touch- und Stifteingaben behalten das Systemverhalten.</x:String>
   <x:String x:Key="Settings.ReplaceStartMenu">Win-Tasten der Tastatur ersetzen</x:String>
   <x:String x:Key="Settings.StartReplacementHelp">Drücken Sie eine der physischen Win-Tasten allein, um TileWall ein- oder auszublenden. Bei aktiver Tastenerfassung öffnen beide benutzerdefinierten Tastenkürzel das Windows-Startmenü. Ctrl+Esc behält das Systemverhalten.</x:String>
+  <x:String x:Key="Settings.InterceptSystemStartMenu">System-Startmenü abfangen</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">Jede Anforderung zum Öffnen des Windows-Startmenüs öffnet TileWall. Beim Einschalten werden beide Optionen für die Win-Tasten ausgeschaltet.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">Dieser TileWall-Build kann das Windows-Startmenü auf diesem PC nicht abfangen.</x:String>
   <x:String x:Key="Common.ActionUnavailable">Diese Aktion ist nicht verfügbar. Prüfen Sie den aktuellen Modus und die Optionen.</x:String>
   <x:String x:Key="Import.SelectionEmpty">Wählen Sie zuerst ein verfügbares Element aus.</x:String>
   <x:String x:Key="Import.NoSelectableItems">Keine auswählbaren Elemente entsprechen dem aktuellen Filter.</x:String>
@@ -969,7 +980,7 @@ Fortfahren?</x:String>
     <x:String x:Key="Wall.CaptureRead">Das Desktopbild konnte nicht gelesen werden.</x:String>
     <x:String x:Key="Wall.CaptureCrop">Die Bildschirmhintergründe konnten nicht zugeschnitten werden.</x:String>
     <x:String x:Key="Wall.CapturePresentation">Der simulierte Acrylhintergrund konnte nicht vorbereitet werden.</x:String>
-    <x:String x:Key="Search.Input">Kacheln filtern. Enter öffnet die Suche.</x:String>
+    <x:String x:Key="Search.Input">Kacheln filtern</x:String>
     <x:String x:Key="Search.DragHandle">Zum Verschieben des Filter- und Suchfelds ziehen</x:String>
     <x:String x:Key="Search.Component">Filtern und suchen</x:String>
     <x:String x:Key="Search.Compact">Schmal</x:String>

@@ -11,7 +11,7 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
-    private async void BeginUnpinMembers(IReadOnlyList<string> ids)
+    private async void BeginUnpinMembers(IReadOnlyList<string> ids, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         try
@@ -19,35 +19,36 @@ public sealed partial class MainWindow
             var selection = ids.ToArray();
             var needsConfirmation = false;
             await QueueUserMutationAsync(async () =>
-                needsConfirmation = await UnpinMembersAsync(selection, confirmOverflow: false));
+                needsConfirmation = await UnpinMembersAsync(selection, confirmOverflow: false, origin: origin));
             if (!needsConfirmation || _modal || ShutdownStarted || _windowClosing) return;
             // Entering a modal waits for the user queue, so never do it from
             // inside that same queue. Reobserve after admission and confirmation.
             try
             {
-                if (!await BeginModalAsync()) return;
-                await UnpinMembersAsync(selection, confirmOverflow: true);
+                if (!await BeginModalAsync(origin)) return;
+                await UnpinMembersAsync(selection, confirmOverflow: true, origin: origin);
             }
             finally { EndModal(); }
         }
-        catch (Exception ex) { if (!_windowClosing) Status(string.Format(ProductStrings.Get("Common.SaveFailed"), ex.Message)); }
+        catch (Exception ex) { if (!_windowClosing) ReportWallStatus(string.Format(ProductStrings.Get("Common.SaveFailed"), ex.Message), origin); }
     }
 
-    private async Task UnpinGroupAsync(string id)
+    private async Task UnpinGroupAsync(string id, SecondaryWallWindow? origin)
     {
         if (_modal || _viewBlocked || !_hasDocument || PersistenceInteractionBlocked) return;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
             if (FindEditedGroup(id) is { Members.Count: > 0 } group)
                 await UnpinMembersAsync(group.Members.Select(member => member.Id).ToArray(),
-                    confirmOverflow: true, confirmGroup: true);
+                    confirmOverflow: true, confirmGroup: true, origin: origin);
         }
-        catch (Exception ex) { Status(string.Format(ProductStrings.Get("Common.SaveFailed"), ex.Message)); }
+        catch (Exception ex) { ReportWallStatus(string.Format(ProductStrings.Get("Common.SaveFailed"), ex.Message), origin); }
         finally { EndModal(); }
     }
 
-    private async Task<bool> UnpinMembersAsync(IReadOnlyList<string> ids, bool confirmOverflow, bool confirmGroup = false)
+    private async Task<bool> UnpinMembersAsync(IReadOnlyList<string> ids, bool confirmOverflow, bool confirmGroup = false,
+        SecondaryWallWindow? origin = null)
     {
         var timing = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1" ? System.Diagnostics.Stopwatch.StartNew() : null;
         void Trace(string stage) { if (timing is not null) Core.Shell.AppLog.Info("UnpinTiming", $"stage={stage} elapsedMs={timing.Elapsed.TotalMilliseconds:F3}"); }
@@ -71,7 +72,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(before, Document) || PersistenceInteractionBlocked || ShutdownStarted) return false;
         var result = RecycleBinRules.Propose(before, recycle, new UnpinMembersAction(before.Generation, ids, ConfirmOverflow: true),
             CurrentViewportBudget.MaxWidthDip, CurrentViewportBudget.MaxHeightDip, _metrics);
-        if (result.Proposal is not { } proposal) { Status(RecycleFailure(result)); return false; }
+        if (result.Proposal is not { } proposal) { ReportWallStatus(RecycleFailure(result), origin); return false; }
         var preview = !_modal;
         try
         {
@@ -86,9 +87,9 @@ public sealed partial class MainWindow
             var error = await CommitProposalAsync(proposal, [],
                 settle: preview ? error => SettleReleasePersistence(error) : null, allowInteraction: preview);
             Trace(error is null ? "committed" : "failed");
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             else if (proposal.RecycleBin is { } updated && updated.Members.Count >= RecycleBinRules.WarningCount)
-                Status(string.Format(ProductStrings.Get("Recycle.NearlyFull"), updated.Members.Count, RecycleBinRules.Capacity));
+                ReportWallStatus(string.Format(ProductStrings.Get("Recycle.NearlyFull"), updated.Members.Count, RecycleBinRules.Capacity), origin);
         }
         catch
         {
@@ -139,8 +140,26 @@ public sealed partial class MainWindow
             CurrentViewportBudget.MaxHeightDip, _metrics);
         if (result.Proposal is not { } proposal) return RecycleFailure(result);
         var error = await CommitProposalAsync(proposal, [], expectedEntrySha256: observed.Hashes);
-        if (error is null) TransientStatus(string.Format(ProductStrings.Get("Recycle.RestoredCount"), ids.Count));
+        if (error is null) ReportWallStatus(string.Format(ProductStrings.Get("Recycle.RestoredCount"), ids.Count),
+            _modalOrigin, FeedbackKind.Information);
         return error;
+    }
+
+    private Task<RecycleBinSnapshot> ReadSettingsRecycleBinAsync(CancellationToken token) =>
+        _session.ReadRecycleBinAsync(Document.Generation, token);
+
+    private Task<string?> ClearSettingsRecycleBinAsync(RecycleBinSnapshot observed, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (PersistenceInteractionBlocked || _viewBlocked || !_hasDocument || ShutdownStarted || Document.Generation != observed.Generation)
+            return Task.FromResult<string?>(ProductStrings.Get("Recycle.Changed"));
+        var before = Document;
+        var proposal = new WallProposal(before with { Generation = checked(before.Generation + 1) },
+            WallLayoutEngine.Measure(before, _metrics))
+        {
+            RecycleBin = observed with { Members = [] },
+        };
+        return CommitProposalAsync(proposal, prepareFormalMedia: false);
     }
 
     private string RecycleFailure(WallLayoutResult result) => result.Detail switch

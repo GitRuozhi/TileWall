@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">An external add request is waiting for import.</x:String>
   <x:String x:Key="Wall.QueueFull">The add queue is full. Try smaller batches later.</x:String>
   <x:String x:Key="Wall.Resize">Drag to resize the wall by whole lanes and rows</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">Dragging a tile on the secondary display. Other tiles won't move out of the way automatically.</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">Dragging a group on the secondary display. Other groups won't move out of the way automatically.</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">Drag to resize the wall on the primary display.</x:String>
   <x:String x:Key="Wall.ResizeSettled">Wall: {0} columns, {1} rows.</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">Hotkey not registered. Use the tray to show the wall.</x:String>
   <x:String x:Key="Entry.PickerFailed">File selection failed: {0}</x:String>
@@ -372,6 +375,8 @@
   <x:String x:Key="Settings.Acrylic">Acrylic</x:String>
   <x:String x:Key="Settings.Mica">Mica</x:String>
   <x:String x:Key="Settings.Custom">Custom</x:String>
+  <x:String x:Key="Settings.SolidColor">Solid color</x:String>
+  <x:String x:Key="Settings.BackgroundColor">Choose background color</x:String>
   <x:String x:Key="Settings.Transparency">Background transparency</x:String>
   <x:String x:Key="Settings.FullScreen">Full-screen mode</x:String>
   <x:String x:Key="Settings.FullScreenLabel">Full screen</x:String>
@@ -635,6 +640,9 @@
     <x:String x:Key="Import.ExportConflict">The destination changed during export or publication could not be confirmed. Its previous contents are preserved at: {0}. Check this file before restoring or keeping it.</x:String>
     <x:String x:Key="Import.Path.ExportEmpty">Choose an output ZIP</x:String>
     <x:String x:Key="Recycle.Title">Recycle bin</x:String>
+    <x:String x:Key="Recycle.Clear">Empty Recycle Bin</x:String>
+    <x:String x:Key="Recycle.ClearConfirm">Permanently delete {0} items from the TileWall recycle bin? They cannot be restored from the recycle bin afterward.</x:String>
+    <x:String x:Key="Recycle.ClearedCount">Recycle bin emptied. {0} items removed.</x:String>
     <x:String x:Key="Settings.RecycleRecoveryHint">Unpinned tiles go to Import and Export → Recycle Bin, where you can restore them.</x:String>
     <x:String x:Key="Recycle.Empty">The recycle bin is empty.</x:String>
     <x:String x:Key="Recycle.SelectFirst">Select an item first.</x:String>
@@ -705,6 +713,9 @@
     <x:String x:Key="Settings.TaskbarStartReplacementHelp">Complete a local mouse left-click on a primary or secondary taskbar Win button to toggle TileWall. Custom hotkeys are unchanged. Remote injected clicks, right-click and touch/pen retain system behavior.</x:String>
     <x:String x:Key="Settings.ReplaceStartMenu">Replace keyboard Win keys</x:String>
     <x:String x:Key="Settings.StartReplacementHelp">Press either physical Win key alone to toggle TileWall. While key capture is active, both custom hotkeys open Windows Start. Ctrl+Esc keeps system behavior.</x:String>
+    <x:String x:Key="Settings.InterceptSystemStartMenu">Intercept the system Start menu</x:String>
+    <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">Open TileWall whenever Windows would open the Start menu. Enabling this option turns off both Win key options.</x:String>
+    <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">This TileWall build cannot intercept the system Start menu on this PC.</x:String>
     <x:String x:Key="Common.ActionUnavailable">This action is unavailable. Check the current mode and options.</x:String>
     <x:String x:Key="Import.SelectionEmpty">Select an available item first.</x:String>
     <x:String x:Key="Import.NoSelectableItems">No selectable items match the current filter.</x:String>
@@ -965,7 +976,7 @@
     <x:String x:Key="Wall.CaptureRead">The desktop image could not be read.</x:String>
     <x:String x:Key="Wall.CaptureCrop">The display backgrounds could not be cropped.</x:String>
     <x:String x:Key="Wall.CapturePresentation">The simulated acrylic background could not be prepared.</x:String>
-    <x:String x:Key="Search.Input">Filter tiles. Enter opens search.</x:String>
+    <x:String x:Key="Search.Input">Filter tiles</x:String>
     <x:String x:Key="Search.DragHandle">Drag to move Filter and Search</x:String>
     <x:String x:Key="Search.Component">Filter and Search</x:String>
     <x:String x:Key="Search.Compact">Narrow</x:String>

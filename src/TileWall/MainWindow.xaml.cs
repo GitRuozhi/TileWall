@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
     private readonly IClock _clock = SystemClock.Instance;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clockTimer;
     private readonly StatusOverlay _statusOverlay;
-    private readonly StatusOverlay _calendarFeedback = new();
+    private readonly StatusOverlay _calendarFeedback = new(followWallStyle: true);
     private readonly FeedbackHost _feedbackHost;
     private string? _suppressClickMember;
     private Point _gestureScrollOffset;
@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window
         ExplorerContextMenu = ExplorerContextMenuController.Create(scope.DataRoot);
         _images = new WallImageService(_session.LinkFiles);
         InitializeComponent();
-        _statusOverlay = new StatusOverlay();
+        _statusOverlay = new StatusOverlay(followWallStyle: true);
         _statusOverlay.TransientExpired += RestoreStatusAfterTransient;
         _feedbackHost = new FeedbackHost(_statusOverlay, _calendarFeedback);
         StatusViewport.Children.Add(_feedbackHost);
@@ -139,43 +139,7 @@ public sealed partial class MainWindow : Window
         InitializeAppearance();
         SystemBackdrop = _wallBackdrop;
 
-        Surface.MemberInvoked += LaunchMember;
-        Surface.MemberEditRequested += id => _ = EditMemberAsync(id);
-        Surface.MemberRemoveRequested += RemoveMember;
-        Surface.MemberAdminRequested += id => LaunchMember(id, elevated: true);
-        Surface.MemberLocationRequested += ShowMemberLocation;
-        Surface.MemberSizeRequested += ResizeMemberPreset;
-        Surface.SecondaryCalendarRequested += ChangeSecondaryCalendar;
-        Surface.GroupRenameRequested += RenameGroup;
-        Surface.GroupEditRequested += id => _ = EditGroupAsync(id);
-        Surface.GroupUnpinRequested += id => _ = UnpinGroupAsync(id);
-        Surface.NewRecentlyUsedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane);
-        Surface.RemoveRecentlyUsedGroupRequested += id => _ = RemoveRecentlyUsedGroupAsync(id);
-        Surface.NewTileRequested += (groupId, lane) => _ = CreateTileAsync(groupId, lane);
-        Surface.MemberNextImageRequested += id =>
-        {
-            if (PersistenceInteractionBlocked || _modal || _viewBlocked ||
-                FindMember(id)?.Images.Kind != MemberImageSourceKind.Folder) return;
-            UpdatePuzzleGate();
-            _puzzles.Advance(id);
-        };
-        Surface.NewClockRequested += (groupId, lane) => _ = CreateClockAsync(groupId, lane);
-        Surface.NewCalendarRequested += (groupId, lane) => _ = CreateCalendarAsync(groupId, lane);
-        Surface.NewWeatherRequested += (groupId, lane, provider) => _ = CreateWeatherAsync(groupId, lane, provider);
-        Surface.WeatherLocationRequested += id => _ = OpenWeatherAsync(id, openMap: true);
-        Surface.WeatherUnitRequested += ChangeWeatherUnit;
-        Surface.NewSearchRequested += (groupId, lane) => _ = CreateSearchAsync(groupId, lane);
-        Surface.SearchQueryChanged += UpdateSearchQuery;
-        Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, ShowTransientStatus);
-        Surface.SearchEscapeRequested += HandleSearchEscape;
-        Surface.SettingsRequested += () => SettingsRequested?.Invoke();
-        Surface.ImportRequested += (groupId, lane) => _ = OpenImportAsync(groupId, lane);
-        Surface.TitleEditFinished += () =>
-        {
-            ImportReadinessChanged?.Invoke();
-            ResumeEnvironmentAdaptation();
-            QueueRecentUsageSave();
-        };
+        ConnectWallCommands(Surface);
         Surface.ContextMenuVisibilityChanged += OnContextMenuVisibilityChanged;
         AppWindow.Changed += (_, args) =>
         {
@@ -768,7 +732,7 @@ public sealed partial class MainWindow : Window
             wall.SetInteractionEnabled(!_viewBlocked && !_modal && !PersistenceInteractionBlocked);
         _puzzles.SetGate(hidden || _viewBlocked ? MemberCarouselGate.Hidden
             : _modal ? MemberCarouselGate.Modal
-            : _resizing || _gesture.Phase != GesturePhase.Idle ? MemberCarouselGate.Gesture : MemberCarouselGate.Ready);
+            : _resizing || WallPointerGestureActive ? MemberCarouselGate.Gesture : MemberCarouselGate.Ready);
         if (hidden || _viewBlocked || !(Surface.HasDateTimeComponents || _secondaryWalls.Values.Any(wall => wall.IsVisible && wall.Surface.HasDateTimeComponents)))
         {
             if (_traceInput && _clockTimer.IsRunning) AppLog.Info("ClockTimer", $"Stop visible={!hidden} utc={_clock.UtcNow:O}");
@@ -785,15 +749,13 @@ public sealed partial class MainWindow : Window
         QueueDeferredReclamation();
     }
 
-    private Task CreateTileAsync(string? groupId, int lane) => CreateMemberAsync(groupId, lane);
-
-    private async Task CreateMemberAsync(string? groupId, int lane)
+    private async Task CreateMemberAsync(string? groupId, int lane, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         string? notice = null, duplicateId = null;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
             var settings = Document.Settings;
             var tile = MemberPresentationRules.ApplyInitialTileBackground(new TileMember
             {
@@ -816,7 +778,7 @@ public sealed partial class MainWindow : Window
                         groupId is null ? $"group-{Guid.NewGuid():N}" : null);
                     return Apply(action, changes, assets, recordFixedMemberId: member.Id);
                 }, settings.VisualStyle, isNew: true, defaultIconFitPercent: settings.DefaultIconFitPercent,
-                showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => Scale, creationSettings: settings);
+                showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => origin?.RasterizationScale ?? Scale, creationSettings: settings);
             ActiveDialog = dialog;
             AttachGalleryEditor(dialog);
             await dialog.ShowAsync();
@@ -826,8 +788,8 @@ public sealed partial class MainWindow : Window
         finally
         {
             EndModal();
-            if (duplicateId is not null) { Surface.FocusMember(duplicateId); notice = ProductStrings.Get("SharedEditor.DuplicateLocated"); }
-            if (notice is not null) Status(notice);
+            if (duplicateId is not null) { (origin?.Surface ?? Surface).FocusMember(duplicateId); notice = ProductStrings.Get("SharedEditor.DuplicateLocated"); }
+            if (notice is not null) ReportWallStatus(notice, origin);
         }
     }
 
@@ -840,14 +802,14 @@ public sealed partial class MainWindow : Window
             groupId is null ? $"group-{Guid.NewGuid():N}" : null));
     }
 
-    private async Task EditMemberAsync(string id, bool isNewPlaceholder = false)
+    private async Task EditMemberAsync(string id, bool isNewPlaceholder = false, SecondaryWallWindow? origin = null)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || FindMember(id) is not { } member ||
             member is not (TileMember or PuzzleMember)) return;
         string? duplicateToFocus = null;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
             if (FindMember(id) is not { } latest) return;
             member = latest;
             (LinkFields? Link, string? Url, string Sha256)? managedEntry = null;
@@ -864,14 +826,14 @@ public sealed partial class MainWindow : Window
             AttachGalleryEditor(dialog);
             await dialog.ShowAsync();
         }
-        catch (Exception ex) { Status(string.Format(ProductStrings.Get("Wall.EditFailed"), ex.Message)); }
+        catch (Exception ex) { ReportWallStatus(string.Format(ProductStrings.Get("Wall.EditFailed"), ex.Message), origin); }
         finally
         {
             EndModal();
             if (duplicateToFocus is not null)
             {
-                Surface.FocusMember(duplicateToFocus);
-                TransientStatus(ProductStrings.Get("SharedEditor.DuplicateLocated"), FeedbackKind.Discovery);
+                (origin?.Surface ?? Surface).FocusMember(duplicateToFocus);
+                ReportWallStatus(ProductStrings.Get("SharedEditor.DuplicateLocated"), origin, FeedbackKind.Discovery);
             }
         }
     }
@@ -957,7 +919,7 @@ public sealed partial class MainWindow : Window
     private int MaxMemberRows() => Math.Max(0,
         Math.Min(WallViewportPolicy.MaximumMemberRows, CurrentViewportBudget.MaxRows - 1));
 
-    private void ResizeMemberPreset(string id, GridSize size)
+    private void ResizeMemberPreset(string id, GridSize size, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || _windowClosing || ShutdownStarted) return;
         _ = QueueUserMutationAsync(() =>
@@ -974,12 +936,12 @@ public sealed partial class MainWindow : Window
             var error = current is SearchMember or ClockMember or CalendarMember or WeatherMember
                 ? Apply(new ReplaceMemberAction(Document.Generation, id, replacement))
                 : SaveSharedMember(replacement, [], isNewPlaceholder: false, static _ => { });
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private void ChangeSecondaryCalendar(string id, string identifier)
+    private void ChangeSecondaryCalendar(string id, string identifier, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || _windowClosing || ShutdownStarted) return;
         _ = QueueUserMutationAsync(() =>
@@ -992,17 +954,12 @@ public sealed partial class MainWindow : Window
 
             var replacement = calendar with { SecondaryCalendar = identifier };
             var error = Apply(new ReplaceMemberAction(Document.Generation, id, replacement));
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private void RemoveMember(string id)
-    {
-        BeginUnpinMembers([id]);
-    }
-
-    private string? RenameGroup(string id, string? title)
+    private string? RenameGroup(string id, string? title, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked) return ProductStrings.Get("Wall.SettingsSaving");
         if (_modal || _viewBlocked) return ProductStrings.Get("Wall.ViewBlocked");
@@ -1011,13 +968,13 @@ public sealed partial class MainWindow : Window
             _ = QueueUserMutationAsync(() =>
             {
                 var failure = Apply(new RenameGroupAction(Document.Generation, id, title));
-                if (failure is not null) Status(failure);
+                if (failure is not null) ReportWallStatus(failure, origin);
                 return Task.CompletedTask;
             });
             return null;
         }
         var error = Apply(new RenameGroupAction(Document.Generation, id, title));
-        if (error is not null) Status(error);
+        if (error is not null) ReportWallStatus(error, origin);
         return error;
     }
 
@@ -1026,7 +983,7 @@ public sealed partial class MainWindow : Window
 
     private void LaunchMember(string id) => LaunchMember(id, elevated: false);
 
-    private void LaunchMember(string id, bool elevated, Action<string>? reportFailure = null)
+    private void LaunchMember(string id, bool elevated, Action<string>? reportFailure = null, SecondaryWallWindow? origin = null)
     {
         TraceInput($"LaunchRequested member={id} elevated={elevated} phase={_gesture.Phase} modal={_modal} blocked={_viewBlocked} suppressed={_suppressClickMember == id}");
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || _suppressClickMember == id ||
@@ -1039,7 +996,7 @@ public sealed partial class MainWindow : Window
         if (member is null) { TraceInput("LaunchBlocked missing member"); return; }
         if (member is WeatherMember)
         {
-            if (!elevated) _ = OpenWeatherAsync(id);
+            if (!elevated) _ = OpenWeatherAsync(id, origin: origin);
             return;
         }
         var entryPath = _session.ManagedEntryPath(member);
@@ -1060,12 +1017,12 @@ public sealed partial class MainWindow : Window
         else
         {
             _session.QueueSuccessfulLaunch(id);
-            AutomaticHideRequested?.Invoke();
+            AutomaticHideRequested?.Invoke(0);
             QueueRecentUsageSave();
         }
     }
 
-    private void ShowMemberLocation(string id)
+    private void ShowMemberLocation(string id, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked ||
             (FindMember(id) ?? _session.FindRecentSeedSource(id)) is not { } member) return;
@@ -1075,9 +1032,9 @@ public sealed partial class MainWindow : Window
         if (result.Outcome != LaunchOutcome.Launched)
         {
             AppLog.Warn("EntryLocation", $"outcome={result.Outcome} reason={result.FailureReason}");
-            Status(result.Outcome == LaunchOutcome.EntryMissing
+            ReportWallStatus(result.Outcome == LaunchOutcome.EntryMissing
                 ? ProductStrings.Get("Wall.EntryMissing")
-                : ProductStrings.Get("Wall.LocationFailed"));
+                : ProductStrings.Get("Wall.LocationFailed"), origin);
         }
     }
 
@@ -1110,6 +1067,7 @@ public sealed partial class MainWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (_secondaryDrag is not null) return;
         var originalSource = e.OriginalSource as DependencyObject;
         if (SearchMemberView.ContainsInput(originalSource) || CalendarMemberView.ContainsInput(originalSource)) return;
         _tracedMovePointerId = 0;

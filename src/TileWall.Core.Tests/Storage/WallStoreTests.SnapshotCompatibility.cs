@@ -32,6 +32,46 @@ public sealed partial class WallStoreTests
     }
 
     [Fact]
+    public void SolidWallBackgroundSurvivesSaveAndReopenAcrossModes()
+    {
+        var (store, files, _, root) = Harness();
+        var initial = Assert.IsType<WallDocument>(store.InitializeFresh(Wall()).Document);
+        var solid = initial.Settings with
+        {
+            BackgroundMode = WallBackgroundMode.SolidColor,
+            BackgroundColor = WallSettings.DefaultSolidBackgroundColor,
+        };
+        var first = store.Commit(initial, new(initial.Generation, initial with { Generation = initial.Generation + 1, Settings = solid }, []));
+        Assert.Equal(WallCommitStatus.Committed, first.Status);
+        var stored = FutureDiskJson(files, root, "settings.json")["value"]!;
+        Assert.Equal(3, (int)stored["backgroundMode"]!);
+        Assert.Equal("#84C1BB", (string?)stored["backgroundColor"]);
+
+        var reopened = Assert.IsType<WallDocument>(store.Open().Document);
+        Assert.Equal(solid, reopened.Settings);
+        var mica = solid with { BackgroundMode = WallBackgroundMode.Mica };
+        var second = store.Commit(reopened, new(reopened.Generation,
+            reopened with { Generation = reopened.Generation + 1, Settings = mica }, []));
+        Assert.Equal(WallCommitStatus.Committed, second.Status);
+        Assert.Equal(mica, store.Open().Document!.Settings);
+    }
+
+    [Theory]
+    [InlineData(2, "backgroundColor", "\"#84C1BB\"")]
+    [InlineData(5, "backgroundMode", "3")]
+    public void HistoricalRootCannotClaimSolidWallBackgroundSettings(int version, string field, string value)
+    {
+        var prepared = UserDataSnapshotJson.Prepare(Wall());
+        var settings = JsonNode.Parse(prepared.Files["settings.json"])!;
+        settings["schemaVersion"] = version;
+        settings["value"]![field] = JsonNode.Parse(value);
+        var historical = ReplaceSettings(prepared with { Manifest = prepared.Manifest with { SchemaVersion = version } },
+            Encoding.UTF8.GetBytes(settings.ToJsonString(UserDataSnapshotJson.Options)));
+        Assert.Throws<UnsupportedSnapshotStructureException>(() => UserDataSnapshotJson.Read(historical.Manifest,
+            name => historical.Files[name], _ => throw new InvalidOperationException()));
+    }
+
+    [Fact]
     public void V2MembersRetainTheirExactHistoricalSnapshotIdentityWithoutNewPresentationFields()
     {
         var member = Tile("legacy") with { TargetInput = @"C:\Shortcuts\Legacy.lnk" };

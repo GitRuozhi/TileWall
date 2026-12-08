@@ -2,7 +2,10 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [switch]$Tests,
     [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64',
-    [string]$PortableManifest
+    [string]$PortableManifest,
+    [switch]$RuntimeCheck,
+    [string]$DotNetHostDirectory,
+    [string]$WindowsAppRuntimeIncludeDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +20,20 @@ $artifactsRoot = Join-Path $repository 'artifacts'
 $output = Assert-ContainedPath $OutputDirectory $artifactsRoot
 $source = Join-Path $repository 'src/TileWall.UninstallBroker'
 if ($Tests -and $PortableManifest) { throw 'PortableManifest is only used for a distributable portable uninstaller.' }
+if ($RuntimeCheck) {
+    if ($Tests -or $PortableManifest) { throw 'RuntimeCheck requires its own build invocation.' }
+    if (-not $DotNetHostDirectory -or -not $WindowsAppRuntimeIncludeDirectory) {
+        throw 'RuntimeCheck requires the resolved .NET apphost and Windows App Runtime include directories.'
+    }
+    foreach ($file in @(
+        (Join-Path $DotNetHostDirectory 'nethost.h'),
+        (Join-Path $DotNetHostDirectory 'hostfxr.h'),
+        (Join-Path $DotNetHostDirectory 'libnethost.lib'),
+        (Join-Path $WindowsAppRuntimeIncludeDirectory 'WindowsAppSDK-VersionInfo.h')
+    )) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing runtime probe build input: $file" }
+    }
+}
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "Native uninstall broker requires installed Visual Studio C++ $Architecture build tools (vswhere.exe not found)." }
 $installations = @(& $vswhere -latest -products '*' -requires $component -property installationPath)
@@ -52,6 +69,17 @@ try {
     # Do not depend on a developer prompt or a globally installed rc.exe.
     $env:PATH = (Split-Path $rc -Parent) + ';' + $savedNativePath
     New-Item -ItemType Directory -Path $output -Force | Out-Null
+    if ($RuntimeCheck) {
+        $inputSource = Join-Path $PSScriptRoot 'package/installer/RuntimeCheck.cpp'
+        $manifestFile = Join-Path $PSScriptRoot 'package/installer/RuntimeCheck.manifest'
+        $objectFile = Join-Path $output 'RuntimeCheck.obj'
+        $imagePath = Join-Path $output 'TileWall.RuntimeCheck.exe'
+        & $cl /nologo /TP /std:c++20 /utf-8 /EHsc /W4 /WX /O1 /GS /guard:cf /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DNETHOST_USE_AS_STATIC "/I$DotNetHostDirectory" "/I$WindowsAppRuntimeIncludeDirectory" /c $inputSource "/Fo:$objectFile"
+        if ($LASTEXITCODE -ne 0) { throw "Installer runtime probe compilation failed: $LASTEXITCODE" }
+        & $link /SUBSYSTEM:WINDOWS /NOLOGO /WX "/MACHINE:$Architecture" /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /MANIFEST:EMBED "/MANIFESTINPUT:$manifestFile" "/MANIFESTUAC:level='asInvoker' uiAccess='false'" "/OUT:$imagePath" $objectFile (Join-Path $DotNetHostDirectory 'libnethost.lib') kernel32.lib shell32.lib ole32.lib advapi32.lib wintrust.lib crypt32.lib
+        if ($LASTEXITCODE -ne 0) { throw "Installer runtime probe linking failed: $LASTEXITCODE" }
+        return
+    }
     $portableFlags = @()
     if ($PortableManifest) {
         $manifest = Assert-ContainedPath $PortableManifest $artifactsRoot

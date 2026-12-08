@@ -16,10 +16,12 @@ namespace TileWall.Views.Feedback;
 /// <summary>One tooltip per XAML root, including its dialogs and flyouts.</summary>
 internal static class HoverTip
 {
+    private const double TileTipWidth = 330;
+
     private sealed class Registration
     {
         internal string? Text, AutomationHelp;
-        internal bool DisabledOnly;
+        internal bool DisabledOnly, IsTile;
         internal FrameworkElement? HoverRegion, DecorationHost;
     }
 
@@ -27,7 +29,7 @@ internal static class HoverTip
     private static readonly ConditionalWeakTable<XamlRoot, Host> Hosts = new();
 
     internal static void Set(FrameworkElement owner, string? text, bool disabledOnly = false,
-        FrameworkElement? hoverRegion = null, FrameworkElement? decorationHost = null)
+        FrameworkElement? hoverRegion = null, FrameworkElement? decorationHost = null, bool isTile = false)
     {
         if (string.IsNullOrWhiteSpace(text)) text = null;
         if (!Registrations.TryGetValue(owner, out var registration))
@@ -61,10 +63,11 @@ internal static class HoverTip
             if (owner.IsLoaded) Connect();
         }
 
-        if (registration.Text == text && registration.DisabledOnly == disabledOnly &&
+        if (registration.Text == text && registration.DisabledOnly == disabledOnly && registration.IsTile == isTile &&
             registration.HoverRegion == hoverRegion && registration.DecorationHost == decorationHost) return;
         registration.Text = text;
         registration.DisabledOnly = disabledOnly;
+        registration.IsTile = isTile;
         registration.HoverRegion = hoverRegion;
         registration.DecorationHost = decorationHost;
         var currentHelp = AutomationProperties.GetHelpText(owner);
@@ -155,7 +158,7 @@ internal static class HoverTip
             _popup = new Popup
             {
                 XamlRoot = root, Child = popupContent, IsHitTestVisible = false, IsLightDismissEnabled = false,
-                ShouldConstrainToRootBounds = false, DesiredPlacement = PopupPlacementMode.TopEdgeAlignedLeft,
+                ShouldConstrainToRootBounds = false,
             };
             root.Changed += (_, _) => Dismiss();
             AttachInput(content);
@@ -354,8 +357,11 @@ internal static class HoverTip
         private void Show(FrameworkElement owner)
         {
             if (!CanShow(owner, out var registration) || !_root.IsHostVisible) return;
+            _panel.CornerRadius = new CornerRadius(VisualStyles.Rounded ? 6 : 0);
+            _panel.Width = registration.IsTile ? TileTipWidth : double.NaN;
             _panel.RequestedTheme = owner.ActualTheme;
             _text.Text = registration.Text;
+            _popup.DesiredPlacement = registration.IsTile ? PopupPlacementMode.Top : PopupPlacementMode.TopEdgeAlignedLeft;
             _popup.PlacementTarget = owner;
             _popup.IsOpen = true;
         }

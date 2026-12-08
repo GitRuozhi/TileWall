@@ -38,7 +38,7 @@ public sealed partial class MainWindow
             detail is null ? null : FindMember(detail.Id) as WeatherMember);
     }
 
-    private Task CreateWeatherAsync(string? groupId, int lane, WeatherProvider provider)
+    private Task CreateWeatherAsync(string? groupId, int lane, WeatherProvider provider, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return Task.CompletedTask;
         return QueueUserMutationAsync(() =>
@@ -52,18 +52,18 @@ public sealed partial class MainWindow
                 LocationLabel = place.Label,
                 LocalBounds = WeatherComponentRules.Bounds(WeatherComponentRules.DefaultSize),
             }, groupId, lane);
-            if (error is null) ShowTransientStatus(string.Format(ProductStrings.Get("Weather.DefaultNotice"), place.Label));
-            else Status(error);
+            if (error is null) ReportWallStatus(string.Format(ProductStrings.Get("Weather.DefaultNotice"), place.Label), origin, FeedbackKind.Information);
+            else ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private async Task OpenWeatherAsync(string id, bool openMap = false)
+    private async Task OpenWeatherAsync(string id, bool openMap = false, SecondaryWallWindow? origin = null)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || FindMember(id) is not WeatherMember) return;
         try
         {
-            if (!await BeginModalAsync() || FindMember(id) is not WeatherMember) return;
+            if (!await BeginModalAsync(origin) || FindMember(id) is not WeatherMember) return;
             var tabs = Document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group =>
                 MemberLayoutOrder.Order(group.Members).OfType<WeatherMember>()
                     .Select(member => new WeatherPageTab(member, group.Title))).ToArray();
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
         }
         catch (Exception error)
         {
-            Status(string.Format(ProductStrings.Get("Wall.EditFailed"), error.Message));
+            ReportWallStatus(string.Format(ProductStrings.Get("Wall.EditFailed"), error.Message), origin);
         }
         finally
         {
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             { LocationKey = place.Key, LocationLabel = place.Label }));
     }
 
-    private void ChangeWeatherUnit(string id, WeatherTemperatureUnit unit)
+    private void ChangeWeatherUnit(string id, WeatherTemperatureUnit unit, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || _windowClosing || ShutdownStarted) return;
         _ = QueueUserMutationAsync(() =>
@@ -106,7 +106,7 @@ public sealed partial class MainWindow
                 FindMember(id) is not WeatherMember member || member.TemperatureUnit == unit)
                 return Task.CompletedTask;
             var error = Apply(new ReplaceMemberAction(Document.Generation, id, member with { TemperatureUnit = unit }));
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }

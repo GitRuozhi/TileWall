@@ -91,7 +91,7 @@ internal static class UserDataSnapshotJson
     // Older schemas retain their original field contract, including their optional forward fields.
     private static readonly string[] Format6PreferenceNames = ["showUnavailableControls", "defaultTileSize", "defaultIconFitPercent",
         "hiddenWallMenuActions", "hiddenMemberMenuActions", "defaultTileBackground", "defaultTileBackgroundColor",
-        "autoCheckForUpdates"];
+        "autoCheckForUpdates", "backgroundColor", "interceptSystemStartMenu"];
     private static readonly JsonSerializerOptions V1Options = CreateHistoricalOptions(1);
     private static readonly JsonSerializerOptions V2Options = CreateHistoricalOptions(2);
     private static readonly JsonSerializerOptions V3Options = CreateHistoricalOptions(3);
@@ -240,6 +240,13 @@ internal static class UserDataSnapshotJson
             RequireReadableFields(settingsBytes, ["schemaVersion", "value"]);
             RequireReadableFields(wallBytes, ["schemaVersion", "columns", "rows", "lanes"]);
             RequireReadableFields(recycleBytes, ["schemaVersion", "enabled", "members"]);
+            using var settingsJson = JsonDocument.Parse(settingsBytes);
+            var settingsValue = settingsJson.RootElement.GetProperty("value");
+            if (manifest.SchemaVersion < 6 && settingsValue.ValueKind == JsonValueKind.Object &&
+                (settingsValue.TryGetProperty("backgroundColor", out _) ||
+                 settingsValue.TryGetProperty("backgroundMode", out var mode) && mode.ValueKind == JsonValueKind.Number &&
+                 mode.TryGetInt32(out var modeValue) && modeValue == (int)WallBackgroundMode.SolidColor))
+                throw new UnsupportedSnapshotStructureException("Solid wall background requires root format 6; data remains untouched.");
             var settingsOptions = OptionsFor(manifest.SchemaVersion);
             var settings = JsonSerializer.Deserialize<UserSettingsData>(settingsBytes, settingsOptions)!;
             var wall = JsonSerializer.Deserialize<UserWallData>(wallBytes, settingsOptions)!;
@@ -291,14 +298,12 @@ internal static class UserDataSnapshotJson
                 throw new UnsupportedSnapshotStructureException("The snapshot contains settings or layout fields outside their supported format; its data remains untouched.");
             if (manifest.SchemaVersion >= 2)
             {
-                using var json = JsonDocument.Parse(settingsBytes);
-                if (!json.RootElement.GetProperty("value").TryGetProperty("secondaryHotKey", out _))
+                if (!settingsValue.TryGetProperty("secondaryHotKey", out _))
                     throw new InvalidDataException("Missing secondary hotkey.");
             }
             if (!HotKeyGesture.TryParse(settings.Value.SecondaryHotKey, out _))
                 throw new InvalidDataException("Invalid secondary hotkey.");
-            using (var json = JsonDocument.Parse(settingsBytes))
-                settings = settings with { Value = WallJson.ReadStartInputPreferences(settings.Value, json.RootElement.GetProperty("value")) };
+            settings = settings with { Value = WallJson.ReadStartInputPreferences(settings.Value, settingsValue) };
             if (recycle.Members.Count > 200 || !recycle.Enabled && recycle.Members.Count != 0)
                 throw new InvalidDataException("Invalid recycle-bin retention policy.");
             var document = new WallDocument

@@ -35,15 +35,17 @@ internal static class WallPackageZip
     internal static void Preflight(Stream stream, WallPackageLimits limits, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (!stream.CanSeek || stream.Length < 22) throw new InvalidDataException("Invalid ZIP container.");
+        if (!stream.CanSeek) throw new InvalidDataException("Invalid ZIP container.");
+        var streamLength = stream.Length;
+        if (streamLength < 22) throw new InvalidDataException("Invalid ZIP container.");
         // A legitimate stored/deflated container is bounded by the expansion budget,
         // deflate overhead and the maximum ZIP header/extra/comment fields. Reject huge
         // sparse prefixes before the whole-package confirmation hash reads them.
         var maximumContainerBytes = checked(limits.MaximumExpandedBytes + limits.MaximumExpandedBytes / 100 +
             limits.MaximumMetadataBytes);
-        if (stream.Length > maximumContainerBytes) throw new InvalidDataException("ZIP physical size exceeds its metadata and payload budget.");
-        var tail = new byte[(int)Math.Min(stream.Length, 65557)];
-        stream.Position = stream.Length - tail.Length; stream.ReadExactly(tail);
+        if (streamLength > maximumContainerBytes) throw new InvalidDataException("ZIP physical size exceeds its metadata and payload budget.");
+        var tail = new byte[(int)Math.Min(streamLength, 65557)];
+        stream.Position = streamLength - tail.Length; stream.ReadExactly(tail);
         var end = -1;
         for (var i = tail.Length - 22; i >= 0; --i)
             if (U32(tail, i) == 0x06054b50 && i + 22 + U16(tail, i + 20) == tail.Length) { end = i; break; }
@@ -51,7 +53,7 @@ internal static class WallPackageZip
             throw new InvalidDataException("Unsupported multi-disk ZIP.");
         long count = U16(tail, end + 10), size = U32(tail, end + 12), offset = U32(tail, end + 16);
         if (U16(tail, end + 8) != count) throw new InvalidDataException("Multi-disk ZIP entry count.");
-        var endOffset = stream.Length - tail.Length + end;
+        var endOffset = streamLength - tail.Length + end;
         if (count == ushort.MaxValue || size == uint.MaxValue || offset == uint.MaxValue)
         {
             if (endOffset < 20) throw new InvalidDataException("Missing ZIP64 locator.");
@@ -66,7 +68,7 @@ internal static class WallPackageZip
             count = I64(record, 32); size = I64(record, 40); offset = I64(record, 48);
         }
         if (count is < 1 || count > limits.MaximumEntries || size < 0 || size > limits.MaximumMetadataBytes || offset < 0 ||
-            size > stream.Length || offset > stream.Length - size || offset + size > endOffset)
+            size > streamLength || offset > streamLength - size || offset + size > endOffset)
             throw new InvalidDataException("ZIP directory exceeds its budget.");
         stream.Position = offset;
         var header = new byte[46]; long expanded = 0, compressed = 0;
@@ -76,22 +78,67 @@ internal static class WallPackageZip
             if (stream.Position > offset + size - header.Length) throw new InvalidDataException("Truncated ZIP directory.");
             stream.ReadExactly(header);
             var nameLength = U16(header, 28); var extra = U16(header, 30); var comment = U16(header, 32);
+            var variableLength = nameLength + extra + comment;
             if (U32(header, 0) != 0x02014b50 || nameLength is < 1 or > 1024 || U16(header, 34) != 0 ||
-                (U16(header, 8) & 1) != 0 || stream.Position + nameLength + extra + comment > offset + size)
+                (U16(header, 8) & 1) != 0 || variableLength > offset + size - stream.Position)
                 throw new InvalidDataException("Invalid or excessive ZIP entry metadata.");
-            var length = U32(header, 24);
-            compressed = checked(compressed + U32(header, 20));
-            // Our individual payload limits are below 4 GiB; a ZIP64 per-file size is never needed.
-            if (length > limits.MaximumFileBytes || (expanded += length) > limits.MaximumExpandedBytes)
+
+            var nextHeader = stream.Position + variableLength;
+            long length = U32(header, 24), compressedLength = U32(header, 20);
+            if (length == uint.MaxValue || compressedLength == uint.MaxValue)
+            {
+                stream.Seek(nameLength, SeekOrigin.Current);
+                (length, compressedLength) = ReadZip64Sizes(stream, extra, length, compressedLength,
+                    U32(header, 42) == uint.MaxValue);
+            }
+
+            if (length < 0 || length > limits.MaximumFileBytes || length > limits.MaximumExpandedBytes - expanded)
                 throw new InvalidDataException("ZIP expansion exceeds its budget.");
-            stream.Seek(nameLength + extra + comment, SeekOrigin.Current);
+            if (compressedLength < 0 || compressedLength > streamLength - compressed)
+                throw new InvalidDataException("ZIP compressed sizes exceed the container length.");
+            expanded += length;
+            compressed += compressedLength;
+            stream.Position = nextHeader;
         }
         if (stream.Position != offset + size) throw new InvalidDataException("Unexpected ZIP directory data.");
         // The whole physical container includes local extra fields, comments,
         // data descriptors and any unreferenced prefix. Bound their aggregate too.
-        if (compressed > stream.Length || stream.Length - compressed > limits.MaximumMetadataBytes)
+        if (streamLength - compressed > limits.MaximumMetadataBytes)
             throw new InvalidDataException("ZIP metadata exceeds its aggregate budget.");
         stream.Position = 0;
+    }
+
+    private static (long Length, long CompressedLength) ReadZip64Sizes(Stream stream, int remaining, long length,
+        long compressedLength, bool hasLocalOffset)
+    {
+        var hasLength = length == uint.MaxValue;
+        var hasCompressedLength = compressedLength == uint.MaxValue;
+        Span<byte> sizes = stackalloc byte[2 * sizeof(long)];
+        var extraHeader = sizes[..4];
+        while (remaining >= extraHeader.Length)
+        {
+            stream.ReadExactly(extraHeader);
+            var tag = BinaryPrimitives.ReadUInt16LittleEndian(extraHeader);
+            var fieldLength = BinaryPrimitives.ReadUInt16LittleEndian(extraHeader[2..]);
+            remaining -= extraHeader.Length;
+            if (fieldLength > remaining) break;
+            if (tag != 0x0001)
+            {
+                stream.Seek(fieldLength, SeekOrigin.Current);
+                remaining -= fieldLength;
+                continue;
+            }
+
+            // The central directory carries only the marked ZIP64 values, in spec order.
+            var sizeBytes = (hasLength ? sizeof(long) : 0) + (hasCompressedLength ? sizeof(long) : 0);
+            if (fieldLength != sizeBytes + (hasLocalOffset ? sizeof(long) : 0)) break;
+            stream.ReadExactly(sizes[..sizeBytes]);
+            if (hasLength) length = BinaryPrimitives.ReadInt64LittleEndian(sizes);
+            if (hasCompressedLength)
+                compressedLength = BinaryPrimitives.ReadInt64LittleEndian(sizes[(hasLength ? sizeof(long) : 0)..]);
+            return (length, compressedLength);
+        }
+        throw new InvalidDataException("Missing or invalid ZIP64 entry sizes.");
     }
 
     internal static async Task<byte[]> ReadAsync(ZipArchiveEntry entry, long maximum, CancellationToken token)

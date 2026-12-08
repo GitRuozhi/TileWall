@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">외부 추가 요청이 가져오기를 기다리고 있습니다.</x:String>
   <x:String x:Key="Wall.QueueFull">추가 대기열이 가득 찼습니다. 나중에 더 적은 수로 나누어 시도하세요.</x:String>
   <x:String x:Key="Wall.Resize">끌어서 타일 벽 크기를 열과 행 단위로 조정</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">보조 디스플레이에서 타일을 끌고 있습니다. 다른 타일은 자동으로 이동하지 않습니다.</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">보조 디스플레이에서 그룹을 끌고 있습니다. 다른 그룹은 자동으로 이동하지 않습니다.</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">끌어서 타일 벽의 크기를 조정하려면 주 디스플레이에서 작업하세요.</x:String>
   <x:String x:Key="Wall.ResizeSettled">타일 벽: {0}열, {1}행.</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">단축키가 등록되지 않았습니다. 트레이를 사용하여 타일 벽을 표시하세요.</x:String>
   <x:String x:Key="Entry.PickerFailed">파일 선택 실패: {0}</x:String>
@@ -371,6 +374,8 @@
   <x:String x:Key="Settings.Acrylic">아크릴</x:String>
   <x:String x:Key="Settings.Mica">운모</x:String>
   <x:String x:Key="Settings.Custom">사용자 지정</x:String>
+  <x:String x:Key="Settings.SolidColor">단색</x:String>
+  <x:String x:Key="Settings.BackgroundColor">배경색 선택</x:String>
   <x:String x:Key="Settings.Transparency">배경 투명도</x:String>
   <x:String x:Key="Settings.FullScreen">전체 화면 모드</x:String>
   <x:String x:Key="Settings.FullScreenLabel">전체 화면</x:String>
@@ -638,6 +643,9 @@
   <x:String x:Key="Import.ExportConflict">내보내는 동안 대상이 변경되었거나 파일 게시 결과를 확인하지 못했습니다. 이전 내용은 다음 위치에 보존됩니다: {0}. 복원하거나 유지하기 전에 이 파일을 확인하세요.</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">출력 ZIP 선택</x:String>
   <x:String x:Key="Recycle.Title">휴지통</x:String>
+  <x:String x:Key="Recycle.Clear">휴지통 비우기</x:String>
+  <x:String x:Key="Recycle.ClearConfirm">TileWall 휴지통에 있는 항목 {0}개를 영구적으로 삭제할까요? 휴지통을 비우면 해당 항목을 휴지통에서 복원할 수 없습니다.</x:String>
+  <x:String x:Key="Recycle.ClearedCount">휴지통을 비웠습니다. 항목 {0}개를 삭제했습니다.</x:String>
   <x:String x:Key="Settings.RecycleRecoveryHint">고정 해제한 타일은 가져오기 및 내보내기 → 휴지통으로 이동하며, 여기서 복원할 수 있습니다.</x:String>
   <x:String x:Key="Recycle.Empty">휴지통이 비어 있습니다.</x:String>
   <x:String x:Key="Recycle.SelectFirst">먼저 항목을 선택하세요.</x:String>
@@ -708,6 +716,9 @@
   <x:String x:Key="Settings.TaskbarStartReplacementHelp">기본 또는 보조 작업 표시줄의 Win 버튼을 로컬 마우스로 왼쪽 클릭하면 TileWall을 표시하거나 숨깁니다. 사용자 지정 단축키는 변경되지 않습니다. 원격으로 주입된 클릭, 오른쪽 클릭 및 터치/펜은 시스템 동작을 유지합니다.</x:String>
   <x:String x:Key="Settings.ReplaceStartMenu">키보드 Win 키 대체</x:String>
   <x:String x:Key="Settings.StartReplacementHelp">물리적 Win 키 중 하나만 누르면 TileWall을 표시하거나 숨깁니다. 키 가로채기가 활성화되어 있는 동안 두 사용자 지정 단축키는 Windows 시작 메뉴를 엽니다. Ctrl+Esc는 시스템 동작을 유지합니다.</x:String>
+  <x:String x:Key="Settings.InterceptSystemStartMenu">시스템 시작 메뉴 가로채기</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">Windows 시작 메뉴를 여는 모든 요청에 TileWall이 열립니다. 이 옵션을 켜면 두 Win 키 옵션이 꺼집니다.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">이 PC에서는 이 TileWall 빌드로 시스템 시작 메뉴를 가로챌 수 없습니다.</x:String>
   <x:String x:Key="Common.ActionUnavailable">이 작업을 사용할 수 없습니다. 현재 모드와 옵션을 확인하세요.</x:String>
   <x:String x:Key="Import.SelectionEmpty">먼저 사용 가능한 항목을 선택하세요.</x:String>
   <x:String x:Key="Import.NoSelectableItems">현재 필터에 맞는 선택 가능한 항목이 없습니다.</x:String>
@@ -968,7 +979,7 @@
     <x:String x:Key="Wall.CaptureRead">바탕 화면 이미지를 읽지 못했습니다.</x:String>
     <x:String x:Key="Wall.CaptureCrop">화면별 배경을 잘라내지 못했습니다.</x:String>
     <x:String x:Key="Wall.CapturePresentation">시뮬레이션한 아크릴 배경을 준비하지 못했습니다.</x:String>
-    <x:String x:Key="Search.Input">타일을 필터링하고 Enter 키로 검색을 엽니다.</x:String>
+    <x:String x:Key="Search.Input">타일 필터링</x:String>
     <x:String x:Key="Search.DragHandle">끌어서 필터 및 검색 이동</x:String>
     <x:String x:Key="Search.Component">필터 및 검색</x:String>
     <x:String x:Key="Search.Compact">좁게</x:String>

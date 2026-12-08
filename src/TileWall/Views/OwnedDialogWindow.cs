@@ -21,7 +21,7 @@ namespace TileWall.Views;
 /// <summary>A content-sized modal window; the wall remains in its anchored viewport.</summary>
 internal sealed class OwnedDialogWindow : Window
 {
-    internal sealed record WallAppearance(WallBackgroundMode Mode, int Transparency, bool Reduced,
+    internal sealed record WallAppearance(WallBackgroundMode Mode, int Transparency, bool Reduced, Color SolidColor,
         DecodedImageFrame? CustomImage, (DecodedImageFrame Image, RectInt32 Bounds, double Scale)? AcrylicSnapshot,
         Func<RectInt32, MicaWallpaper.Frame?> ResolveMicaWallpaper);
 
@@ -334,6 +334,7 @@ internal sealed class OwnedDialogWindow : Window
         var reduced = wall.Reduced || _materialReduced || _highContrastBackground is not null;
         var custom = wall.Mode == WallBackgroundMode.Custom;
         var mica = wall.Mode == WallBackgroundMode.Mica;
+        var solid = wall.Mode == WallBackgroundMode.SolidColor;
         var simulatedMica = mica && !reduced && backdrop.UseSimulatedMica;
         var wallpaperDisplay = simulatedMica ? ResolveWallpaperDisplay(panel) : null;
         if (!Nullable.Equals(_micaWallpaperDisplay, wallpaperDisplay))
@@ -342,8 +343,8 @@ internal sealed class OwnedDialogWindow : Window
             _refreshMicaWallpaper(false);
         }
         var snapshot = snapshotAvailable && !reduced && (!_active || _materialFallback) ? wall.AcrylicSnapshot : null;
-        var color = _highContrastBackground ?? WallBackdrop.SolidBackgroundColor(dark);
-        var opacity = reduced || snapshot is not null || !mica && _materialFallback && backdrop.NativeMaterialAttached
+        var color = _highContrastBackground ?? (solid ? wall.SolidColor : WallBackdrop.SolidBackgroundColor(dark));
+        var opacity = reduced || snapshot is not null || !mica && !solid && _materialFallback && backdrop.NativeMaterialAttached
             ? 1f : (float)WallBackdrop.LinearBackgroundOpacity(wall.Transparency);
         try
         {
@@ -353,9 +354,9 @@ internal sealed class OwnedDialogWindow : Window
             var revision = background.CoverRevision;
             background.SetScreenExtent(outer.Width, outer.Height);
             background.SetClientBounds(outer);
-            background.SetCover(custom || reduced || _materialFallback || snapshot is not null || simulatedMica
+            background.SetCover(custom || solid || reduced || _materialFallback || snapshot is not null || simulatedMica
                 ? new NativeWallBackground.Cover(color, opacity, image, snapshot?.Bounds ?? micaFrame?.Bounds,
-                    SuppressMaterial: custom || mica) : null);
+                    SuppressMaterial: custom || mica || solid) : null);
             _coverFailed = false;
             _backgroundLayer.Background = Transparent;
             if (BackdropTrace.Enabled && revision != background.CoverRevision)
@@ -577,8 +578,7 @@ internal sealed class OwnedDialogWindow : Window
     {
         var scale = (owner.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
         var work = owner is OwnedDialogWindow host ? host.WorkArea :
-            DisplayArea.GetFromWindowId(owner.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        if (owner is MainWindow wall) work = wall.ConstrainDialogWorkArea(work);
+            ConstrainToOwnerTaskbar(owner, DisplayArea.GetFromWindowId(owner.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea);
         return previewPage
             ? new Size(Math.Max(1, work.Width / scale - 48), Math.Max(1, work.Height / scale - 60))
             : new Size(Math.Max(400, work.Width / scale - 72), Math.Max(240, work.Height / scale - 180));
@@ -789,13 +789,14 @@ internal sealed class OwnedDialogWindow : Window
         Win32Api.DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(uint));
     }
 
-    private RectInt32 WorkArea => ConstrainToOwnerTaskbar(DisplayArea.GetFromWindowId(
+    private RectInt32 WorkArea => ConstrainToOwnerTaskbar(_owner, DisplayArea.GetFromWindowId(
         _shown ? AppWindow.Id : _owner.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea);
 
-    private RectInt32 ConstrainToOwnerTaskbar(RectInt32 work) => _owner switch
+    private static RectInt32 ConstrainToOwnerTaskbar(Window owner, RectInt32 work) => owner switch
     {
         MainWindow wall => wall.ConstrainDialogWorkArea(work),
-        OwnedDialogWindow parent => parent.ConstrainToOwnerTaskbar(work),
+        SecondaryWallWindow wall => wall.ConstrainDialogWorkArea(work),
+        OwnedDialogWindow parent => ConstrainToOwnerTaskbar(parent._owner, work),
         _ => work,
     };
 
@@ -1156,7 +1157,7 @@ internal sealed class OwnedDialogWindow : Window
         }
         if (_dragPointer is null) return;
         var originalWork = DisplayArea.GetFromPoint(new PointInt32(cursor.X, cursor.Y), DisplayAreaFallback.Nearest).WorkArea;
-        var work = ConstrainToOwnerTaskbar(originalWork);
+        var work = ConstrainToOwnerTaskbar(_owner, originalWork);
         var size = PanelBounds;
         var width = work.Equals(originalWork) ? size.Width : Math.Min(size.Width, work.Width);
         var height = work.Equals(originalWork) ? size.Height : Math.Min(size.Height, work.Height);

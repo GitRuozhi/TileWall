@@ -65,6 +65,9 @@
     <x:String x:Key="Settings.SecondaryHotKey">快捷键 2</x:String>
     <x:String x:Key="Settings.ReplaceStartMenu">替换键盘Win键</x:String>
     <x:String x:Key="Settings.StartReplacementHelp">单按左／右 Win 键切换 TileWall。接管实际生效时，两组自定义热键打开 Windows 开始。Ctrl+Esc 保留系统行为。</x:String>
+    <x:String x:Key="Settings.InterceptSystemStartMenu">拦截系统开始菜单</x:String>
+    <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">所有打开 Windows 开始菜单的请求都会唤出 TileWall。开启时会关闭两个 Win 键选项。</x:String>
+    <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">此 TileWall 构建无法接管本机的系统开始菜单。</x:String>
     <x:String x:Key="Settings.StartReplacementOff">已关闭，系统开始入口保持原生行为。</x:String>
     <x:String x:Key="Settings.StartReplacementActive">正在替换系统开始。</x:String>
     <x:String x:Key="Settings.StartReplacementSuspended">录制快捷键期间暂时停止替换。</x:String>
@@ -211,6 +214,9 @@
     <x:String x:Key="Wall.PendingAdd">已收到外部添加请求，等待导入处理。</x:String>
     <x:String x:Key="Wall.QueueFull">待处理添加请求已满，请稍后分批重试。</x:String>
     <x:String x:Key="Wall.Resize">拖动调整墙面整栏与整行</x:String>
+    <x:String x:Key="Wall.SecondaryMemberDrag">正在副屏拖动磁贴，其他磁贴不会自动避让。</x:String>
+    <x:String x:Key="Wall.SecondaryGroupDrag">正在副屏拖动组，其他组不会自动避让。</x:String>
+    <x:String x:Key="Wall.SecondaryResizeUnavailable">副屏不开放拖拽调整，请在主屏操作。</x:String>
     <x:String x:Key="Wall.ResizeSettled">当前墙面：{0} 栏，{1} 行。</x:String>
     <x:String x:Key="Wall.HotKeyUnavailable">快捷键未注册，请使用托盘显示墙面。</x:String>
     <x:String x:Key="Entry.PickerFailed">文件选择失败：{0}</x:String>
@@ -374,6 +380,8 @@
     <x:String x:Key="Settings.Acrylic">Acrylic 毛玻璃</x:String>
     <x:String x:Key="Settings.Mica">Mica 云母</x:String>
     <x:String x:Key="Settings.Custom">Custom 自定义</x:String>
+    <x:String x:Key="Settings.SolidColor">纯色</x:String>
+    <x:String x:Key="Settings.BackgroundColor">选择背景颜色</x:String>
     <x:String x:Key="Settings.Transparency">背景透明度</x:String>
     <x:String x:Key="Settings.FullScreen">全屏模式</x:String>
     <x:String x:Key="Settings.FullScreenLabel">全屏</x:String>
@@ -637,6 +645,9 @@
     <x:String x:Key="Import.ExportConflict">导出时目标发生变化或结果未确认。替换前的文件保留在：{0}。请核对后恢复或保留该文件。</x:String>
     <x:String x:Key="Import.Path.ExportEmpty">请选择输出 ZIP</x:String>
     <x:String x:Key="Recycle.Title">回收站</x:String>
+    <x:String x:Key="Recycle.Clear">清空回收站</x:String>
+    <x:String x:Key="Recycle.ClearConfirm">永久删除 TileWall 回收站中的 {0} 项？清空后无法通过回收站恢复。</x:String>
+    <x:String x:Key="Recycle.ClearedCount">已清空回收站，共移除 {0} 项。</x:String>
     <x:String x:Key="Settings.RecycleRecoveryHint">取消固定的磁贴会进入「导入和导出 → 回收站」，可在那里恢复。</x:String>
     <x:String x:Key="Recycle.Empty">回收站为空。</x:String>
     <x:String x:Key="Recycle.SelectFirst">请先选择项目。</x:String>
@@ -965,7 +976,7 @@
     <x:String x:Key="Wall.CaptureRead">无法读取桌面画面。</x:String>
     <x:String x:Key="Wall.CaptureCrop">无法裁切各屏背景。</x:String>
     <x:String x:Key="Wall.CapturePresentation">无法准备模拟毛玻璃背景。</x:String>
-    <x:String x:Key="Search.Input">筛选磁贴，回车进入搜索页。</x:String>
+    <x:String x:Key="Search.Input">筛选磁贴</x:String>
     <x:String x:Key="Search.DragHandle">按住拖动「筛选与搜索」</x:String>
     <x:String x:Key="Search.Component">筛选与搜索</x:String>
     <x:String x:Key="Search.Compact">窄</x:String>

@@ -11,6 +11,7 @@ using TileWall.Core.Components;
 using TileWall.Core.Settings;
 using TileWall.Core.Wall;
 using TileWall.Resources;
+using TileWall.Views.Feedback;
 using Windows.Foundation;
 using Windows.Foundation.Metadata;
 using Windows.UI;
@@ -391,7 +392,7 @@ internal sealed class WeatherMemberView : Grid
             }
         }
         HoverText = string.Join(Environment.NewLine, summary);
-        ActionIcon.SetTip(this, HoverText);
+        HoverTip.Set(this, HoverText, isTile: true);
     }
 
     private void UpdateMotion()

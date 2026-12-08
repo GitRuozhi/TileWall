@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using TileWall.Core.Exchange;
 using TileWall.Core.Settings;
 using TileWall.Core.Storage;
 using TileWall.Core.Wall;
@@ -46,6 +47,74 @@ public sealed class WallSettingsTests
         var restored = WallJson.Deserialize(Encoding.UTF8.GetBytes(json.ToJsonString())).Settings;
         Assert.False(restored.ReplaceStartMenu);
         Assert.False(restored.RedirectTaskbarStartButton);
+        Assert.False(restored.InterceptSystemStartMenu);
+    }
+
+    [Fact]
+    public void EnablingSystemStartMenuInterceptionTurnsOffBothLegacyPreferences()
+    {
+        var proposed = new WallSettings
+        {
+            InterceptSystemStartMenu = true, ReplaceStartMenu = true, RedirectTaskbarStartButton = true,
+        };
+
+        var settings = proposed.NormalizeStartInputPreferences(preferSystemStartMenu: true);
+
+        Assert.True(settings.InterceptSystemStartMenu);
+        Assert.False(settings.ReplaceStartMenu);
+        Assert.False(settings.RedirectTaskbarStartButton);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void LocalSnapshotReadsSystemStartMenuInterceptionWithLegacyPreferencesTakingPriority(
+        bool interceptSystemStartMenu, bool replaceStartMenu, bool redirectTaskbarStartButton)
+    {
+        var document = WallDocument.Empty(1, 1) with
+        {
+            Settings = new() { InterceptSystemStartMenu = interceptSystemStartMenu,
+                ReplaceStartMenu = replaceStartMenu, RedirectTaskbarStartButton = redirectTaskbarStartButton },
+        };
+        var snapshot = UserDataSnapshotJson.Prepare(document);
+        var saved = JsonNode.Parse(snapshot.Files["settings.json"])!["value"]!.AsObject();
+        Assert.Equal(interceptSystemStartMenu, saved.ContainsKey("interceptSystemStartMenu"));
+
+        var restored = UserDataSnapshotJson.Read(snapshot.Manifest, name => snapshot.Files[name],
+            _ => throw new InvalidOperationException());
+
+        Assert.Equal(interceptSystemStartMenu && !replaceStartMenu && !redirectTaskbarStartButton,
+            restored.Settings.InterceptSystemStartMenu);
+        Assert.Equal(replaceStartMenu, restored.Settings.ReplaceStartMenu);
+        Assert.Equal(redirectTaskbarStartButton, restored.Settings.RedirectTaskbarStartButton);
+    }
+
+    [Fact]
+    public void SystemStartMenuInterceptionStaysWithTheRecipientOfASettingsPackage()
+    {
+        var source = new WallSettings { InterceptSystemStartMenu = true };
+        var exported = JsonNode.Parse(WallPackageSettings.Write(source))!.AsObject();
+        Assert.False(exported.ContainsKey("interceptSystemStartMenu"));
+        exported["interceptSystemStartMenu"] = true;
+        var bytes = Encoding.UTF8.GetBytes(exported.ToJsonString());
+
+        var recipient = new WallSettings();
+        Assert.Equal(recipient, WallPackageSettings.Apply(bytes, recipient, out _, out _));
+        Assert.Equal(source, WallPackageSettings.Apply(bytes, source, out _, out _));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ImportingEitherLegacyPreferenceTurnsOffSystemStartMenuInterception(bool windowsKey, bool taskbarButton)
+    {
+        var source = new WallSettings { ReplaceStartMenu = windowsKey, RedirectTaskbarStartButton = taskbarButton };
+        var recipient = new WallSettings { InterceptSystemStartMenu = true };
+
+        var restored = WallPackageSettings.Apply(WallPackageSettings.Write(source), recipient, out _, out _);
+
+        Assert.Equal(source, restored);
     }
 
     [Theory]
@@ -91,6 +160,7 @@ public sealed class WallSettingsTests
         Assert.Equal(5, settings.BackgroundTransparency);
         Assert.True(settings.MenuStart);
         Assert.Null(settings.BackgroundImagePath);
+        Assert.Null(settings.BackgroundColor);
         Assert.Equal(WallLanguageMode.System, settings.LanguageMode);
     }
 
@@ -194,6 +264,16 @@ public sealed class WallSettingsTests
     {
         var document = WallDocument.Empty(1, 1) with { Settings = new WallSettings { BackgroundTransparency = transparency } };
         Assert.Contains("SETTINGS_TRANSPARENCY", WallLayoutEngine.Validate(document));
+    }
+
+    [Theory]
+    [InlineData(WallBackgroundMode.SolidColor, null)]
+    [InlineData(WallBackgroundMode.SolidColor, "#84C1BG")]
+    [InlineData(WallBackgroundMode.Mica, "#4084C1BB")]
+    public void SolidWallBackgroundRequiresAValidRgbColor(WallBackgroundMode mode, string? color)
+    {
+        var document = WallDocument.Empty(1, 1) with { Settings = new() { BackgroundMode = mode, BackgroundColor = color } };
+        Assert.Contains("SETTINGS_WALL_BACKGROUND_COLOR", WallLayoutEngine.Validate(document));
     }
 
     [Theory]

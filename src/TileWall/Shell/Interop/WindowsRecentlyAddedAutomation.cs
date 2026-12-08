@@ -9,8 +9,6 @@ namespace TileWall.Shell.Interop;
 /// <summary>Reads the current session's realized, verified Start menu list without opening it.</summary>
 internal static class WindowsRecentlyAddedAutomation
 {
-    private const int VerifiedWindowsBuild = 19045;
-    private const int FirstWindows11Build = 22000;
     private const string HostName = "StartMenuExperienceHost";
     private const string WindowClass = "Windows.UI.Core.CoreWindow";
     private const string RecentListId = "RecentList";
@@ -47,10 +45,6 @@ internal static class WindowsRecentlyAddedAutomation
     internal static Snapshot Read(CancellationToken token)
     {
         if (!OperatingSystem.IsWindows()) return new(ReadStatus.UnverifiedLayout, []);
-        var recommendations = OperatingSystem.IsWindowsVersionAtLeast(10, 0, FirstWindows11Build) &&
-            CultureInfo.CurrentUICulture.Name == "zh-CN";
-        if (Environment.OSVersion.Version.Build != VerifiedWindowsBuild && !recommendations)
-            return new(ReadStatus.UnverifiedLayout, []);
         if (IsDisabled()) return new(ReadStatus.Disabled, []);
 
         token.ThrowIfCancellationRequested();
@@ -73,7 +67,7 @@ internal static class WindowsRecentlyAddedAutomation
 
         // UIA pointers and their MTA never leave this worker.
         Check(CoInitializeEx(0, 0));
-        nint automation = 0, recentListCondition = 0, controlViewCondition = 0;
+        nint automation = 0, recentListCondition = 0, recommendedListCondition = 0, eitherListCondition = 0, controlViewCondition = 0;
         try
         {
             var clsid = new Guid("e22ad333-b25f-460c-83d0-0581107395c9"); // CUIAutomation8
@@ -83,18 +77,27 @@ internal static class WindowsRecentlyAddedAutomation
             // The vtable slots are the same IUIAutomation2 contract used by StartButtonAutomationInterop.
             Check(Method<SetUInt>(automation, 61)(automation, AutomationTimeoutMs)); // put_ConnectionTimeout
             Check(Method<SetUInt>(automation, 63)(automation, AutomationTimeoutMs)); // put_TransactionTimeout
-            Check(Method<CreatePropertyCondition>(automation, 23)(automation, AutomationIdProperty,
-                recommendations ? RecommendedListId : RecentListId, out recentListCondition));
-            Check(Method<GetPointer>(automation, 18)(automation, out controlViewCondition)); // get_ControlViewCondition
+            var createPropertyCondition = Method<CreatePropertyCondition>(automation, 23);
+            Check(createPropertyCondition(automation, AutomationIdProperty, RecentListId, out recentListCondition));
             RequirePointer(recentListCondition);
+            // The recommended list needs the verified localized markers used to match each app.
+            if (CultureInfo.CurrentUICulture.Name == "zh-CN")
+            {
+                Check(createPropertyCondition(automation, AutomationIdProperty, RecommendedListId, out recommendedListCondition));
+                RequirePointer(recommendedListCondition);
+                Check(Method<CreateOrCondition>(automation, 28)(automation, recentListCondition,
+                    recommendedListCondition, out eitherListCondition));
+                RequirePointer(eitherListCondition);
+            }
+            var listCondition = eitherListCondition != 0 ? eitherListCondition : recentListCondition;
+            Check(Method<GetPointer>(automation, 18)(automation, out controlViewCondition)); // get_ControlViewCondition
             RequirePointer(controlViewCondition);
 
             Snapshot? snapshot = null;
             foreach (var window in windows)
             {
                 token.ThrowIfCancellationRequested();
-                var sample = ReadWindow(automation, window, processId, recentListCondition,
-                    controlViewCondition, recommendations, token);
+                var sample = ReadWindow(automation, window, processId, listCondition, controlViewCondition, token);
                 if (sample.Status == ReadStatus.ListUnavailable) continue;
                 if (snapshot is not null || sample.Status == ReadStatus.UnverifiedLayout)
                     return new(ReadStatus.UnverifiedLayout, []);
@@ -108,14 +111,16 @@ internal static class WindowsRecentlyAddedAutomation
         finally
         {
             Release(controlViewCondition);
+            Release(eitherListCondition);
+            Release(recommendedListCondition);
             Release(recentListCondition);
             Release(automation);
             CoUninitialize();
         }
     }
 
-    private static Snapshot ReadWindow(nint automation, HostWindow window, uint processId, nint recentListCondition,
-        nint controlViewCondition, bool recommendations, CancellationToken token)
+    private static Snapshot ReadWindow(nint automation, HostWindow window, uint processId, nint listCondition,
+        nint controlViewCondition, CancellationToken token)
     {
         if (!window.StillOwnedBy(processId)) return new(ReadStatus.HostUnavailable, []);
         nint root = 0, groups = 0, recent = 0, elements = 0;
@@ -124,14 +129,17 @@ internal static class WindowsRecentlyAddedAutomation
             Check(Method<ElementFromHandle>(automation, 6)(automation, window.Handle, out root));
             RequirePointer(root);
             if (ReadInt(root, 20) != processId) return new(ReadStatus.UnverifiedLayout, []); // CurrentProcessId
-            Check(Method<FindAll>(root, 6)(root, Descendants, recentListCondition, out groups));
+            Check(Method<FindAll>(root, 6)(root, Descendants, listCondition, out groups));
             RequirePointer(groups);
             var groupCount = ReadInt(groups, 3); // IUIAutomationElementArray.Length
             if (groupCount == 0) return new(ReadStatus.ListUnavailable, []);
             if (groupCount != 1) return new(ReadStatus.UnverifiedLayout, []);
             Check(Method<ArrayElement>(groups, 4)(groups, 0, out recent));
             RequirePointer(recent);
-            if (ReadInt(recent, 20) != processId || ReadInt(recent, 21) != (recommendations ? List : Group))
+            var listId = ReadString(recent, 29); // CurrentAutomationId
+            var listType = ReadInt(recent, 21); // CurrentControlType
+            var recommendations = listId == RecommendedListId && listType == List;
+            if (ReadInt(recent, 20) != processId || (!recommendations && (listId != RecentListId || listType != Group)))
                 return new(ReadStatus.UnverifiedLayout, []);
 
             token.ThrowIfCancellationRequested();
@@ -310,6 +318,8 @@ internal static class WindowsRecentlyAddedAutomation
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetInt(nint self, out int value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreatePropertyCondition(nint self,
         int propertyId, [MarshalAs(UnmanagedType.Struct)] object value, out nint condition);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateOrCondition(nint self,
+        nint first, nint second, out nint condition);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ElementFromHandle(nint self, nint window, out nint element);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int FindAll(nint self, int scope, nint condition, out nint elements);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ArrayElement(nint self, int index, out nint element);

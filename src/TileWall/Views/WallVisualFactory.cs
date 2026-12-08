@@ -47,9 +47,9 @@ internal static class WallMemberVisualFactory
 
     /// <summary>Uses an already observed command or the model target without resolving the entry.</summary>
     internal static void SetTargetTooltip(FrameworkElement anchor, WallMember member, string? command = null,
-        FrameworkElement? hoverRegion = null)
+        FrameworkElement? hoverRegion = null, bool isTile = true)
     {
-        HoverTip.Set(anchor, TargetTooltip(member, command), hoverRegion: hoverRegion);
+        HoverTip.Set(anchor, TargetTooltip(member, command), hoverRegion: hoverRegion, isTile: isTile);
     }
 
     internal static string? TargetTooltip(WallMember member, string? command = null)

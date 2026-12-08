@@ -12,10 +12,13 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
+    private readonly record struct SearchSelection(string MemberId, bool RecentlyUsed);
+
     private string _searchQuery = string.Empty;
     private WallDocument? _searchDocument;
     private Dictionary<string, WallSearchText>? _searchIndex;
     private IReadOnlySet<string>? _searchNonMatches;
+    private SearchSelection? _searchSelection;
     private CancellationTokenSource? _searchHandoff;
     private Task<bool>? _searchHandoffWork;
     private bool _searchHandoffFailedOutsideWall;
@@ -25,7 +28,7 @@ public sealed partial class MainWindow
     private bool CanUseSearch => _hasDocument && !_modal && !_viewBlocked && !PersistenceInteractionBlocked &&
         (AppWindow.IsVisible || HasVisibleSecondaryWalls);
 
-    private Task CreateSearchAsync(string? groupId, int lane)
+    private Task CreateSearchAsync(string? groupId, int lane, SecondaryWallWindow? origin)
     {
         if (!CanUseSearch) return Task.CompletedTask;
         return QueueUserMutationAsync(() =>
@@ -37,17 +40,47 @@ public sealed partial class MainWindow
                     Id = $"search-{Guid.NewGuid():N}",
                     LocalBounds = new(0, 0, 8, 1),
                 }, groupId, lane);
-            if (error is not null) Status(error);
+            if (error is not null) ReportWallStatus(error, origin);
             return Task.CompletedTask;
         });
     }
 
-    private void UpdateSearchQuery(string query)
+    private bool UpdateSearchQuery(string query)
     {
-        if (!CanUseSearch || query == _searchQuery) return;
+        if (!CanUseSearch || query == _searchQuery) return false;
         CancelSearchHandoff();
         _searchQuery = query;
         RefreshSearch(Document);
+        return true;
+    }
+
+    private void OnSearchInputChanged(string query, SecondaryWallWindow? origin)
+    {
+        if (!UpdateSearchQuery(query) || _searchSelection is null) return;
+        // Let the TextBox complete its own caret and focus scrolling first.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (query == _searchQuery && CanUseSearch && (origin?.IsVisible ?? AppWindow.IsVisible))
+                RevealSearchSelection(origin);
+        });
+    }
+
+    private void RevealSearchSelection(SecondaryWallWindow? origin)
+    {
+        if ((origin?.Surface ?? Surface).SearchSelectionBounds is not { } bounds) return;
+        var scroll = origin?.Scroll ?? WallScroll;
+        var left = SearchRevealOffset(bounds.X, bounds.Width, scroll.HorizontalOffset, scroll.ViewportWidth, scroll.ScrollableWidth);
+        var top = SearchRevealOffset(bounds.Y, bounds.Height, scroll.VerticalOffset, scroll.ViewportHeight, scroll.ScrollableHeight);
+        if (left is not null || top is not null) scroll.ChangeView(left, top, null, disableAnimation: true);
+    }
+
+    private static double? SearchRevealOffset(double start, double length, double offset, double viewport, double maximum)
+    {
+        if (viewport <= 0 || maximum <= 0) return null;
+        var endAligned = start + length - viewport;
+        var nearest = Math.Clamp(offset, Math.Min(start, endAligned), Math.Max(start, endAligned));
+        var target = Math.Clamp(nearest, 0, maximum);
+        return Math.Abs(target - offset) > .01 ? target : null;
     }
 
     private void RefreshSearch(WallDocument document)
@@ -64,6 +97,7 @@ public sealed partial class MainWindow
         }
         var query = _searchQuery.Trim();
         _searchNonMatches = null;
+        _searchSelection = null;
         if (query.Length != 0)
         {
             _searchIndex ??= document.EnumerateAllMembers().Concat(document.RecentSeeds.Select(seed => seed.Source))
@@ -78,9 +112,32 @@ public sealed partial class MainWindow
             var phonetic = WallSearchText.PhoneticQuery(query);
             _searchNonMatches = _searchIndex.Where(pair => !pair.Value.Matches(query, phonetic))
                 .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+            _searchSelection = FirstSearchSelection(document, _searchNonMatches);
         }
-        Surface.ApplySearch(_searchQuery, _searchNonMatches);
-        foreach (var wall in _secondaryWalls.Values) wall.Surface.ApplySearch(_searchQuery, _searchNonMatches);
+        ApplySearchToSurface(Surface);
+        foreach (var wall in _secondaryWalls.Values) ApplySearchToSurface(wall.Surface);
+    }
+
+    private SearchSelection? FirstSearchSelection(WallDocument document, IReadOnlySet<string> nonMatches)
+    {
+        foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
+        {
+            var member = group.IsRecentlyUsed
+                ? _recentItems.OrderBy(item => item.Bounds.Row).ThenBy(item => item.Bounds.Column)
+                    .Select(item => item.Source).FirstOrDefault(CanOpenMatch)
+                : MemberLayoutOrder.Order(group.Members).FirstOrDefault(CanOpenMatch);
+            if (member is not null) return new(member.Id, group.IsRecentlyUsed);
+        }
+        return null;
+
+        bool CanOpenMatch(WallMember member) => !nonMatches.Contains(member.Id) &&
+            (member is WeatherMember || member is TileMember or PuzzleMember && _session.ManagedEntryPath(member) is not null);
+    }
+
+    private void ApplySearchToSurface(WallSurface surface)
+    {
+        surface.ApplySearch(_searchQuery, _searchNonMatches);
+        surface.ShowSearchSelection(_searchSelection?.MemberId, _searchSelection?.RecentlyUsed == true);
     }
 
     private void ClearSearch()
@@ -108,6 +165,20 @@ public sealed partial class MainWindow
 
     private void OpenSearchFromMenu(Action<string> reportFailure) =>
         _ = SubmitSearchAsync(_searchQuery, reportFailure, allowEmpty: true);
+
+    private void SubmitSearchInput(string value, SecondaryWallWindow? origin)
+    {
+        if (!CanUseSearch || string.IsNullOrWhiteSpace(value)) return;
+        UpdateSearchQuery(value);
+        if (_searchSelection is { } selection)
+        {
+            CancelSearchHandoff();
+            if ((origin?.Surface ?? Surface).SearchSelectionBounds is not null)
+                LaunchMember(selection.MemberId, elevated: false, message => ReportWallStatus(message, origin), origin);
+            return;
+        }
+        _ = SubmitSearchAsync(value, origin is null ? ShowTransientStatus : origin.ShowStatus);
+    }
 
     private async Task SubmitSearchAsync(string value, Action<string> reportFailure, bool allowEmpty = false)
     {

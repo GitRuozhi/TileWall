@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 {
     internal event Action? ImportReadinessChanged;
     internal Func<WallSettings, bool, Func<WallSettings, Task<string?>>, Task<string?>>? ApplyPackageSettingsAsync { get; set; }
-    internal bool CanShowExternalImportNotice => !_welcomeInitializationPending && !PersistenceInteractionBlocked && !_modal && !_resizing && _gesture.Phase == GesturePhase.Idle && !Surface.HasActiveTitleEdit;
+    internal bool CanShowExternalImportNotice => !_welcomeInitializationPending && !PersistenceInteractionBlocked && !_modal && !_resizing && !WallPointerGestureActive && !WallTitleEditActive;
     internal bool CanProcessExternalImport => _hasDocument && !_viewBlocked && CanShowExternalImportNotice;
     private LaunchIdentityService ImportIdentities => new(new LocalFileStore(), _session.LinkFiles);
     private WallPackageReader CreateWallPackageReader() => new(
@@ -77,16 +77,16 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Runtime.InteropServices.COMException) { }
     }
 
-    private Task OpenImportAsync(string? groupId, int lane) => OpenImportPageAsync(ImportPageMode.Export);
+    private Task OpenWallImportAsync(SecondaryWallWindow? origin) => OpenImportPageAsync(ImportPageMode.Export, origin);
 
     internal Task OpenCommandImportAsync(ImportPageMode mode) => OpenImportPageAsync(mode);
 
-    private async Task OpenImportPageAsync(ImportPageMode mode)
+    private async Task OpenImportPageAsync(ImportPageMode mode, SecondaryWallWindow? origin = null)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         try
         {
-            if (!await BeginModalAsync()) return;
+            if (!await BeginModalAsync(origin)) return;
             _importSourceProjection.BeginPage();
             _lastImportSource = null;
             var dialog = new ImportDialog(DialogOwner, _images, StartMenuImports, CreateWallPackageReader(),
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             ActiveDialog = dialog;
             await dialog.ShowAsync();
         }
-        catch (Exception ex) { Status(string.Format(ProductStrings.Get("Import.Failed"), ex.Message)); }
+        catch (Exception ex) { ReportWallStatus(string.Format(ProductStrings.Get("Import.Failed"), ex.Message), origin); }
         finally { EndModal(); }
     }
 
@@ -625,9 +625,9 @@ public sealed partial class MainWindow
             if (error?.Contains(WallStore.ImportDestinationChanged, StringComparison.Ordinal) == true)
                 return new(ProductStrings.Get("Import.SourceChanged"), true);
             if (error == ProductStrings.Get("Import.SourceChanged")) return new(error, true);
-            if (error is null) TransientStatus(request.ImportSettings
+            if (error is null) ReportWallStatus(request.ImportSettings
                 ? string.Format(ProductStrings.Get("Import.SettingsApplied"), plan.AddedCount)
-                : string.Format(ProductStrings.Get("Import.Added"), plan.AddedCount));
+                : string.Format(ProductStrings.Get("Import.Added"), plan.AddedCount), _modalOrigin, FeedbackKind.Information);
             return new(error);
         }
         catch (Exception ex)

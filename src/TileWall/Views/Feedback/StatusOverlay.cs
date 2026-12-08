@@ -1,8 +1,11 @@
+using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -32,7 +35,8 @@ internal class StatusOverlay : Panel
     private readonly RectangleGeometry _slotClip = new();
     private readonly Grid _card = (Grid)XamlReader.Load("""
         <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-            Background="{ThemeResource TileWallNoticeBackgroundBrush}" Visibility="Collapsed" />
+            Background="{ThemeResource TileWallNoticeBackgroundBrush}"
+            BorderBrush="{ThemeResource TileWallFloatingStrokeBrush}" Visibility="Collapsed" />
         """);
     private readonly Button _body = CreateButton();
     private readonly Button _close = CreateButton();
@@ -50,6 +54,8 @@ internal class StatusOverlay : Panel
     private readonly TranslateTransform _slide = new();
     private readonly DispatcherQueueTimer _timer;
     private readonly DispatcherQueueTimer _waitingTimer;
+    private CompositionRoundedRectangleGeometry? _cardGeometry;
+    private CompositionGeometricClip? _cardClip;
     private Storyboard? _animation;
     private Action? _clicked;
     private string? _lastTransient;
@@ -60,7 +66,7 @@ internal class StatusOverlay : Panel
     private long _visibleSince;
     private double _durationMs, _remainingMs;
 
-    internal StatusOverlay()
+    internal StatusOverlay(bool followWallStyle = false)
     {
         Clip = _slotClip;
         _card.RenderTransform = _slide;
@@ -114,6 +120,14 @@ internal class StatusOverlay : Panel
         Grid.SetRow(track, 1);
         _card.Children.Add(track);
         Children.Add(_card);
+        if (followWallStyle)
+            VisualStyles.TrackChrome(this, rounded =>
+            {
+                _card.CornerRadius = new CornerRadius(rounded ? FloatingPanelFrame.CornerRadiusDip : 0);
+                _card.BorderThickness = new Thickness(rounded ? 1 : 0);
+                _close.CornerRadius = new CornerRadius(rounded ? 4 : 0);
+                InvalidateArrange();
+            });
 
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
         _body.Click += (_, _) => Dismiss(invokeAction: true, manual: true);
@@ -394,7 +408,26 @@ internal class StatusOverlay : Panel
         var slot = new Rect(0, 0, finalSize.Width, finalSize.Height);
         _slotClip.Rect = slot;
         _card.Arrange(slot);
+        ClipCardContents(finalSize);
         return finalSize;
+    }
+
+    private void ClipCardContents(Size size)
+    {
+        var radius = Math.Min(_card.CornerRadius.TopLeft, Math.Min(size.Width, size.Height) / 2);
+        if (radius == 0 && _cardClip is null) return;
+        var visual = ElementCompositionPreview.GetElementVisual(_card);
+        if (radius == 0)
+        {
+            if (visual.Clip == _cardClip) visual.Clip = null;
+            return;
+        }
+        // The grid rounds its own frame. Clip its children too, including the countdown at the bottom.
+        _cardGeometry ??= visual.Compositor.CreateRoundedRectangleGeometry();
+        _cardClip ??= visual.Compositor.CreateGeometricClip(_cardGeometry);
+        _cardGeometry.Size = new Vector2((float)size.Width, (float)size.Height);
+        _cardGeometry.CornerRadius = new Vector2((float)radius);
+        if (visual.Clip != _cardClip) visual.Clip = _cardClip;
     }
 
     private static Button CreateButton()

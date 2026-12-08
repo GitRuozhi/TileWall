@@ -2,6 +2,7 @@ using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell.Interop;
+using TileWall.Views;
 
 namespace TileWall.ApplicationModel;
 
@@ -102,7 +103,7 @@ internal sealed partial class WallApplicationLifetime
     private static LaunchCommandResult BusyLaunch() => new(3,
         "TileWall is busy. Close the active page or finish the current edit and try again.");
 
-    private async Task<LaunchCommandResult> OpenLaunchPageAsync(LaunchAction action)
+    private async Task<LaunchCommandResult> OpenLaunchPageAsync(LaunchAction action, SecondaryWallWindow? origin = null)
     {
         if (!_started || _exitPending || _tearingDown) return BusyLaunch();
         if (_window.ModalActive) { _window.FocusTopSession(); return default; }
@@ -117,13 +118,17 @@ internal sealed partial class WallApplicationLifetime
         if (_window.ModalActive) { _window.FocusTopSession(); return default; }
         if (_window.PersistenceBusy) return BusyLaunch();
         CancelHiddenMemoryCollection();
-        _requestedDisplay = DisplayAt(null);
-        _displaySummonScope = DisplaySummonScope.Preference;
+        if (origin is null)
+        {
+            _requestedDisplay = DisplayAt(null);
+            _displaySummonScope = DisplaySummonScope.Preference;
+        }
         if (action != LaunchAction.Settings && !_window.CanProcessExternalImport) return BusyLaunch();
+        if (action == LaunchAction.Settings && !_isTest) _systemStartInterception.RefreshAvailability();
         var page = action == LaunchAction.Settings
             ? _window.OpenSettingsAsync(CurrentSettingsState,
                 (settings, defaults, background) => ApplySettingsAsync(settings, defaults, background),
-                SetHotKeyRecordingAsync, RetryStartReplacementAsync, RequestDataReset)
+                SetHotKeyRecordingAsync, RetryStartReplacementAsync, RequestDataReset, origin)
             : _window.OpenCommandImportAsync(action == LaunchAction.Export ? ImportPageMode.Export : ImportPageMode.Import);
         _ = ObserveLaunchPageAsync(page);
         return _window.ModalActive ? default : BusyLaunch();

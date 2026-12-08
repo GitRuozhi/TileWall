@@ -21,15 +21,17 @@ internal abstract class ExplorerContextMenuRegistry : IDisposable
     protected sealed record Key(string[] Children, Dictionary<string, string>? Values);
 
     private static readonly string[] ValueNames = ["", "MUIVerb", "Icon", "MultiSelectModel", "AppliesTo"];
-    private const string CommandSubkey = @"\command";
+    private static readonly StringComparer RegistryNames = StringComparer.OrdinalIgnoreCase;
+    private const string CommandName = "command";
+    private const string CommandSubkey = @"\" + CommandName;
     private static readonly ExplorerMenuVerb UnknownVerb = new(Unknown: true);
 
     internal ExplorerMenuVerb? Read(string path)
     {
         var key = ReadKey(path);
         if (key is null) return null;
-        if (key.Values is null || key.Values.Keys.Any(name => !ValueNames.Contains(name)) ||
-            key.Children.Any(name => name != "command")) return UnknownVerb;
+        if (key.Values is null || key.Values.Keys.Any(name => !ValueNames.Contains(name, RegistryNames)) ||
+            key.Children.Any(name => !RegistryNames.Equals(name, CommandName))) return UnknownVerb;
 
         string? command = null;
         if (key.Children.Length != 0)
@@ -76,7 +78,7 @@ internal abstract class ExplorerContextMenuRegistry : IDisposable
             using var key = _root.OpenSubKey(path);
             if (key is null) return null;
             var children = key.GetSubKeyNames();
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            var values = new Dictionary<string, string>(RegistryNames);
             foreach (var name in key.GetValueNames())
             {
                 if (key.GetValueKind(name) != RegistryValueKind.String || key.GetValue(name) is not string value)
@@ -155,7 +157,7 @@ internal abstract class ExplorerContextMenuRegistry : IDisposable
             var names = Strings(entries.Values[0]);
             var types = entries.Values[1] as Array;
             if ((types?.Length ?? 0) != names.Length) throw new IOException($"Invalid registry provider result: {path}");
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            var values = new Dictionary<string, string>(RegistryNames);
             for (var index = 0; index < names.Length; index++)
             {
                 if (Convert.ToInt32(types!.GetValue(index)) != (int)RegistryValueKind.String) return new(children, null);

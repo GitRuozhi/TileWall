@@ -278,10 +278,23 @@ static bool NotificationImageAvailable(const wstring& path) {
             signature == IMAGE_NT_SIGNATURE;
     } catch (...) { return false; }
 }
+static bool NotificationRuntimeAvailable(const Installation& install) {
+    const auto appLocalClr = install.Directory + L"\\coreclr.dll";
+    if (GetFileAttributesW(appLocalClr.c_str()) != INVALID_FILE_ATTRIBUTES)
+        return NotificationImageAvailable(appLocalClr);
+    if (GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+    const auto appLocalHost = install.Directory + L"\\hostfxr.dll";
+    if (GetFileAttributesW(appLocalHost.c_str()) != INVALID_FILE_ATTRIBUTES ||
+        GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+    try {
+        SafePath(install.Directory + L"\\TileWall.runtimeconfig.json", true);
+        return NotificationImageAvailable(install.Directory + L"\\Microsoft.WindowsAppRuntime.Bootstrap.dll");
+    } catch (...) { return false; }
+}
 static void NotificationCleanup(const Installation& install, const wstring& nonce) {
     if (nonce.empty() || !NotificationImageAvailable(install.Executable) ||
         !NotificationImageAvailable(install.Directory + L"\\TileWall.dll") ||
-        !NotificationImageAvailable(install.Directory + L"\\coreclr.dll")) return;
+        !NotificationRuntimeAvailable(install)) return;
     // Optional SDK cleanup runs only after confirmation. Missing/corrupt managed
     // runtime and SDK cleanup errors are best effort. Releasing our child image
     // is mandatory: inability to stop it safely rejects uninstall before HKCU writes.
@@ -302,6 +315,10 @@ static void NotificationCleanup(const Installation& install, const wstring& nonc
         STARTUPINFOW startup{}; startup.cb = sizeof(startup); PROCESS_INFORMATION child{};
         // Inherit this management process's noninteractive error mode, including
         // before the child's loader runs. CREATE_DEFAULT_ERROR_MODE would undo it.
+        Require(SetEnvironmentVariableW(L"DOTNET_DISABLE_GUI_ERRORS", L"1"));
+        SetEnvironmentVariableW(L"MICROSOFT_WINDOWSAPPRUNTIME_BOOTSTRAP_INITIALIZE_SHOWUI", nullptr);
+        SetEnvironmentVariableW(L"MICROSOFT_WINDOWSAPPRUNTIME_BOOTSTRAP_INITIALIZE_DEBUGBREAK", nullptr);
+        SetEnvironmentVariableW(L"MICROSOFT_WINDOWSAPPRUNTIME_BOOTSTRAP_INITIALIZE_FAILFAST", nullptr);
         Require(CreateProcessW(install.Executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
             install.Directory.c_str(), &startup, &child)); process.value = child.hProcess; thread.value = child.hThread;
         if (pending) {

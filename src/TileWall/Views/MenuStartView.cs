@@ -217,13 +217,12 @@ internal sealed class MenuStartView
                     }
                     else
                     {
-                        if (!_surface.IsSecondaryView)
-                            _surface.AttachMemberContextMenu(row, member, recentlyUsed: isRecent, canOpen: isRecent ? _canInteract : null);
+                        _surface.AttachMemberContextMenu(row, member, recentlyUsed: isRecent, canOpen: isRecent ? _canInteract : null);
                         row.Click += (_, _) => { if (_canInteract()) _launch(member.Id); };
                         AutomationProperties.SetAutomationId(row, (isRecent ? "menu-recently-used-member-" : "menu-member-") + member.Id);
                         AutomationProperties.SetName(row, label.Text);
                         WallMemberVisualFactory.SetTargetTooltip(row, member,
-                            command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element);
+                            command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element, isTile: false);
                     }
                     entryPanel.Children.Add(row);
                 }

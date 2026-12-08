@@ -68,7 +68,7 @@ public sealed partial class WallSurface : Canvas
     private string? _dragMemberId;
     private string? _dragGroupId;
     private bool _dragAllowed;
-    private Border? _groupDragVisual;
+    private Border? _groupDragVisual, _groupDropTarget;
     private CornerRadius WallCorners => WallCornerStyle.Corners(_document!.Settings.VisualStyle);
 
     public Func<WallMember, string?>? ResolveEntryPath { get; set; }
@@ -79,7 +79,17 @@ public sealed partial class WallSurface : Canvas
     public Func<string, MemberTransition?>? ResolvePuzzleTransition { get; set; }
     public Func<string, bool>? CanAdvanceMemberImage { get; set; }
     internal Func<WallSettings>? ReadCommittedMenuSettings { get; set; }
-    public bool ImagesActive { get; set; }
+    private bool _imagesActive;
+    public bool ImagesActive
+    {
+        get => _imagesActive;
+        set
+        {
+            if (_imagesActive == value) return;
+            _imagesActive = value;
+            UpdateSearchSelectionMotion();
+        }
+    }
     internal bool IsSecondaryView { get; init; }
     internal bool HasDateTimeComponents => _clocks.Count > 0 || _calendars.Count > 0;
 
@@ -227,8 +237,7 @@ public sealed partial class WallSurface : Canvas
         var resetAppearance = _document is not null && (_document.Settings.VisualStyle != document.Settings.VisualStyle ||
             _document.Settings.LanguageMode != document.Settings.LanguageMode ||
             _renderLanguage != ProductStrings.Language || _renderScale != scale);
-        try { _animatePlacement = !IsSecondaryView && _document is not null && !resetAppearance && _motionSettings.AnimationsEnabled; }
-        catch { _animatePlacement = !IsSecondaryView && _document is not null && !resetAppearance; }
+        _animatePlacement = !IsSecondaryView && _document is not null && !resetAppearance && PlacementAnimationsEnabled();
         if (resetAppearance) ResetProjection();
         _renderScale = scale;
         _renderLanguage = ProductStrings.Language;
@@ -281,7 +290,7 @@ public sealed partial class WallSurface : Canvas
                     {
                         if (_searchId is { } previousId) RemoveMemberView(previousId);
                         _searchId = member.Id;
-                        _searchView = new SearchMemberView(document.Settings.VisualStyle, interactive: true, canDrag: !IsSecondaryView)
+                        _searchView = new SearchMemberView(document.Settings.VisualStyle, interactive: true, canDrag: true)
                         {
                             Tag = "member:" + member.Id,
                         };
@@ -289,7 +298,7 @@ public sealed partial class WallSurface : Canvas
                         _searchView.QueryChanged += query => SearchQueryChanged?.Invoke(query);
                         _searchView.Submitted += query => SearchSubmitted?.Invoke(query);
                         _searchView.EscapeRequested += () => SearchEscapeRequested?.Invoke();
-                        if (!IsSecondaryView) AttachMemberContextMenu(_searchView, member);
+                        AttachMemberContextMenu(_searchView, member);
                         VisualCreationCount++;
                     }
                     AddAt(_searchView!, memberPlace.Bounds);
@@ -301,14 +310,14 @@ public sealed partial class WallSurface : Canvas
                     if (!_calendars.TryGetValue(member.Id, out var calendar))
                     {
                         calendar = WallMemberVisualFactory.CreateCalendar(calendarMember, _metrics, document.Settings.VisualStyle,
-                            interactive: true, canDrag: !IsSecondaryView, position: _calendarBrowsing.PositionFor(member.Id));
+                            interactive: true, canDrag: true, position: _calendarBrowsing.PositionFor(member.Id));
                         calendar.Tag = $"member:{member.Id}";
                         calendar.RefreshDate(_calendarDate);
                         calendar.PositionChanged += position => _calendarBrowsing.SetPosition(member.Id, position);
                         var owner = calendar;
                         calendar.DateEditFeedbackChanged += message => SetCalendarFeedback(owner, message);
                         if (calendar.DragInteraction is { } interaction) _memberInteractions[member.Id] = interaction;
-                        if (!IsSecondaryView) AttachMemberContextMenu(calendar, member);
+                        AttachMemberContextMenu(calendar, member);
                         _calendars.Add(member.Id, calendar);
                         ApplySearchAppearance(member.Id, calendar);
                         VisualCreationCount++;
@@ -334,6 +343,7 @@ public sealed partial class WallSurface : Canvas
         RefreshRecentlyUsedItems();
         if (_dragMemberId is not null || _dragGroupId is not null)
             ApplyDragCue(_dragMemberId, _dragAllowed, _dragGroupId);
+        RefreshSearchSelection();
     }
 
     private bool SamePresentation(WallMember old, WallMember member)
@@ -383,6 +393,7 @@ public sealed partial class WallSurface : Canvas
     public void ResetProjection()
     {
         EndAutomaticHeightPresentation();
+        HideSearchSelection();
         ClearRecentItemViews();
         foreach (var id in _memberModels.Keys.ToArray()) RemoveMemberView(id);
         foreach (var id in _titleViews.Keys.ToArray()) RemoveGroupView(id);
@@ -479,7 +490,6 @@ public sealed partial class WallSurface : Canvas
 
     private void OnWallDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (IsSecondaryView) return;
         for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, this);
             node = VisualTreeHelper.GetParent(node))
             if (node is TextBox) return;
@@ -567,6 +577,7 @@ public sealed partial class WallSurface : Canvas
         _dragMemberId = memberId;
         _dragGroupId = groupId;
         _dragAllowed = allowed;
+        if (wasDragging != dragging) RefreshSearchSelection();
         UpdateRecentItemInteraction();
         var groupMembers = groupId is null ? null : _document?.Lanes.SelectMany(l => l.Groups)
             .FirstOrDefault(g => g.Id == groupId)?.Members.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
@@ -585,7 +596,7 @@ public sealed partial class WallSurface : Canvas
             search.Opacity = !dragging ? 1 : _searchId == memberId ||
                 _searchId is { } searchId && groupMembers?.Contains(searchId) == true ? 0 : 0.42;
         foreach (var (id, title) in _titleViews) title.Opacity = !dragging ? 1 : id == groupId ? 0 : 0.42;
-        if (groupId is not null && _groupTitleFeedback.TryGetValue(groupId, out var target))
+        if (!IsSecondaryView && groupId is not null && _groupTitleFeedback.TryGetValue(groupId, out var target))
         {
             target.Background = new SolidColorBrush(allowed ? SystemAccentColor() : Colors.OrangeRed);
             Canvas.SetZIndex(target, 10);
@@ -604,9 +615,29 @@ public sealed partial class WallSurface : Canvas
             }
     }
 
+    internal void ShowGroupDropTarget(DipRect? titleBounds)
+    {
+        if (titleBounds is not { } bounds)
+        {
+            if (_groupDropTarget is { } previous) Children.Remove(previous);
+            _groupDropTarget = null;
+            return;
+        }
+
+        if (_groupDropTarget is null)
+        {
+            _groupDropTarget = WallGroupVisualFactory.TitleFeedback(_document!.Settings.VisualStyle, ActualTheme == ElementTheme.Dark);
+            _groupDropTarget.Background = new SolidColorBrush(SystemAccentColor());
+            _groupDropTarget.Visibility = Visibility.Visible;
+            SetZIndex(_groupDropTarget, 10);
+        }
+        AddAt(_groupDropTarget, WallGroupVisualFactory.TitleControlBounds(bounds, _metrics.TitleInteractionHeight),
+            animatePlacement: PlacementAnimationsEnabled());
+    }
+
     public void BeginGroupTitleEdit(string groupId)
     {
-        if (IsSecondaryView || !_titleEditors.TryGetValue(groupId, out var editor)) return;
+        if (!_titleEditors.TryGetValue(groupId, out var editor)) return;
         editor.Visibility = Visibility.Visible;
         editor.Focus(FocusState.Programmatic);
         editor.SelectAll();
@@ -859,7 +890,6 @@ public sealed partial class WallSurface : Canvas
 
     private void OnBackgroundRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (IsSecondaryView) return;
         for (var node = e.OriginalSource as DependencyObject; node is not null;
             node = VisualTreeHelper.GetParent(node))
         {
@@ -899,16 +929,6 @@ public sealed partial class WallSurface : Canvas
     private FrameworkElement CreateTitle(StartGroup group, DipRect bounds)
     {
         var controlBounds = WallGroupVisualFactory.TitleControlBounds(bounds, _metrics.TitleInteractionHeight);
-        if (IsSecondaryView)
-        {
-            var label = WallGroupVisualFactory.Label(GroupTitle(group), bounds.Width);
-            label.Height = controlBounds.Height;
-            label.VerticalAlignment = VerticalAlignment.Bottom;
-            label.HorizontalAlignment = HorizontalAlignment.Left;
-            label.Padding = new Thickness(5, 0, 0, 0);
-            AutomationProperties.SetAutomationId(label, $"group-title-{group.Id}");
-            return label;
-        }
         var grid = new Grid { CornerRadius = WallCorners };
         var titleContent = WallGroupVisualFactory.TitleContent(GroupTitle(group), bounds.Width);
         AutomationProperties.SetAutomationId(grid, $"group-title-{group.Id}");
@@ -1162,13 +1182,12 @@ public sealed partial class WallSurface : Canvas
             _ => WallContextMenu.MemberActions,
         };
         WallContextMenu.AddItems(menu.Items, actions,
-            settings?.HiddenMemberMenuActions ?? MenuAction.None, !IsSecondaryView && settings?.ShowUnavailableControls == true,
+            settings?.HiddenMemberMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
             ResolveCommand);
         return menu;
 
         WallMenuCommand? ResolveCommand(WallMenuItemDefinition item)
         {
-            if (IsSecondaryView && (member is not TileMember || item.Id != MenuAction.Admin)) return null;
             if (recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
             if (item.Size is { } size)
                 return member is TileMember or SearchMember or ClockMember or CalendarMember or WeatherMember
@@ -1211,7 +1230,13 @@ public sealed partial class WallSurface : Canvas
         }
     }
 
-    private void AddAt(FrameworkElement element, DipRect rect)
+    private bool PlacementAnimationsEnabled()
+    {
+        try { return _motionSettings.AnimationsEnabled; }
+        catch { return true; }
+    }
+
+    private void AddAt(FrameworkElement element, DipRect rect, bool animatePlacement = false)
     {
         var retained = Children.Contains(element);
         var previousX = GetLeft(element); var previousY = GetTop(element);
@@ -1222,7 +1247,7 @@ public sealed partial class WallSurface : Canvas
         if (previousX != rect.X) SetLeft(element, rect.X);
         if (previousY != rect.Y) SetTop(element, rect.Y);
         if (!retained) Children.Add(element);
-        else if (_animatePlacement && double.IsFinite(previousX) && double.IsFinite(previousY) &&
+        else if ((_animatePlacement || animatePlacement) && double.IsFinite(previousX) && double.IsFinite(previousY) &&
             (previousX != rect.X || previousY != rect.Y))
         {
             // Final coordinates remain in layout; visual compensation redirects yielding

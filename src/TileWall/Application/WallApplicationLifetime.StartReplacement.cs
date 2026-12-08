@@ -57,11 +57,13 @@ internal sealed partial class WallApplicationLifetime
         Request(reveal ? WallShowTrigger.Show : WallShowTrigger.Toggle);
     }
 
-    private void QueueStartReplacementToggle(long generation, PointInt32? point = null, bool taskbar = false) => _window.DispatcherQueue.TryEnqueue(() =>
+    private void QueueStartReplacementToggle(long generation, PointInt32? point = null, bool taskbar = false)
+        => _window.DispatcherQueue.TryEnqueue(() =>
     {
-        if (_hotKeyRecording || _settingsBusy || !StartInputEnabled(_window.Settings, taskbar) ||
+        if (_hotKeyRecording || _settingsBusy || taskbar && _window.SettingsPersistenceBlocked ||
+            !StartInputEnabled(_window.Settings, taskbar) ||
             !StartInput(taskbar).IsCurrentActivation(generation)) return;
-        Request(WallShowTrigger.Toggle, point);
+        Request(WallShowTrigger.Toggle, point, startEntry: taskbar);
     });
 
     private void QueueStartReplacementFault(StartReplacementFault failure, bool taskbar = false)
@@ -179,14 +181,13 @@ internal sealed partial class WallApplicationLifetime
         request.Cancel();
     }
 
-    private async Task InitializeStartReplacementAsync()
+    private async Task InitializeStartReplacementAsync(bool taskbar)
     {
         await _inputTransition.WaitAsync();
         try
         {
-            if (CanActivateStartReplacement)
-                foreach (var taskbar in new[] { false, true })
-                    if (StartInputEnabled(_window.Settings, taskbar)) await ResumeStartReplacementAsync(taskbar);
+            if (CanActivateStartReplacement && StartInputEnabled(_window.Settings, taskbar))
+                await ResumeStartReplacementAsync(taskbar);
         }
         finally { _inputTransition.Release(); }
     }
@@ -220,7 +221,8 @@ internal sealed partial class WallApplicationLifetime
         // Start both stops before awaiting either: both admissions close immediately,
         // and native pairing/UIA cleanup consume the same remaining deadline.
         var results = await Task.WhenAll(StopStartReplacementAsync(suspend, budget.Token),
-            StopStartReplacementAsync(suspend, budget.Token, taskbar: true));
+            StopStartReplacementAsync(suspend, budget.Token, taskbar: true),
+            suspend ? Task.FromResult(true) : StopSystemStartInterceptionAsync(budget.Token));
         return results.All(result => result);
     }
 
@@ -273,9 +275,12 @@ internal sealed partial class WallApplicationLifetime
             // A successful reopen can supersede this queued stop. Finish the real
             // stop before restoring only healthy channels from the current snapshot.
             if (stopped && CanActivateStartReplacement)
+            {
                 foreach (var taskbar in new[] { false, true })
-                    if (StartInputError(taskbar) is null && StartInputEnabled(_window.Settings, taskbar))
+                    if ((taskbar || _started) && StartInputError(taskbar) is null && StartInputEnabled(_window.Settings, taskbar))
                         await ResumeStartReplacementAsync(taskbar);
+                if (_systemStartInterceptionError is null) await ResumeSystemStartInterceptionAsync();
+            }
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested)
         {
@@ -420,7 +425,10 @@ internal sealed partial class WallApplicationLifetime
                 ? StartReplacementFailure(taskbarFault) : null),
         RegisteredSecondaryHotKey: _secondaryHotKey.CurrentGesture?.ToConfigString(),
         HotKeyError: _hotKeyError, SecondaryHotKeyError: _secondaryHotKeyError,
-        TaskbarStartReplacementRecovering: _taskbarStartRecovery is not null);
+        TaskbarStartReplacementRecovering: _taskbarStartRecovery is not null,
+        SystemStartMenuInterceptionActive: _systemStartInterception.IsActive,
+        SystemStartMenuInterceptionUnavailableReason: SystemStartInterceptionUnavailable,
+        SystemStartMenuInterceptionError: _systemStartInterceptionError);
 
     private async Task<SettingsDialogState> ApplySettingsAsync(WallSettings proposed, bool restoreDefaults,
         PreparedMediaAsset? preparedBackground, Func<WallSettings, Task<string?>>? commitPackage = null,
@@ -432,6 +440,8 @@ internal sealed partial class WallApplicationLifetime
         if (preparedBackground is not null && (proposed.BackgroundMode != WallBackgroundMode.Custom ||
             proposed.BackgroundMedia != preparedBackground.Reference))
             return CurrentSettingsState() with { Error = ProductStrings.Get("Wall.SettingsBlocked") };
+        proposed = proposed.NormalizeStartInputPreferences(preferSystemStartMenu: commitPackage is null &&
+            proposed.InterceptSystemStartMenu && !_window.Settings.InterceptSystemStartMenu);
         if (!HotKeyGesture.TryParse(proposed.HotKey, out var nextKey, out var error))
             return CurrentSettingsState() with { Error = error, HotKeyError = error };
         if (!HotKeyGesture.TryParse(proposed.SecondaryHotKey, out var nextSecondaryKey, out error))
@@ -442,7 +452,8 @@ internal sealed partial class WallApplicationLifetime
         _settingsBusy = true;
         if (!proposed.RedirectTaskbarStartButton) CancelTaskbarStartReplacementRecovery();
         using var replacementStopBudget = (!proposed.ReplaceStartMenu && _window.Settings.ReplaceStartMenu ||
-            !proposed.RedirectTaskbarStartButton && _window.Settings.RedirectTaskbarStartButton)
+            !proposed.RedirectTaskbarStartButton && _window.Settings.RedirectTaskbarStartButton ||
+            !proposed.InterceptSystemStartMenu && _window.Settings.InterceptSystemStartMenu)
             ? new CancellationTokenSource(TimeSpan.FromSeconds(5)) : null;
         try { await _inputTransition.WaitAsync(replacementStopBudget?.Token ?? CancellationToken.None); }
         catch (OperationCanceledException) when (replacementStopBudget?.IsCancellationRequested == true)
@@ -478,6 +489,9 @@ internal sealed partial class WallApplicationLifetime
         var replacementTouched = new bool[2];
         var replacementPrepared = new bool[2];
         var replacementStopAttempted = new bool[2];
+        var systemStartChanged = old.InterceptSystemStartMenu != proposed.InterceptSystemStartMenu;
+        var systemStartPrepared = false;
+        var restoreSystemStartOnRejection = false;
         var taskbarActivationChanged = old.ActivateTaskbar != proposed.ActivateTaskbar;
         var taskbarActivationTouched = false;
         var commitAttempted = false;
@@ -497,6 +511,13 @@ internal sealed partial class WallApplicationLifetime
                 var taskbarError = await PrepareTaskbarSettingsAsync(proposed.ActivateTaskbar);
                 if (taskbarError is not null) return await RejectAsync(taskbarError);
             }
+            if (systemStartChanged && proposed.InterceptSystemStartMenu)
+            {
+                if (_isTest)
+                    return await RejectAsync(ProductStrings.Get("Settings.SystemStartMenuInterceptionUnavailable"));
+                await _systemStartInterception.PrepareAsync();
+                systemStartPrepared = true;
+            }
             foreach (var taskbar in new[] { false, true })
             {
                 if (StartInputEnabled(proposed, taskbar) == StartInputEnabled(old, taskbar)) continue;
@@ -514,6 +535,13 @@ internal sealed partial class WallApplicationLifetime
                     if (!await StopStartReplacementAsync(stopDeadline: replacementStopBudget?.Token ?? CancellationToken.None, taskbar: taskbar))
                         return await RejectAsync(StartInputError(taskbar)!);
                 }
+            }
+            if (systemStartChanged && !proposed.InterceptSystemStartMenu)
+            {
+                var wasActive = _systemStartInterception.IsActive;
+                if (!await StopSystemStartInterceptionAsync(replacementStopBudget?.Token ?? CancellationToken.None))
+                    return await RejectAsync(_systemStartInterceptionError!);
+                restoreSystemStartOnRejection = wasActive;
             }
             var oldLogin = await _login.ReadAsync();
             oldLoginEnabled = oldLogin.Enabled;
@@ -573,6 +601,11 @@ internal sealed partial class WallApplicationLifetime
             catch (Exception ex) { error = string.Format(ProductStrings.Get("Wall.OperationFailed"), ex.Message); }
             committed = _window.SettingsGeneration != oldGeneration;
             if (!committed) return await RejectAsync(error ?? ProductStrings.Get("Wall.SettingsBlocked"));
+            if (!_window.Settings.InterceptSystemStartMenu)
+            {
+                _systemStartNeedsRecovery = false;
+                CancelSystemStartRecovery();
+            }
             if (old.AutoCheckForUpdates != _window.Settings.AutoCheckForUpdates) ApplyUpdatePreference();
             // The accepted snapshot remains authoritative even if view refresh or
             // post-commit UI work fails. Only known rejection permits rollback.
@@ -583,6 +616,15 @@ internal sealed partial class WallApplicationLifetime
             }
             else if (CanActivateStartReplacement)
             {
+                if (systemStartPrepared)
+                {
+                    try { _systemStartInterception.Enable(); _systemStartInterceptionError = null; }
+                    catch (Exception ex)
+                    {
+                        await StopSystemStartInterceptionAsync();
+                        ReportSystemStartInterceptionError(ex.Message);
+                    }
+                }
                 foreach (var taskbar in new[] { false, true })
                 {
                     if (!replacementTouched[taskbar ? 1 : 0] || !StartInputEnabled(proposed, taskbar)) continue;
@@ -594,8 +636,10 @@ internal sealed partial class WallApplicationLifetime
                     }
                 }
             }
+            else if (systemStartPrepared) await StopSystemStartInterceptionAsync();
             if (!proposed.ReplaceStartMenu) { _startReplacementError = null; _startReplacementSuspended = false; }
             if (!proposed.RedirectTaskbarStartButton) { _taskbarStartReplacementError = null; _taskbarStartReplacementSuspended = false; }
+            if (!proposed.InterceptSystemStartMenu) _systemStartInterceptionError = null;
             TaskbarSettingsCommitted(taskbarActivationChanged);
             ProductStrings.ApplyLanguage(_window.Settings.LanguageMode);
             if (_window.Settings.LanguageMode != old.LanguageMode) _ = QueueExplorerMenuSynchronization();
@@ -624,6 +668,8 @@ internal sealed partial class WallApplicationLifetime
             using (var rollbackStopBudget = CancellationTokenSource.CreateLinkedTokenSource(replacementStopBudget?.Token ?? CancellationToken.None))
             {
                 rollbackStopBudget.CancelAfter(TimeSpan.FromSeconds(5));
+                if (systemStartPrepared && !await StopSystemStartInterceptionAsync(rollbackStopBudget.Token))
+                    failure += " " + _systemStartInterceptionError;
                 await Task.WhenAll(new[] { false, true }.Where(taskbar => replacementPrepared[taskbar ? 1 : 0] &&
                         !replacementStopAttempted[taskbar ? 1 : 0])
                     .Select(taskbar => StopStartReplacementAsync(stopDeadline: rollbackStopBudget.Token, taskbar: taskbar)));
@@ -658,10 +704,13 @@ internal sealed partial class WallApplicationLifetime
                     failure += " " + string.Format(ProductStrings.Get("Wall.LoginRestoreFailed"), restored.Error);
             }
             if (CanActivateStartReplacement)
+            {
                 foreach (var taskbar in new[] { false, true })
                     if (replacementTouched[taskbar ? 1 : 0] && StartInputEnabled(old, taskbar) &&
                         !StartInput(taskbar).HasRetainedResources)
                         await ResumeStartReplacementAsync(taskbar);
+                if (restoreSystemStartOnRejection) await ResumeSystemStartInterceptionAsync();
+            }
             if (taskbarActivationTouched) RestoreTaskbarAfterRejectedSettings();
             UpdateTray();
             return CurrentSettingsState() with { Error = failure };
@@ -681,8 +730,12 @@ internal sealed partial class WallApplicationLifetime
             // Include the lifetime owner in the same budget passed into the native service.
             await _inputTransition.WaitAsync(budget.Token);
             entered = true;
-            if (await StopAllStartReplacementAsync(stopDeadline: budget.Token)) return true;
-            _window.ShowStatus((_startReplacementError ?? _taskbarStartReplacementError)!);
+            var restoreSystemStartIfCanceled = _systemStartInterception.IsActive;
+            var stopped = await StopAllStartReplacementAsync(stopDeadline: budget.Token);
+            _systemStartStoppedForExit = restoreSystemStartIfCanceled && !_systemStartInterception.IsActive &&
+                _systemStartInterceptionError is null;
+            if (stopped) return true;
+            _window.ShowStatus((_startReplacementError ?? _taskbarStartReplacementError ?? _systemStartInterceptionError)!);
             return false;
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested)
@@ -697,6 +750,8 @@ internal sealed partial class WallApplicationLifetime
 
     private async Task RestoreInputAfterCanceledExitAsync()
     {
+        var restoreSystemStart = _systemStartStoppedForExit;
+        _systemStartStoppedForExit = false;
         // A failed stop returns to the application immediately. Do not append another owner wait in exit's finally,
         // or restore registrations while an older hook/worker is still retained or its failure is unresolved.
         if (_startReplacementError is not null || _taskbarStartReplacementError is not null ||
@@ -713,7 +768,11 @@ internal sealed partial class WallApplicationLifetime
             }
             try
             {
-                if (!_tearingDown && !_hotKeyRecording) await RestoreSuspendedStartInputsAsync();
+                if (!_tearingDown && !_hotKeyRecording)
+                {
+                    await RestoreSuspendedStartInputsAsync();
+                    if (restoreSystemStart) await ResumeSystemStartInterceptionAsync();
+                }
             }
             finally { _inputTransition.Release(); }
             return;
@@ -730,6 +789,7 @@ internal sealed partial class WallApplicationLifetime
             if (_tearingDown || _hotKeyRecording) return;
             RestorePausedHotKeys();
             await RestoreSuspendedStartInputsAsync();
+            if (restoreSystemStart) await ResumeSystemStartInterceptionAsync();
         }
         finally { _inputTransition.Release(); }
     }

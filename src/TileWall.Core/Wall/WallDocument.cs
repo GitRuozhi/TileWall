@@ -91,10 +91,12 @@ public enum WallLanguageMode
 }
 public enum WallVisualStyle { Win10 = 0, Win11 = 1 }
 public enum WallThemeMode { System = 0, Light = 1, Dark = 2 }
-public enum WallBackgroundMode { Acrylic = 0, Mica = 1, Custom = 2 }
+public enum WallBackgroundMode { Acrylic = 0, Mica = 1, Custom = 2, SolidColor = 3 }
 
 public sealed record WallSettings
 {
+    public const string DefaultSolidBackgroundColor = "#84C1BB";
+
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? ExtensionData { get; init; }
 
@@ -113,6 +115,8 @@ public sealed record WallSettings
     public WallVisualStyle VisualStyle { get; init; } = WallVisualStyle.Win10;
     public WallThemeMode ThemeMode { get; init; } = WallThemeMode.Dark;
     public WallBackgroundMode BackgroundMode { get; init; } = WallBackgroundMode.Acrylic;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BackgroundColor { get; init; }
     public int BackgroundTransparency { get; init; } = 5;
     public string? BackgroundImagePath { get; init; }
     public ManagedMediaReference? BackgroundMedia { get; init; }
@@ -139,9 +143,20 @@ public sealed record WallSettings
     public string SecondaryHotKey { get; init; } = "Win+Ctrl+Oem3";
     public bool ReplaceStartMenu { get; init; }
     public bool RedirectTaskbarStartButton { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InterceptSystemStartMenu { get; init; }
     public bool ActivateTaskbar { get; init; } = true;
     public bool RunAtLogin { get; init; }
     public bool AutoCheckForUpdates { get; init; } = true;
+
+    internal WallSettings NormalizeStartInputPreferences(bool preferSystemStartMenu = false)
+    {
+        if (!InterceptSystemStartMenu || (!ReplaceStartMenu && !RedirectTaskbarStartButton)) return this;
+
+        return preferSystemStartMenu
+            ? this with { ReplaceStartMenu = false, RedirectTaskbarStartButton = false }
+            : this with { InterceptSystemStartMenu = false };
+    }
 }
 
 public enum ManagedEntryKind { Lnk, Url }

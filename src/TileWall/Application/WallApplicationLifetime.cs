@@ -18,7 +18,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private readonly LaunchCommandChannel _launchChannel;
     private readonly SingleInstanceGate _instance;
     private readonly RuntimeScope _scope;
-    private readonly ShellNotifyIconHost _tray;
+    private ShellNotifyIconHost? _tray;
     private readonly ExplorerAddNotification _notifications;
     private readonly GlobalHotKeyRegistrar _hotKey;
     private readonly GlobalHotKeyRegistrar _secondaryHotKey;
@@ -27,7 +27,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private readonly WallShowMachine _show;
     private readonly ExitCoordinator _exit;
     private readonly WeatherRefreshCoordinator _weather;
-    private readonly Queue<ExplorerAddMessage> _pendingAdds = new();
+    private readonly Queue<(ExplorerAddMessage Message, SecondaryWallWindow? Origin)> _pendingAdds = new();
     private int _queuedPaths;
     private bool? _loginEnabled;
     private bool _settingsBusy;
@@ -39,6 +39,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private bool _resetRequested;
     private bool _tearingDown;
     private bool _started;
+    private bool _startRequestedDuringStartup;
     private Task? _startup;
     private bool _showWhenStarted;
     private bool _drainQueued;
@@ -60,7 +61,6 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _host.ActivateRequested += () => Request(WallShowTrigger.Show);
         _hotKey = new GlobalHotKeyRegistrar(_host, 1);
         _secondaryHotKey = new GlobalHotKeyRegistrar(_host, 2);
-        _tray = new ShellNotifyIconHost(_host, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), scope.IsTest);
         _login = new LoginStartupController(scope);
         _window = new MainWindow(scope);
         _weather = new WeatherRefreshCoordinator(_window.DispatcherQueue, scope.DataRoot);
@@ -78,15 +78,13 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         };
         _startReplacement.Faulted += failure => QueueStartReplacementFault(failure);
         _taskbarStartReplacement.Faulted += failure => QueueStartReplacementFault(failure, taskbar: true);
+        _systemStartInterception = new SystemStartMenuInterception(_window.DispatcherQueue, AcceptSystemStartRequest,
+            OnInterceptedExplorerExited);
         _show = new WallShowMachine(WallShowState.Hidden, this);
         _exit = new ExitCoordinator(this);
         _window.HideRequested += () => Request(WallShowTrigger.Hide);
-        _window.AutomaticHideRequested += () =>
-        {
-            if (!_window.SearchDefersAutomaticHide && !_window.Settings.StayVisibleOnFocusLoss)
-                Request(WallShowTrigger.Hide);
-        };
-        _window.SettingsRequested += OpenSettings;
+        _window.AutomaticHideRequested += OnAutomaticHideRequested;
+        _window.SettingsRequested += OpenSettingsFromWall;
         _window.TrustedWallOpened += () =>
         {
             if (!_started) return;
@@ -103,7 +101,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             QueueWindowsStartInvitation();
             TryPresentUpdateNotice();
             if (_window.CanProcessExternalImport) QueueAddDrain();
-            if (_started && _window.SettingsPersistenceBlocked)
+            if (_window.SettingsPersistenceBlocked &&
+                (_started || _startRequestedDuringStartup || _taskbarStartReplacement.IsActive || _systemStartInterception.IsActive))
             {
                 _ = StopInputForBlockedPersistenceAsync();
                 SuspendTaskbarForBlockedPersistence();
@@ -113,7 +112,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         {
             CancelHiddenMemoryCollection();
             CancelDisplaySummon();
-            _show.Request(WallShowTrigger.Show);
+            if (!_window.SecondaryModalActive) _show.Request(WallShowTrigger.Show);
         };
         _window.AppWindow.Closing += (sender, e) =>
         {
@@ -121,9 +120,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             e.Cancel = true;
             RequestExit();
         };
-        _tray.ShowOrFocusRequested += () => Request(WallShowTrigger.Show);
-        _tray.SettingsRequested += OpenSettings;
-        _tray.ExitRequested += RequestExit;
+        _window.SecondaryExitRequested += RequestExit;
         _host.HotKeyPressed += HandleGlobalHotKey;
         _host.DisplayChanged += displayChanged =>
         {
@@ -135,6 +132,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         };
         _host.TaskbarCreated += TaskbarExplorerRecreated;
         _host.TaskbarCreated += QueueTaskbarStartReplacementRecovery;
+        _host.TaskbarCreated += QueueSystemStartRecovery;
         _host.AcceptPaths = ReceiveAdd;
         _host.ExitRequested += RequestExit;
         _window.AcceptDroppedPaths = ReceiveAdd;
@@ -188,17 +186,22 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             QueueTaskbarEnvironmentRefresh();
             _window.ScheduleStartMenuStartupRefresh();
             ProductStrings.ApplyLanguage(_window.Settings.LanguageMode);
-            await QueueExplorerMenuSynchronization();
-            if (_exitPending || _tearingDown) return;
             _window.RefreshAppearance();
             _window.RefreshProductStrings();
+            // A settled wall session can handle taskbar clicks while the unrelated startup work continues.
+            await InitializeStartReplacementAsync(taskbar: true);
+            await InitializeSystemStartInterceptionAsync();
+            if (_exitPending || _tearingDown) return;
+            await QueueExplorerMenuSynchronization();
+            if (_exitPending || _tearingDown) return;
             RestoreCommittedHotKeys();
             var login = await _login.ReadAsync();
             _loginEnabled = login.Enabled;
-            await InitializeStartReplacementAsync();
+            await InitializeStartReplacementAsync(taskbar: false);
             _updateStartupTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
             _started = true;
             if (_exitPending || _tearingDown) return;
+            InitializeTray();
             QueueAddDrain();
             if (intent.Add is { } add) ReceiveAdd(add);
             // External adds use the same background lifetime as login startup;
@@ -209,12 +212,14 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
                 if (result.Code != 0)
                 {
                     Environment.ExitCode = LaunchConsole.Report(result);
-                    if (!_showWhenStarted) RequestExit();
+                    if (!_showWhenStarted && !_startRequestedDuringStartup) RequestExit();
                 }
                 if (_showWhenStarted && (result.Code != 0 || command!.Action == LaunchAction.Background))
                     Request(WallShowTrigger.Show);
             }
-            else if (_showWhenStarted || !intent.Background && intent.Add is null) Request(WallShowTrigger.Show);
+            else if (_showWhenStarted || !_startRequestedDuringStartup && !intent.Background && intent.Add is null)
+                Request(WallShowTrigger.Show);
+            if (_startRequestedDuringStartup) QueueWindowsStartInvitation();
             if (!_hotKey.IsRegistered && !_secondaryHotKey.IsRegistered) _window.ShowStatus(ProductStrings.Get("Wall.HotKeyUnavailable"));
             if (login.Error is not null) _window.ShowStatus(login.Error);
             if (_startReplacementError is not null) _window.ShowStatus(_startReplacementError);
@@ -236,11 +241,20 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     }
 
     private void Request(WallShowTrigger trigger, PointInt32? point = null, DisplayMonitor? commandDisplay = null,
-        DisplaySummonScope scope = DisplaySummonScope.Preference)
+        DisplaySummonScope scope = DisplaySummonScope.Preference, bool startEntry = false, nint focusLossTarget = 0)
     {
         if (_tearingDown || _exitPending) return;
+        _systemStartDismissal = null;
         if (trigger != WallShowTrigger.Hide) CancelHiddenMemoryCollection();
-        if (!_started) { if (trigger != WallShowTrigger.Hide) _showWhenStarted = true; return; }
+        if (!_started)
+        {
+            if (startEntry) _startRequestedDuringStartup = true;
+            else if (trigger != WallShowTrigger.Hide || !_startRequestedDuringStartup)
+            {
+                if (trigger != WallShowTrigger.Hide) _showWhenStarted = true;
+                return;
+            }
+        }
         if (_window.ModalActive)
         {
             if (trigger != WallShowTrigger.Hide) _window.FocusTopSession();
@@ -256,24 +270,31 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _displaySummonScope = scope;
             if (_pendingUpdateNotice is not null) _updateNoticeArmed = true;
         }
+        else if (focusLossTarget != 0 && _systemStartInterception.IsActive && _show.State == WallShowState.Visible)
+            _systemStartDismissal = (focusLossTarget, Environment.TickCount64, _requestedDisplay);
         _show.Request(trigger);
     }
 
     private async void OpenSettings() => await OpenLaunchPageAsync(LaunchAction.Settings);
 
+    private async void OpenSettingsFromWall(SecondaryWallWindow? origin) =>
+        await OpenLaunchPageAsync(LaunchAction.Settings, origin);
+
     private void QueueWindowsStartInvitation()
     {
         bool CanOffer() => _started && !_exitPending && !_tearingDown && _displaySummonRequest is null &&
-            _show.State == WallShowState.Visible && _window.AppWindow.IsVisible &&
+            _show.State == WallShowState.Visible && HasVisibleDisplay &&
             _window.HasPendingWindowsStartInvitation && !_window.ModalActive;
         if (!CanOffer()) return;
         _window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (CanOffer()) _ = _window.OfferWindowsStartImportAsync();
+            if (CanOffer()) _ = _window.OfferWindowsStartImportAsync(_window.VisibleSecondaryWall(_requestedDisplay));
         });
     }
 
-    private bool ReceiveAdd(ExplorerAddMessage message)
+    private bool ReceiveAdd(ExplorerAddMessage message) => ReceiveAdd(message, null);
+
+    private bool ReceiveAdd(ExplorerAddMessage message, SecondaryWallWindow? origin)
     {
         if (_tearingDown || _exitPending) return false;
         if (_pendingAdds.Count + (_addPreparation is null ? 0 : 1) >= 64 || _queuedPaths + message.Paths.Count > 4096)
@@ -281,12 +302,12 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _window.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_tearingDown || _exitPending) return;
-                _window.ShowStatus(ProductStrings.Get("Wall.QueueFull"));
+                ShowExternalAddStatus(origin, ProductStrings.Get("Wall.QueueFull"), transient: false);
                 AppLog.Warn("ExternalAdd", "Add queue rejected an oversized/full batch.");
             });
             return false;
         }
-        _pendingAdds.Enqueue(message);
+        _pendingAdds.Enqueue((message, origin));
         NoteHiddenMemoryActivity();
         _queuedPaths += message.Paths.Count;
         QueueAddDrain();
@@ -312,10 +333,11 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         if (!_started || _tearingDown || _exitPending || _pendingAdds.Count == 0) return;
         if (!_window.CanProcessExternalImport)
         {
-            _window.ShowStatus($"{ProductStrings.Get("Wall.PendingAdd")} ({_pendingAdds.Count})");
+            ShowExternalAddStatus(_pendingAdds.Peek().Origin,
+                $"{ProductStrings.Get("Wall.PendingAdd")} ({_pendingAdds.Count})", transient: false);
             return;
         }
-        var message = _pendingAdds.Dequeue();
+        var (message, origin) = _pendingAdds.Dequeue();
         if (!_inAddSequence)
         {
             _addSucceeded = _addFailed = _addCount = 0;
@@ -350,7 +372,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         var resultMessage = string.Format(ProductStrings.Get("Import.QueueResult"), _addSucceeded, _addFailed, _addCount)
             + (_lastAddFailure is null ? string.Empty : " " + _lastAddFailure)
             + (_addTruncated ? " " + ProductStrings.Get("Import.Truncated") : string.Empty);
-        _window.ShowTransientStatus(resultMessage);
+        ShowExternalAddStatus(origin, resultMessage, transient: true);
         _inAddSequence = _pendingAdds.Count != 0;
         // ImportExternalBatchAsync returns a positive count only after the formal
         // commit succeeds. Notification delivery is outside that transaction.
@@ -358,12 +380,29 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _notifications.ShowAdded(_addCount, _addFailed != 0 || _addTruncated);
         QueueAddDrain();
     }
+
+    private void ShowExternalAddStatus(SecondaryWallWindow? origin, string message, bool transient)
+    {
+        if (origin?.IsVisible == true) origin.ShowStatus(message, FeedbackKind.Information);
+        else if (transient) _window.ShowTransientStatus(message);
+        else _window.ShowStatus(message);
+    }
+    private void InitializeTray()
+    {
+        var tray = new ShellNotifyIconHost(_host, Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"), _isTest);
+        tray.ShowOrFocusRequested += () => Request(WallShowTrigger.Show);
+        tray.SettingsRequested += OpenSettings;
+        tray.ExitRequested += RequestExit;
+        _tray = tray;
+    }
+
     private void UpdateTray()
     {
+        if (_tray is not { } tray) return;
         var available = new[] { _hotKey.CurrentGesture, _secondaryHotKey.CurrentGesture }
             .OfType<HotKeyGesture>().Select(gesture => gesture.ToDisplayString());
         var combinations = string.Join(" / ", available);
-        _tray.UpdateTooltip($"TileWall · {(combinations.Length != 0 ? combinations : ProductStrings.Get("Wall.HotKeyUnavailable"))}");
+        tray.UpdateTooltip($"TileWall · {(combinations.Length != 0 ? combinations : ProductStrings.Get("Wall.HotKeyUnavailable"))}");
     }
 
     private void RequestDataReset()
@@ -385,6 +424,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         CancelDisplaySummon();
         CancelHiddenMemoryCollection();
         CancelTaskbarStartReplacementRecovery();
+        CancelSystemStartRecovery();
         CancelUpdateCheck();
         _window.CancelWelcomeInitialization();
         _addPreparation?.Cancel();
@@ -393,6 +433,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         if (!_window.DispatcherQueue.TryEnqueue(() => _ = RequestExitAsync()))
         {
             _exitPending = false;
+            QueueSystemStartRecovery();
             AppLog.Warn("Exit", "Exit request could not be queued because the UI dispatcher is shutting down.");
         }
     }
@@ -476,6 +517,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             {
                 ScheduleUpdateCheck();
                 await RestoreInputAfterCanceledExitAsync();
+                QueueSystemStartRecovery();
             }
             QueueAddDrain();
         }
@@ -510,7 +552,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     public void CancelTransientState() => _window.CancelTransientState();
     public void SnapHideWall() => SnapHide();
     public void UnregisterHotKey() { _hotKey.Dispose(); _secondaryHotKey.Dispose(); }
-    public void RemoveTrayIcon() => _tray.Dispose();
+    public void RemoveTrayIcon() => _tray?.Dispose();
     public void DestroyShellHostWindow()
     {
         _launchChannel.Dispose();

@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using TileWall.ApplicationModel;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
+using TileWall.Views;
 
 namespace TileWall;
 
@@ -45,6 +46,7 @@ public sealed partial class MainWindow
         var document = Document;
         RefreshRecentItemSnapshot(document);
         Surface.RefreshRecentlyUsedItems();
+        if (_searchNonMatches is not null) RefreshSearch(document);
         _menuStart.RefreshRecentlyUsed();
         OnSecondaryCommit(document);
         UpdateVisibleWallFrames();
@@ -86,8 +88,8 @@ public sealed partial class MainWindow
 
     private bool CanDrainRecentUsage => _session.HasPendingRecentUsage && !_session.WritePending &&
         !PersistenceWriteBlocked && _userMutationReservations == 0 && _hasDocument && !_viewBlocked &&
-        !_welcomeInitializationPending && !_modal && !_resizing && !_nativeSizingActive && !Surface.HasActiveTitleEdit &&
-        _drops.Count == 0 && _gesture.Phase == GesturePhase.Idle && !_windowClosing && !ShutdownStarted;
+        !_welcomeInitializationPending && !_modal && !_resizing && !_nativeSizingActive && !WallTitleEditActive &&
+        _drops.Count == 0 && !WallPointerGestureActive && !_windowClosing && !ShutdownStarted;
 
     private void QueueRecentUsageSave()
     {
@@ -128,21 +130,21 @@ public sealed partial class MainWindow
         catch (Exception ex) when (_session.ViewBlocked) { AppLog.Warn("RecentUsage", ex.Message); }
     }
 
-    private Task AddRecentlyUsedGroupAsync(int lane) => QueueUserMutationAsync(() =>
+    private Task AddRecentlyUsedGroupAsync(int lane, SecondaryWallWindow? origin) => QueueUserMutationAsync(() =>
     {
         var current = Document;
         lane = Math.Clamp(WallViewportPolicy.MapCreationLane(current, lane), 0,
             Math.Min(63, Settings.FullScreen || Settings.ExpandColumns ? 63 : current.Columns));
         var insertion = lane < current.Lanes.Count ? current.Lanes[lane].Groups.Count : 0;
         var error = Apply(new AddRecentlyUsedGroupAction(current.Generation, $"group-{Guid.NewGuid():N}", lane, insertion));
-        if (error is not null) Status(error);
+        if (error is not null) ReportWallStatus(error, origin);
         return Task.CompletedTask;
     });
 
-    private Task RemoveRecentlyUsedGroupAsync(string id) => QueueUserMutationAsync(() =>
+    private Task RemoveRecentlyUsedGroupAsync(string id, SecondaryWallWindow? origin) => QueueUserMutationAsync(() =>
     {
         var error = Apply(new RemoveRecentlyUsedGroupAction(Document.Generation, id));
-        if (error is not null) Status(error);
+        if (error is not null) ReportWallStatus(error, origin);
         return Task.CompletedTask;
     });
 }

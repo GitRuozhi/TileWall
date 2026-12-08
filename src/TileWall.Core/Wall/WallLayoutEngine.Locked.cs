@@ -83,6 +83,12 @@ public static partial class WallLayoutEngine
                 if (location is null) return Reject(WallRejection.ObjectNotFound);
                 var original = location.Value.Member;
                 if (move.TargetBounds.Size != original.LocalBounds.Size) return Reject(WallRejection.InvalidAction);
+                if (move.RequireFreeSpace)
+                {
+                    var source = lanes[location.Value.Lane][location.Value.Group];
+                    rejection = CheckMemberDropSpace(lanes, move, original, source, EffectiveGroupRows(source), current.Rows, metrics);
+                    if (rejection != WallRejection.None) break;
+                }
                 DetachLockedMember(lanes, location.Value);
                 var moved = WithBounds(original, move.TargetBounds) with
                 { UserClaimed = original.UserClaimed || original.ImportSource is not null };

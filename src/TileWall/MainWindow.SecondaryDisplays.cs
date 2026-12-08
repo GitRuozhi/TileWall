@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using TileWall.ApplicationModel;
+using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Resources;
@@ -19,6 +20,12 @@ public sealed partial class MainWindow
     internal bool HasVisibleSecondaryWalls => _secondaryWalls.Values.Any(wall => wall.IsVisible);
     internal bool CanShowSecondaryWalls => _hasDocument && !_viewBlocked && !ShutdownStarted;
     private bool SecondaryContextMenuOpen => _secondaryWalls.Values.Any(wall => wall.IsVisible && wall.MenuOpen);
+
+    internal event Action? SecondaryExitRequested;
+
+    internal SecondaryWallWindow? VisibleSecondaryWall(nint? displayId) =>
+        displayId is { } id && _secondaryWalls.TryGetValue(id, out var target) && target.IsVisible ? target :
+        !AppWindow.IsVisible ? _secondaryWalls.Values.FirstOrDefault(wall => wall.IsVisible) : null;
 
     internal (nint DisplayId, nint LauncherWindow)[] VisibleSecondaryTaskbarTargets() => _secondaryWalls
         .Where(entry => entry.Value.IsVisible).Select(entry => (entry.Key, entry.Value.WindowHandle)).ToArray();
@@ -48,10 +55,15 @@ public sealed partial class MainWindow
         {
             if (!attached.Any(display => !display.IsPrimary && display.Id == id))
             {
+                CancelSecondaryPointerGesture(wall);
                 _secondaryWalls.Remove(id);
                 wall.CloseView();
             }
-            else if (!visible.Any(display => display.Id == id)) wall.HideView();
+            else if (!visible.Any(display => display.Id == id))
+            {
+                CancelSecondaryPointerGesture(wall);
+                wall.HideView();
+            }
         }
         RefreshSecondaryPresentation();
     }
@@ -62,42 +74,46 @@ public sealed partial class MainWindow
         if (!_secondaryWalls.TryGetValue(id, out var wall))
         {
             wall = new SecondaryWallWindow(display, _snapshotSlot, TrackAppearanceWork, _runtimeScope.IsTest,
-                _images, _menuStart.ExpandedGroups);
+                _images, ReadSecondaryMenuExpansion(display), ids => SaveSecondaryMenuExpansion(display, ids));
             _secondaryWalls.Add(id, wall);
             wall.Surface.UseCalendarBrowsing(Surface.CalendarBrowsing);
             if (_weather is { } weather) wall.Surface.ResolveWeather = weather.DisplayFor;
             wall.Surface.ReadRecentItems = () => _recentItems;
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
+            wall.Surface.ResolveLocationTarget = member => EntryLauncher.ResolveLocalTarget(_session.ManagedEntryPath(member), _session.LinkFiles);
             wall.Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
             wall.Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
             wall.Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
             wall.Surface.ResolveRecentTransition = _puzzles.RecentTransitionFor;
             wall.Surface.ResolveAnimatedPuzzleFrame = _puzzles.AnimatedFrameFor;
             wall.Surface.ReadCommittedMenuSettings = () => Settings;
-            wall.Surface.MemberInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
-            wall.MenuEntryInvoked += member => LaunchMember(member, elevated: false, reportFailure: wall.ShowStatus);
+            wall.Surface.CanAdvanceMemberImage = _puzzles.CanAdvance;
+            ConnectWallCommands(wall.Surface, wall);
+            ConnectSecondaryPointerGestures(wall);
+            ConnectSecondaryFileDrop(wall);
+            wall.MenuEntryInvoked += member => LaunchMember(member, elevated: false, wall.ShowStatus, wall);
             wall.MenuSearchInvoked += () => OpenSearchFromMenu(wall.ShowStatus);
-            wall.Surface.MemberAdminRequested += member => LaunchMember(member, elevated: true, reportFailure: wall.ShowStatus);
-            wall.Surface.SearchQueryChanged += UpdateSearchQuery;
-            wall.Surface.SearchSubmitted += query => _ = SubmitSearchAsync(query, wall.ShowStatus);
-            wall.Surface.SearchEscapeRequested += HandleSearchEscape;
-            wall.SearchEscapeRequested += HandleSearchEscape;
+            wall.SearchEscapeRequested += () => OnWallSearchEscape(wall);
             wall.ForegroundChanged += () => QueueAutomaticHideCheck("SecondaryWallFocus");
             wall.MicaWallpaperRefreshRequested += QueueMicaWallpaperRefresh;
+            wall.DialogAcrylicSnapshotChanged += () =>
+            {
+                if (ReferenceEquals(_modalOrigin, wall)) RefreshDialogAppearance();
+            };
             wall.Activated += (_, args) =>
             {
-                if (args.WindowActivationState != WindowActivationState.Deactivated && IsForegroundWallSession())
-                    _searchHandoffFailedOutsideWall = false;
+                if (args.WindowActivationState == WindowActivationState.Deactivated) CancelSecondaryPointerGesture(wall);
+                else if (IsForegroundWallSession()) _searchHandoffFailedOutsideWall = false;
             };
-            wall.HideRequested += () => HideRequested?.Invoke();
+            wall.ExitRequested += () => SecondaryExitRequested?.Invoke();
             wall.ViewChanged += UpdateVisibleWallFrames;
             if (_secondaryTaskbarPlacements.TryGetValue(id, out var taskbar))
                 wall.SetTaskbarPlacement(taskbar.Area, taskbar.Anchor);
         }
         wall.UpdateDisplay(display);
         if (_presentedSecondaryDocument is { } document) wall.Present(document);
-        wall.Surface.ApplySearch(_searchQuery, _searchNonMatches);
+        ApplySearchToSurface(wall.Surface);
         SetSecondaryAppearance(wall);
         wall.SetInteractionEnabled(CanShowSecondaryWalls && !_modal && !PersistenceInteractionBlocked);
         wall.PrepareToShow(captureBackdrop);
@@ -150,6 +166,7 @@ public sealed partial class MainWindow
 
     internal void HideSecondaryWalls()
     {
+        CancelSecondaryPointerGesture();
         foreach (var wall in _secondaryWalls.Values) wall.HideView();
         Surface.ResetCalendarBrowsing();
         ClearSearch();
@@ -166,6 +183,7 @@ public sealed partial class MainWindow
 
     private void CloseSecondaryWalls()
     {
+        CancelSecondaryPointerGesture();
         foreach (var wall in _secondaryWalls.Values) wall.CloseView();
         _secondaryWalls.Clear();
         _secondaryTaskbarPlacements.Clear();
@@ -190,7 +208,7 @@ public sealed partial class MainWindow
 
     private void RefreshSecondaryPresentation()
     {
-        if (!CanShowSecondaryWalls || _gesture.Phase != GesturePhase.Idle || _resizing ||
+        if (!CanShowSecondaryWalls || WallPointerGestureActive || _resizing ||
             _drops.Count != 0 || _viewportTransition is not null ||
             _committedSecondaryDocument is not { } document || ReferenceEquals(document, _presentedSecondaryDocument)) return;
         _presentedSecondaryDocument = document;

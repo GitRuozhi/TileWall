@@ -208,6 +208,9 @@
   <x:String x:Key="Wall.PendingAdd">外部からの追加要求がインポートを待っています。</x:String>
   <x:String x:Key="Wall.QueueFull">追加キューがいっぱいです。後でもう少し小さい単位で再試行してください。</x:String>
   <x:String x:Key="Wall.Resize">ドラッグして列と行の単位でウォールのサイズを変更</x:String>
+  <x:String x:Key="Wall.SecondaryMemberDrag">セカンダリディスプレイでタイルをドラッグしています。他のタイルは自動では移動しません。</x:String>
+  <x:String x:Key="Wall.SecondaryGroupDrag">セカンダリディスプレイでグループをドラッグしています。他のグループは自動では移動しません。</x:String>
+  <x:String x:Key="Wall.SecondaryResizeUnavailable">ドラッグでウォールのサイズを変更するには、メインディスプレイで操作してください。</x:String>
   <x:String x:Key="Wall.ResizeSettled">ウォール: {0} 列、{1} 行。</x:String>
   <x:String x:Key="Wall.HotKeyUnavailable">ホットキーが未登録です。トレイからウォールを表示してください。</x:String>
   <x:String x:Key="Entry.PickerFailed">ファイルの選択に失敗しました: {0}</x:String>
@@ -371,6 +374,8 @@
   <x:String x:Key="Settings.Acrylic">アクリル</x:String>
   <x:String x:Key="Settings.Mica">マイカ</x:String>
   <x:String x:Key="Settings.Custom">カスタム</x:String>
+  <x:String x:Key="Settings.SolidColor">単色</x:String>
+  <x:String x:Key="Settings.BackgroundColor">背景色を選択</x:String>
   <x:String x:Key="Settings.Transparency">背景の透明度</x:String>
   <x:String x:Key="Settings.FullScreen">全画面モード</x:String>
   <x:String x:Key="Settings.FullScreenLabel">全画面</x:String>
@@ -638,6 +643,9 @@
   <x:String x:Key="Import.ExportConflict">エクスポート中に出力先が変更されたか、出力の確定を確認できませんでした。以前の内容は {0} に保持されています。復元または保持する前に、このファイルを確認してください。</x:String>
   <x:String x:Key="Import.Path.ExportEmpty">出力する ZIP を選択</x:String>
   <x:String x:Key="Recycle.Title">ごみ箱</x:String>
+  <x:String x:Key="Recycle.Clear">ごみ箱を空にする</x:String>
+  <x:String x:Key="Recycle.ClearConfirm">TileWall のごみ箱にある {0} 件の項目を完全に削除しますか？ごみ箱を空にすると、そこから復元できなくなります。</x:String>
+  <x:String x:Key="Recycle.ClearedCount">ごみ箱を空にしました。{0} 件の項目を削除しました。</x:String>
   <x:String x:Key="Settings.RecycleRecoveryHint">ピン留めを外したタイルは「インポートとエクスポート → ごみ箱」に移動し、そこから復元できます。</x:String>
   <x:String x:Key="Recycle.Empty">ごみ箱は空です。</x:String>
   <x:String x:Key="Recycle.SelectFirst">先に項目を選択してください。</x:String>
@@ -708,6 +716,9 @@
   <x:String x:Key="Settings.TaskbarStartReplacementHelp">メインまたは追加のタスクバーの Win ボタンをローカルのマウスで左クリックすると、TileWall の表示を切り替えます。カスタムホットキーは変わりません。リモートから送信されたクリック、右クリック、タッチやペンはシステム本来の動作を維持します。</x:String>
   <x:String x:Key="Settings.ReplaceStartMenu">キーボードの Win キーを置き換え</x:String>
   <x:String x:Key="Settings.StartReplacementHelp">左右どちらかの物理 Win キーだけを押すと、TileWall の表示を切り替えます。キーの捕捉中は、両方のカスタムホットキーで Windows のスタートが開きます。Ctrl+Esc はシステム本来の動作を維持します。</x:String>
+  <x:String x:Key="Settings.InterceptSystemStartMenu">システムのスタートメニューを置き換え</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionHelp">Windows のスタートメニューを開く操作で TileWall が開きます。このオプションをオンにすると、2 つの Win キーの設定がオフになります。</x:String>
+  <x:String x:Key="Settings.SystemStartMenuInterceptionUnavailable">この PC では、この TileWall ビルドで Windows のスタート メニューを置き換えられません。</x:String>
   <x:String x:Key="Common.ActionUnavailable">この操作は利用できません。現在のモードとオプションを確認してください。</x:String>
   <x:String x:Key="Import.SelectionEmpty">先に利用可能な項目を選択してください。</x:String>
   <x:String x:Key="Import.NoSelectableItems">現在のフィルターに一致する選択可能な項目がありません。</x:String>
@@ -968,7 +979,7 @@
     <x:String x:Key="Wall.CaptureRead">デスクトップの画像を読み取れませんでした。</x:String>
     <x:String x:Key="Wall.CaptureCrop">各ディスプレイの背景を切り出せませんでした。</x:String>
     <x:String x:Key="Wall.CapturePresentation">擬似アクリル背景を準備できませんでした。</x:String>
-    <x:String x:Key="Search.Input">タイルを絞り込み、Enter キーで検索画面を開きます。</x:String>
+    <x:String x:Key="Search.Input">タイルを絞り込む</x:String>
     <x:String x:Key="Search.DragHandle">ドラッグして絞り込みと検索を移動</x:String>
     <x:String x:Key="Search.Component">絞り込みと検索</x:String>
     <x:String x:Key="Search.Compact">狭い</x:String>
