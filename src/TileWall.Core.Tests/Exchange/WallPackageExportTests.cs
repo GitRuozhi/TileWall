@@ -686,7 +686,12 @@ public sealed class WallPackageExportTests : IDisposable
         var files = new InMemoryFileStore(); var root = Path.Combine(_directory, "session");
         var session = new WallSession(root, files, new FakeLinkFileService(files));
         Assert.Equal(WallOpenStatus.Loaded, session.Open(1, 10).Status);
-        var member = new ClockMember { Id = "clock", LocalBounds = new GridRect(0, 0, 2, 2) };
+        var member = new ClockMember
+        {
+            Id = "clock",
+            LocalBounds = new GridRect(0, 0, 2, 2),
+            DisplayParts = ClockDisplayParts.Digital,
+        };
         var current = session.Current with { Lanes = [new WallLane { Groups = [new StartGroup { Id = "g", Members = [member] }] }] };
         SnapshotTestData.Install(files, root, current);
         Assert.Equal(WallOpenStatus.Loaded, session.Open(1, 10).Status);

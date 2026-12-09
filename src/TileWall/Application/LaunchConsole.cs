@@ -34,7 +34,8 @@ internal static class LaunchConsole
           --style <win10|win11>         Set the interface style
             -w10, -w11
           --language, --lang, -l <language>
-            system, en-US, zh-CN, zh-TW, ja-JP, ko-KR, de-DE, fr-FR, es-ES
+            system, en-US, zh-CN, zh-TW, ja-JP, ko-KR, de-DE, fr-FR, es-ES, pt-BR, ru-RU
+            pl-PL, it-IT, tr-TR, vi-VN, id-ID, th-TH, ms-MY, fil-PH
             en, zh, ja, ko, de, fr, es
           Settings are saved before the launch action. With only settings, the wall opens.
 

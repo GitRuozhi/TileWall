@@ -59,7 +59,7 @@
   <x:String x:Key="Settings.Language">Language</x:String>
   <x:String x:Key="Settings.SystemLanguage">Follow system</x:String>
   <x:String x:Key="Settings.Chinese">Simplified Chinese</x:String>
-  <x:String x:Key="Settings.LanguageFallback">Supports eight languages; unsupported system languages fall back to English.</x:String>
+  <x:String x:Key="Settings.LanguageFallback">If the system language is unavailable, TileWall uses English.</x:String>
   <x:String x:Key="Settings.HotKey">Hotkey 1</x:String>
   <x:String x:Key="Settings.SecondaryHotKey">Hotkey 2</x:String>
   <x:String x:Key="Settings.StartReplacementOff">Off. System Start entry points retain their native behavior.</x:String>

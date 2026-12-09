@@ -85,8 +85,8 @@ static BOOL LoadTitleResource(LANGID language, PWSTR text, UINT capacity)
 static void ReadMenuTitle(PWSTR text, UINT capacity)
 {
     LANGID language = ReadExplorerMenuLanguage();
-    if (language && LoadTitleResource(language, text, capacity)) return;
-    if (!language && LoadStringW(Module, IDS_MENU_TITLE, text, (int)capacity)) return;
+    if (!language) language = ExplorerMenuSystemLanguage();
+    if (LoadTitleResource(language, text, capacity)) return;
     if (LoadTitleResource(MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), text, capacity)) return;
     lstrcpynW(text, L"Add to TileWall", (int)capacity);
 }

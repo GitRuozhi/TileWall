@@ -21,7 +21,18 @@ public sealed class WallLanguagesTests
     [InlineData("de-AT", "de-DE")]
     [InlineData("fr-CA", "fr-FR")]
     [InlineData("es-MX", "es-ES")]
-    [InlineData("pt-BR", "en-US")]
+    [InlineData("pt-BR", "pt-BR")]
+    [InlineData("pt-PT", "pt-BR")]
+    [InlineData("ru", "ru-RU")]
+    [InlineData("pl", "pl-PL")]
+    [InlineData("it-CH", "it-IT")]
+    [InlineData("tr", "tr-TR")]
+    [InlineData("vi", "vi-VN")]
+    [InlineData("id", "id-ID")]
+    [InlineData("th", "th-TH")]
+    [InlineData("ms-BN", "ms-MY")]
+    [InlineData("fil", "fil-PH")]
+    [InlineData("nl-NL", "en-US")]
     [InlineData("", "en-US")]
     public void SystemLanguageUsesSupportedFamilies(string system, string expected) =>
         Assert.Equal(expected, WallLanguages.ResolveTag(WallLanguageMode.System, system));
@@ -35,12 +46,12 @@ public sealed class WallLanguagesTests
     public void CommandLanguageRejectsUnlistedTags(string tag) => Assert.False(WallLanguages.TryParseTag(tag, out _));
 
     [Fact]
-    public void EightLanguagesRetainIdentityInFormatSixAndKeepWallEnvelopeUnchanged()
+    public void SupportedLanguagesRetainIdentityInFormatSixAndKeepWallEnvelopeUnchanged()
     {
         Assert.Equal(0, (int)WallLanguageMode.System);
         Assert.Equal(1, (int)WallLanguageMode.Chinese);
         Assert.Equal(2, (int)WallLanguageMode.English);
-        Assert.Equal(8, WallLanguages.Supported.Count);
+        Assert.Equal(18, WallLanguages.Supported.Count);
         foreach (var language in WallLanguages.Supported)
         {
             var tag = WallLanguages.ResolveTag(language);
@@ -50,7 +61,8 @@ public sealed class WallLanguagesTests
                 { Settings = new() { LanguageMode = language } });
             Assert.Equal(6, snapshot.Manifest.SchemaVersion);
             Assert.Equal(6, (int)JsonNode.Parse(snapshot.Files["settings.json"])!["schemaVersion"]!);
-            Assert.Equal(1, (int)JsonNode.Parse(snapshot.Files["wall.json"])!["schemaVersion"]!);
+            Assert.Equal(UserDataSnapshotJson.DefaultWallEnvelopeVersion,
+                (int)JsonNode.Parse(snapshot.Files["wall.json"])!["schemaVersion"]!);
             Assert.Equal(1, (int)JsonNode.Parse(snapshot.Files["recycle-bin.json"])!["schemaVersion"]!);
             var restored = UserDataSnapshotJson.Read(snapshot.Manifest, name => snapshot.Files[name],
                 _ => throw new InvalidOperationException());

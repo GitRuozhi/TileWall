@@ -59,7 +59,7 @@
   <x:String x:Key="Settings.Language">言語</x:String>
   <x:String x:Key="Settings.SystemLanguage">システムに従う</x:String>
   <x:String x:Key="Settings.Chinese">中国語</x:String>
-  <x:String x:Key="Settings.LanguageFallback">対応するシステム言語を使用します。簡体字・繁体字中国語、日本語、韓国語、ドイツ語、フランス語、スペイン語以外は英語に切り替わります。</x:String>
+  <x:String x:Key="Settings.LanguageFallback">システムの言語がサポートされていない場合、TileWall は英語を使用します。</x:String>
   <x:String x:Key="Settings.HotKey">ホットキー 1</x:String>
   <x:String x:Key="Settings.SecondaryHotKey">ホットキー 2</x:String>
   <x:String x:Key="Settings.StartReplacementOff">オフ。システムのスタート入口は本来の動作を維持します。</x:String>
@@ -242,6 +242,7 @@
   <x:String x:Key="Calendar.Dual6x8">6×8 デュアルカレンダー</x:String>
   <x:String x:Key="Calendar.SecondaryCalendar">第2の暦</x:String>
   <x:String x:Key="Calendar.NewYear">元日</x:String>
+  <x:String x:Key="Calendar.NewYear.Compact">元日</x:String>
   <x:String x:Key="Calendar.Secondary.ChineseLunarCalendar">中国の旧暦</x:String>
   <x:String x:Key="Calendar.Secondary.HebrewCalendar">ヘブライ暦</x:String>
   <x:String x:Key="Calendar.Secondary.HijriCalendar">イスラム暦</x:String>

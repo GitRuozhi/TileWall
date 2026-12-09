@@ -284,6 +284,27 @@ internal sealed class TaskbarActivationBackend(Func<IEnumerable<TaskbarWindowSta
             if (changed) RedrawWindow(window, 0, 0, 0x0585); // INVALIDATE | ERASE | ALLCHILDREN | UPDATENOW | FRAME.
             if (TaskbarNativeRegion.AutoHideStrip(item.Clip, item.Target, edge) && !TaskbarNativeRegion.FullSurface(TaskbarNativeRegion.Read(window), item.Target))
                 throw new IOException("Taskbar content remains clipped.");
+            if (item.HoldAutoHide && PrimaryTrayCovered(window, item.Target, item.Monitor, edge))
+            {
+                RequireMenuIdle(window);
+                RequireRequest();
+                Arm();
+                RequireRequest();
+                if (!Matches(item) || window != FindWindow("Shell_TrayWnd", null) ||
+                    !AutoHideEnabled || AutoHideEdge(window, item.Monitor) != edge)
+                    throw new IOException("Primary taskbar identity or preference changed before raising it.");
+                SetTopmostTier(window, topmost: true);
+                if (PrimaryTrayCovered(window, item.Target, item.Monitor, edge))
+                {
+                    RequireMenuIdle(window);
+                    RequireRequest();
+                    // Explorer can keep the same hit targets during a tier change. Reassert the
+                    // existing visible rectangle through the normal native reveal path.
+                    Position(window, item.Target, show: true, topmost: true);
+                    if (!Bounds(window, out var raised) || raised != item.Target)
+                        throw new IOException("The primary taskbar moved during stacking correction.");
+                }
+            }
         }
         _appliedToken = state.Token;
     }
@@ -295,6 +316,25 @@ internal sealed class TaskbarActivationBackend(Func<IEnumerable<TaskbarWindowSta
         if (Bounds(launcher, out var wall) && (wall.X >= tray.X + tray.Width || tray.X >= wall.X + wall.Width ||
             wall.Y >= tray.Y + tray.Height || tray.Y >= wall.Y + wall.Height)) return false;
         return !IsAbove(taskbar, launcher);
+    }
+
+    private static bool PrimaryTrayCovered(nint taskbar, TaskbarBounds tray, TaskbarBounds monitor, int edge)
+    {
+        // A wall can leave room for the tray while a different window still receives its clicks.
+        var vertical = edge is 0 or 2;
+        for (var sample = 1; sample <= 3; sample++)
+        {
+            var point = vertical
+                ? new Point { X = tray.X + tray.Width / 2, Y = tray.Y + (tray.Height - 1) * sample / 4 }
+                : new Point { X = tray.X + (tray.Width - 1) * sample / 4, Y = tray.Y + tray.Height / 2 };
+            var root = GetAncestor(WindowFromPoint(point), 2); // GA_ROOT
+            if (root == 0 || root == taskbar || GetWindowThreadProcessId(root, out var pid) == 0 ||
+                pid == (uint)Environment.ProcessId) continue;
+            if (!IsZoomed(root) && (!Bounds(root, out var cover) || cover.X > monitor.X || cover.Y > monitor.Y ||
+                cover.X + cover.Width < monitor.X + monitor.Width || cover.Y + cover.Height < monitor.Y + monitor.Height)) continue;
+            if (IsAbove(root, taskbar)) return true;
+        }
+        return false;
     }
 
     private void PlaceScopedTray(TaskbarWindowState item, int edge)
@@ -358,7 +398,7 @@ internal sealed class TaskbarActivationBackend(Func<IEnumerable<TaskbarWindowSta
                 // A foreign WINDOWPOSCHANGING can restore Explorer's docked
                 // visible rectangle even after its own auto-hide has completed.
                 // Release our timer and tier only; never reposition this tray.
-                if (RestoreTopmost(item.Topmost, IsTopmost(window)) == false) ReturnToOrdinaryTier(window);
+                if (RestoreTopmost(item.Topmost, IsTopmost(window)) == false) SetTopmostTier(window, topmost: false);
                 // Explorer may legitimately retain it for another application's
                 // attention request or other native policy. A confirmed release
                 // returns that decision to Shell; full geometry is not a failure.
@@ -386,9 +426,13 @@ internal sealed class TaskbarActivationBackend(Func<IEnumerable<TaskbarWindowSta
         }
     }
 
-    private static void ReturnToOrdinaryTier(nint window)
+    private static void SetTopmostTier(nint window, bool topmost)
     {
-        if (!SetWindowPos(window, new nint(-2), 0, 0, 0, 0, 0x0013)) // NOACTIVATE | NOMOVE | NOSIZE
+        // As with Position, Explorer must not undo the leased reveal during promotion.
+        const uint stackingOnly = 0x0013; // NOACTIVATE | NOMOVE | NOSIZE
+        const uint suppressPositionChanging = 0x0400;
+        var flags = topmost ? stackingOnly | suppressPositionChanging : stackingOnly;
+        if (!SetWindowPos(window, new nint(topmost ? -1 : -2), 0, 0, 0, 0, flags))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
@@ -729,6 +773,7 @@ internal sealed class TaskbarActivationBackend(Func<IEnumerable<TaskbarWindowSta
     private delegate bool MonitorCallback(nint monitor, nint hdc, ref Rect rect, nint data);
     [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumDisplayMonitors(nint hdc, nint clip, MonitorCallback callback, nint data);
     [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsZoomed(nint window);
     [DllImport("user32.dll")] private static extern nint GetTopWindow(nint parent);
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
     [DllImport("user32.dll")] private static extern nint GetParent(nint window);

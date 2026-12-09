@@ -102,7 +102,9 @@ public sealed partial class WallStoreTests
         InstallFixture(files, root, previous);
         Assert.Empty(store.Open().Document!.RecentSeeds);
 
-        var future = FutureSnapshot(written, nodes => nodes["wall.json"]["schemaVersion"] = 4, addUnknownFields: false);
+        var future = FutureSnapshot(written,
+            nodes => nodes["wall.json"]["schemaVersion"] = UserDataSnapshotJson.CurrentWallEnvelopeVersion + 1,
+            addUnknownFields: false);
         InstallFixture(files, root, future);
         var material = files.SnapshotFiles();
         Assert.Equal(WallOpenStatus.UnsupportedFormatBlocked, store.Open().Status);

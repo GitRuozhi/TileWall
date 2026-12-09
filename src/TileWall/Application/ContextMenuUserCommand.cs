@@ -50,7 +50,11 @@ internal sealed record ContextMenuUserCommand(ContextMenuUserAction Action, stri
     {
         "zh-CN" => "添加到 TileWall", "zh-TW" => "新增至 TileWall", "ja-JP" => "TileWall に追加",
         "ko-KR" => "TileWall에 추가", "de-DE" => "Zu TileWall hinzufügen",
-        "fr-FR" => "Ajouter à TileWall", "es-ES" => "Añadir a TileWall", _ => "Add to TileWall",
+        "fr-FR" => "Ajouter à TileWall", "es-ES" => "Añadir a TileWall",
+        "pt-BR" => "Adicionar ao TileWall", "ru-RU" => "Добавить в TileWall",
+        "pl-PL" => "Dodaj do TileWall", "it-IT" => "Aggiungi a TileWall", "tr-TR" => "TileWall'a ekle",
+        "vi-VN" => "Thêm vào TileWall", "id-ID" => "Tambahkan ke TileWall", "th-TH" => "เพิ่มไปยัง TileWall",
+        "ms-MY" => "Tambah ke TileWall", "fil-PH" => "Idagdag sa TileWall", _ => "Add to TileWall",
     } : "Add to TileWall";
 
     [SupportedOSPlatform("windows")]

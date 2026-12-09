@@ -59,7 +59,7 @@
   <x:String x:Key="Settings.Language">Sprache</x:String>
   <x:String x:Key="Settings.SystemLanguage">Systemsprache verwenden</x:String>
   <x:String x:Key="Settings.Chinese">Chinesisch (vereinfacht)</x:String>
-  <x:String x:Key="Settings.LanguageFallback">Die passende unterstützte Systemsprache wird verwendet. Für andere Sprachen wird Englisch verwendet.</x:String>
+  <x:String x:Key="Settings.LanguageFallback">Wenn die Systemsprache nicht unterstützt wird, verwendet TileWall Englisch.</x:String>
   <x:String x:Key="Settings.HotKey">Tastenkürzel 1</x:String>
   <x:String x:Key="Settings.SecondaryHotKey">Tastenkürzel 2</x:String>
   <x:String x:Key="Settings.StartReplacementOff">Aus. Die Zugänge zum System-Startmenü behalten ihr ursprüngliches Verhalten.</x:String>

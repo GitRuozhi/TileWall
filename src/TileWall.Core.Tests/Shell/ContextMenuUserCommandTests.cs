@@ -18,6 +18,16 @@ public sealed class ContextMenuUserCommandTests
     [InlineData("enable", "de-DE", "Zu TileWall hinzufügen")]
     [InlineData("enable", "fr-FR", "Ajouter à TileWall")]
     [InlineData("enable", "es-ES", "Añadir a TileWall")]
+    [InlineData("enable", "pt-BR", "Adicionar ao TileWall")]
+    [InlineData("enable", "ru-RU", "Добавить в TileWall")]
+    [InlineData("enable", "pl-PL", "Dodaj do TileWall")]
+    [InlineData("enable", "it-IT", "Aggiungi a TileWall")]
+    [InlineData("enable", "tr-TR", "TileWall'a ekle")]
+    [InlineData("enable", "vi-VN", "Thêm vào TileWall")]
+    [InlineData("enable", "id-ID", "Tambahkan ke TileWall")]
+    [InlineData("enable", "th-TH", "เพิ่มไปยัง TileWall")]
+    [InlineData("enable", "ms-MY", "Tambah ke TileWall")]
+    [InlineData("enable", "fil-PH", "Idagdag sa TileWall")]
     public void StrictFixedCommandParsesWithoutXaml(string action, string language, string label)
     {
         string[] args = [ContextMenuUserCommand.Argument, action, language];

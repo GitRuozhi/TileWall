@@ -60,7 +60,7 @@
     <x:String x:Key="Settings.Language">語言</x:String>
     <x:String x:Key="Settings.SystemLanguage">跟隨系統</x:String>
     <x:String x:Key="Settings.Chinese">簡體中文</x:String>
-    <x:String x:Key="Settings.LanguageFallback">支援八種語言；系統語言不受支援時回退為英文。</x:String>
+    <x:String x:Key="Settings.LanguageFallback">系統語言不受支援時，TileWall 使用英語。</x:String>
     <x:String x:Key="Settings.HotKey">快捷鍵 1</x:String>
     <x:String x:Key="Settings.SecondaryHotKey">快捷鍵 2</x:String>
     <x:String x:Key="Settings.ReplaceStartMenu">替換鍵盤Win鍵</x:String>
@@ -248,6 +248,7 @@
     <x:String x:Key="Calendar.Dual6x8">6×8 雙曆法</x:String>
     <x:String x:Key="Calendar.SecondaryCalendar">第二曆法</x:String>
     <x:String x:Key="Calendar.NewYear">元旦</x:String>
+    <x:String x:Key="Calendar.NewYear.Compact">元旦</x:String>
     <x:String x:Key="Calendar.Secondary.ChineseLunarCalendar">中國農曆</x:String>
     <x:String x:Key="Calendar.Secondary.HebrewCalendar">希伯來曆</x:String>
     <x:String x:Key="Calendar.Secondary.HijriCalendar">伊斯蘭曆</x:String>

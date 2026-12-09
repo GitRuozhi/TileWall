@@ -20,6 +20,21 @@ public sealed class ExplorerMenuPreferenceTests
         Assert.False(Directory.Exists(root));
     }
 
+    [Fact]
+    public void FollowingSystemRemovesTheExplicitLanguageOverride()
+    {
+        var root = Root();
+        var files = new InMemoryFileStore();
+        var preference = new ExplorerMenuPreference(files, root);
+        var path = Path.Combine(root, "explorer-menu.language");
+
+        Assert.False(preference.PublishLanguage(null));
+        Assert.True(preference.PublishLanguage("fil-PH"));
+        Assert.Equal("TileWall.ExplorerMenuLanguage/1\nfil-PH\n", Encoding.ASCII.GetString(files.ReadAllBytes(path)));
+        Assert.True(preference.PublishLanguage(null));
+        Assert.False(files.Exists(path));
+    }
+
     [Theory]
     [InlineData(true, "TileWall.ExplorerMenu/1\n1\n")]
     [InlineData(false, "TileWall.ExplorerMenu/1\n0\n")]

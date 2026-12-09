@@ -44,6 +44,16 @@ internal static class ProductStrings
             "de-DE" => "ProductStringsGerman.xaml",
             "fr-FR" => "ProductStringsFrench.xaml",
             "es-ES" => "ProductStringsSpanish.xaml",
+            "pt-BR" => "ProductStringsPortugueseBrazilian.xaml",
+            "ru-RU" => "ProductStringsRussian.xaml",
+            "pl-PL" => "ProductStringsPolish.xaml",
+            "it-IT" => "ProductStringsItalian.xaml",
+            "tr-TR" => "ProductStringsTurkish.xaml",
+            "vi-VN" => "ProductStringsVietnamese.xaml",
+            "id-ID" => "ProductStringsIndonesian.xaml",
+            "th-TH" => "ProductStringsThai.xaml",
+            "ms-MY" => "ProductStringsMalay.xaml",
+            "fil-PH" => "ProductStringsFilipino.xaml",
             _ => "ProductStrings.en.xaml",
         };
         dictionary = new ResourceDictionary { Source = new Uri($"ms-appx:///Resources/{fileName}") };

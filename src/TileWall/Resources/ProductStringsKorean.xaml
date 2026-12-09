@@ -59,7 +59,7 @@
   <x:String x:Key="Settings.Language">언어</x:String>
   <x:String x:Key="Settings.SystemLanguage">시스템 설정 따르기</x:String>
   <x:String x:Key="Settings.Chinese">중국어 간체</x:String>
-  <x:String x:Key="Settings.LanguageFallback">시스템 언어에 따라 지원하는 언어를 선택하며, 지원하지 않는 언어는 영어로 표시합니다.</x:String>
+  <x:String x:Key="Settings.LanguageFallback">시스템 언어가 지원되지 않으면 TileWall은 영어를 사용합니다.</x:String>
   <x:String x:Key="Settings.HotKey">단축키 1</x:String>
   <x:String x:Key="Settings.SecondaryHotKey">단축키 2</x:String>
   <x:String x:Key="Settings.StartReplacementOff">꺼짐. 시스템 시작 메뉴 진입점은 원래 동작을 유지합니다.</x:String>
@@ -242,6 +242,7 @@
   <x:String x:Key="Calendar.Dual6x8">6×8 이중 달력</x:String>
   <x:String x:Key="Calendar.SecondaryCalendar">두 번째 달력</x:String>
   <x:String x:Key="Calendar.NewYear">신정</x:String>
+  <x:String x:Key="Calendar.NewYear.Compact">신정</x:String>
   <x:String x:Key="Calendar.Secondary.ChineseLunarCalendar">중국 음력</x:String>
   <x:String x:Key="Calendar.Secondary.HebrewCalendar">히브리력</x:String>
   <x:String x:Key="Calendar.Secondary.HijriCalendar">이슬람력</x:String>

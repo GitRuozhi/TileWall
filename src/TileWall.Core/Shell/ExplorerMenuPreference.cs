@@ -62,8 +62,16 @@ internal sealed class ExplorerMenuPreference(IFileStore files, string dataRoot)
         if (ReadOverride() != enabled) throw new IOException("The Explorer menu preference changed while publishing.");
     }
 
-    internal bool PublishLanguage(string language)
+    internal bool PublishLanguage(string? language)
     {
+        if (language is null)
+        {
+            if (ReadDocument(LanguageFileName, 64) is null) return false;
+            DeleteDocument(LanguageFileName);
+            if (ReadDocument(LanguageFileName, 64) is not null)
+                throw new IOException("The Explorer menu language changed while clearing the override.");
+            return true;
+        }
         if (!WallLanguages.TryParseTag(language, out var mode) || language != WallLanguages.ResolveTag(mode))
             throw new ArgumentException("Unsupported Explorer menu language.", nameof(language));
         var desired = Encoding.ASCII.GetBytes(LanguageHeader + language + "\n");

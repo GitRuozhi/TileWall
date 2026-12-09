@@ -87,19 +87,19 @@ internal sealed class ExplorerContextMenuController
                 }
             }
 
-            var result = ExplorerContextMenuRegistration.WithWriteLock(() => SynchronizeLanguage(tag));
+            var result = ExplorerContextMenuRegistration.WithWriteLock(() => SynchronizeLanguage(tag, language));
             return result.Success ? null : Changed(result);
         });
     }
 
-    internal Task<ExplorerContextMenuChange> ApplyAsync(bool enable, string language) =>
+    internal Task<ExplorerContextMenuChange> ApplyAsync(bool enable, WallLanguageMode language) =>
         MutateAsync(() =>
         {
             if (ContextMenuUserCommand.IsElevated())
                 return new ExplorerContextMenuChange(Read(), "Settings.ContextMenuOrdinaryUserRequired");
-            if (!WallLanguages.TryParseTag(language, out var mode))
+            if (!Enum.IsDefined(language))
                 return new ExplorerContextMenuChange(Read(), "Settings.ContextMenuOperationFailed");
-            var tag = WallLanguages.ResolveTag(mode);
+            var tag = WallLanguages.ResolveTag(language);
             if (_handoff is null)
             {
                 var result = _preference.Write(enable);
@@ -113,7 +113,7 @@ internal sealed class ExplorerContextMenuController
             if (!write.Success) return Changed(write);
             if (enable)
             {
-                var synchronized = ExplorerContextMenuRegistration.WithWriteLock(() => SynchronizeLanguage(tag));
+                var synchronized = ExplorerContextMenuRegistration.WithWriteLock(() => SynchronizeLanguage(tag, language));
                 if (!synchronized.Success) return Changed(synchronized);
             }
             var actual = Read();
@@ -121,7 +121,7 @@ internal sealed class ExplorerContextMenuController
                 (enable ? actual.Complete : !actual.Enabled) ? null : "Settings.ContextMenuChangedElsewhere", actual.Error);
         });
 
-    private ContextMenuRegistrationResult SynchronizeLanguage(string tag)
+    private ContextMenuRegistrationResult SynchronizeLanguage(string tag, WallLanguageMode language)
     {
         try
         {
@@ -130,7 +130,8 @@ internal sealed class ExplorerContextMenuController
                     ExplorerContextMenuRegistration.SynchronizeCurrentUserLabel(root,
                         ExplorerContextMenuRegistration.CurrentExecutable(), MenuText(tag),
                         ExplorerContextMenuRegistration.NotifyShell));
-            if (_preference.PublishLanguage(tag)) ExplorerContextMenuRegistration.NotifyShell();
+            if (_preference.PublishLanguage(language == WallLanguageMode.System ? null : tag))
+                ExplorerContextMenuRegistration.NotifyShell();
             return new(true);
         }
         catch (Exception ex) when (ExplorerContextMenuHandoff.IsOperationError(ex))

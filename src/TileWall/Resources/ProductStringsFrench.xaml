@@ -59,7 +59,7 @@
   <x:String x:Key="Settings.Language">Langue</x:String>
   <x:String x:Key="Settings.SystemLanguage">Suivre le système</x:String>
   <x:String x:Key="Settings.Chinese">Chinois simplifié</x:String>
-  <x:String x:Key="Settings.LanguageFallback">Huit langues sont prises en charge. Les langues système non prises en charge utilisent l’anglais.</x:String>
+  <x:String x:Key="Settings.LanguageFallback">Si la langue du système n’est pas prise en charge, TileWall utilise l’anglais.</x:String>
   <x:String x:Key="Settings.HotKey">Raccourci 1</x:String>
   <x:String x:Key="Settings.SecondaryHotKey">Raccourci 2</x:String>
   <x:String x:Key="Settings.StartReplacementOff">Désactivé. Les accès au menu Démarrer gardent leur comportement habituel.</x:String>

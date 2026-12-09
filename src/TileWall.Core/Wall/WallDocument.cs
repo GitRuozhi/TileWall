@@ -87,7 +87,9 @@ public enum AnchorCorner { BottomLeft, BottomRight, TopLeft, TopRight }
 public enum WallLanguageMode
 {
     System = 0, Chinese = 1, English = 2, TraditionalChinese = 3,
-    Japanese = 4, Korean = 5, German = 6, French = 7, Spanish = 8
+    Japanese = 4, Korean = 5, German = 6, French = 7, Spanish = 8,
+    PortugueseBrazilian = 9, Russian = 10, Polish = 11, Italian = 12, Turkish = 13,
+    Vietnamese = 14, Indonesian = 15, Thai = 16, Malay = 17, Filipino = 18
 }
 public enum WallVisualStyle { Win10 = 0, Win11 = 1 }
 public enum WallThemeMode { System = 0, Light = 1, Dark = 2 }

@@ -656,6 +656,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             (_activateTaskbar, "Settings.ActivateTaskbar"),
             (_showGrid, "Settings.ShowGrid"), (_showUnavailableControls, "Settings.ShowUnavailableControls"), (_runAtLogin, "Settings.RunAtLogin"), (_fullScreen, "Settings.FullScreen"),
             (_expandColumns, "Settings.ExpandColumns"), (_menuStart, "Settings.MenuStart"),
+            (_multiDisplaySummon, "Settings.MultiDisplaySummon"),
             (_replaceStartMenu, "Settings.ReplaceStartMenu"),
             (_redirectTaskbarStartButton, "Settings.RedirectTaskbarStartButton"),
             (_interceptSystemStartMenu, "Settings.InterceptSystemStartMenu"),
@@ -1114,8 +1115,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         {
             await CancelAndWaitForHotKeysAsync();
             RefreshContextMenuPresentation();
-            var language = WallLanguages.ResolveTag(ProductStrings.Language);
-            var result = await _contextMenuController.ApplyAsync(enable, language);
+            var result = await _contextMenuController.ApplyAsync(enable, ProductStrings.Language);
             _contextState = result.State;
             _contextRefreshRequested = false;
             _contextOutcomeKey = result.OutcomeKey;

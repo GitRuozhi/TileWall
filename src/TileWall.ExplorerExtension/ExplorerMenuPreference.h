@@ -119,31 +119,62 @@ static BOOL ReadExplorerMenuEnabled(void)
     return status == 0 || (status == 1 && EqualPreferenceBytes(bytes, read, enabled, sizeof(enabled) - 1));
 }
 
+static const struct {
+    PCSTR TagLine;
+    LANGID Language;
+} ExplorerMenuLanguages[] = {
+    {"en-US\n", MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US)},
+    {"zh-CN\n", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED)},
+    {"zh-TW\n", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL)},
+    {"ja-JP\n", MAKELANGID(LANG_JAPANESE, SUBLANG_NEUTRAL)},
+    {"ko-KR\n", MAKELANGID(LANG_KOREAN, SUBLANG_NEUTRAL)},
+    {"de-DE\n", MAKELANGID(LANG_GERMAN, SUBLANG_NEUTRAL)},
+    {"fr-FR\n", MAKELANGID(LANG_FRENCH, SUBLANG_NEUTRAL)},
+    {"es-ES\n", MAKELANGID(LANG_SPANISH, SUBLANG_NEUTRAL)},
+    {"pt-BR\n", MAKELANGID(LANG_PORTUGUESE, SUBLANG_PORTUGUESE_BRAZILIAN)},
+    {"ru-RU\n", MAKELANGID(LANG_RUSSIAN, SUBLANG_RUSSIAN_RUSSIA)},
+    {"pl-PL\n", MAKELANGID(LANG_POLISH, SUBLANG_POLISH_POLAND)},
+    {"it-IT\n", MAKELANGID(LANG_ITALIAN, SUBLANG_ITALIAN)},
+    {"tr-TR\n", MAKELANGID(LANG_TURKISH, SUBLANG_TURKISH_TURKEY)},
+    {"vi-VN\n", MAKELANGID(LANG_VIETNAMESE, SUBLANG_VIETNAMESE_VIETNAM)},
+    {"id-ID\n", MAKELANGID(LANG_INDONESIAN, SUBLANG_INDONESIAN_INDONESIA)},
+    {"th-TH\n", MAKELANGID(LANG_THAI, SUBLANG_THAI_THAILAND)},
+    {"ms-MY\n", MAKELANGID(LANG_MALAY, SUBLANG_MALAY_MALAYSIA)},
+    {"fil-PH\n", MAKELANGID(LANG_FILIPINO, SUBLANG_FILIPINO_PHILIPPINES)}
+};
+
 static LANGID ReadExplorerMenuLanguage(void)
 {
     static const CHAR header[] = "TileWall.ExplorerMenuLanguage/1\n";
-    static const struct {
-        CHAR Tag[7];
-        LANGID Language;
-    } languages[] = {
-        {"en-US\n", MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US)},
-        {"zh-CN\n", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED)},
-        {"zh-TW\n", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL)},
-        {"ja-JP\n", MAKELANGID(LANG_JAPANESE, SUBLANG_NEUTRAL)},
-        {"ko-KR\n", MAKELANGID(LANG_KOREAN, SUBLANG_NEUTRAL)},
-        {"de-DE\n", MAKELANGID(LANG_GERMAN, SUBLANG_NEUTRAL)},
-        {"fr-FR\n", MAKELANGID(LANG_FRENCH, SUBLANG_NEUTRAL)},
-        {"es-ES\n", MAKELANGID(LANG_SPANISH, SUBLANG_NEUTRAL)}
-    };
     const DWORD headerLength = sizeof(header) - 1;
     BYTE bytes[65];
     DWORD read;
     UINT at;
     if (ReadExplorerMenuDocument(L"\\TileWall\\explorer-menu.language", bytes, ARRAYSIZE(bytes), &read) != 1 ||
-        read != headerLength + sizeof(languages[0].Tag) - 1 ||
+        read <= headerLength ||
         !EqualPreferenceBytes(bytes, headerLength, header, headerLength)) return 0;
-    for (at = 0; at < ARRAYSIZE(languages); ++at)
+    for (at = 0; at < ARRAYSIZE(ExplorerMenuLanguages); ++at) {
+        PCSTR tagLine = ExplorerMenuLanguages[at].TagLine;
         if (EqualPreferenceBytes(bytes + headerLength, read - headerLength,
-            languages[at].Tag, sizeof(languages[at].Tag) - 1)) return languages[at].Language;
+            tagLine, (DWORD)lstrlenA(tagLine))) return ExplorerMenuLanguages[at].Language;
+    }
     return 0;
+}
+
+static LANGID ExplorerMenuSystemLanguage(void)
+{
+    LANGID language = GetUserDefaultUILanguage();
+    int primary = PRIMARYLANGID(language);
+    int sublanguage = SUBLANGID(language);
+    UINT at;
+    // Resolve the language family before resource lookup so regional variants use the product translation.
+    if (primary == LANG_CHINESE) {
+        if (language == LANG_CHINESE_TRADITIONAL || sublanguage == SUBLANG_CHINESE_TRADITIONAL ||
+            sublanguage == SUBLANG_CHINESE_HONGKONG || sublanguage == SUBLANG_CHINESE_MACAU)
+            return MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL);
+        return MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED);
+    }
+    for (at = 0; at < ARRAYSIZE(ExplorerMenuLanguages); ++at)
+        if (PRIMARYLANGID(ExplorerMenuLanguages[at].Language) == primary) return ExplorerMenuLanguages[at].Language;
+    return MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
 }

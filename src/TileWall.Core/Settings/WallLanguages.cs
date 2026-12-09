@@ -10,7 +10,10 @@ public static class WallLanguages
     {
         WallLanguageMode.English, WallLanguageMode.Chinese, WallLanguageMode.TraditionalChinese,
         WallLanguageMode.Japanese, WallLanguageMode.Korean, WallLanguageMode.German,
-        WallLanguageMode.French, WallLanguageMode.Spanish,
+        WallLanguageMode.French, WallLanguageMode.Spanish, WallLanguageMode.PortugueseBrazilian,
+        WallLanguageMode.Russian, WallLanguageMode.Polish, WallLanguageMode.Italian,
+        WallLanguageMode.Turkish, WallLanguageMode.Vietnamese, WallLanguageMode.Indonesian,
+        WallLanguageMode.Thai, WallLanguageMode.Malay, WallLanguageMode.Filipino,
     });
 
     public static string ResolveTag(WallLanguageMode mode, string? systemLanguage = null) => mode switch
@@ -19,7 +22,12 @@ public static class WallLanguages
         WallLanguageMode.Chinese => "zh-CN", WallLanguageMode.TraditionalChinese => "zh-TW",
         WallLanguageMode.Japanese => "ja-JP", WallLanguageMode.Korean => "ko-KR",
         WallLanguageMode.German => "de-DE", WallLanguageMode.French => "fr-FR",
-        WallLanguageMode.Spanish => "es-ES", _ => "en-US",
+        WallLanguageMode.Spanish => "es-ES", WallLanguageMode.PortugueseBrazilian => "pt-BR",
+        WallLanguageMode.Russian => "ru-RU", WallLanguageMode.Polish => "pl-PL",
+        WallLanguageMode.Italian => "it-IT", WallLanguageMode.Turkish => "tr-TR",
+        WallLanguageMode.Vietnamese => "vi-VN", WallLanguageMode.Indonesian => "id-ID",
+        WallLanguageMode.Thai => "th-TH", WallLanguageMode.Malay => "ms-MY",
+        WallLanguageMode.Filipino => "fil-PH", _ => "en-US",
     };
 
     public static string ResolveSystemTag(string? language)
@@ -32,7 +40,9 @@ public static class WallLanguages
                 part.Equals("MO", StringComparison.OrdinalIgnoreCase)) ? "zh-TW" : "zh-CN";
         return family switch
         {
-            "ja" => "ja-JP", "ko" => "ko-KR", "de" => "de-DE", "fr" => "fr-FR", "es" => "es-ES", _ => "en-US",
+            "ja" => "ja-JP", "ko" => "ko-KR", "de" => "de-DE", "fr" => "fr-FR", "es" => "es-ES",
+            "pt" => "pt-BR", "ru" => "ru-RU", "pl" => "pl-PL", "it" => "it-IT", "tr" => "tr-TR",
+            "vi" => "vi-VN", "id" => "id-ID", "th" => "th-TH", "ms" => "ms-MY", "fil" => "fil-PH", _ => "en-US",
         };
     }
 
@@ -44,7 +54,13 @@ public static class WallLanguages
             "zh" or "zh-cn" => WallLanguageMode.Chinese, "en" or "en-us" => WallLanguageMode.English,
             "zh-tw" => WallLanguageMode.TraditionalChinese, "ja-jp" => WallLanguageMode.Japanese,
             "ko-kr" => WallLanguageMode.Korean, "de-de" => WallLanguageMode.German,
-            "fr-fr" => WallLanguageMode.French, "es-es" => WallLanguageMode.Spanish, _ => WallLanguageMode.System,
+            "fr-fr" => WallLanguageMode.French, "es-es" => WallLanguageMode.Spanish,
+            "pt-br" => WallLanguageMode.PortugueseBrazilian, "ru-ru" => WallLanguageMode.Russian,
+            "pl-pl" => WallLanguageMode.Polish, "it-it" => WallLanguageMode.Italian,
+            "tr-tr" => WallLanguageMode.Turkish, "vi-vn" => WallLanguageMode.Vietnamese,
+            "id-id" => WallLanguageMode.Indonesian, "th-th" => WallLanguageMode.Thai,
+            "ms-my" => WallLanguageMode.Malay, "fil-ph" => WallLanguageMode.Filipino,
+            _ => WallLanguageMode.System,
         };
         return mode != WallLanguageMode.System;
     }
@@ -54,6 +70,11 @@ public static class WallLanguages
         WallLanguageMode.Chinese => "简体中文", WallLanguageMode.TraditionalChinese => "繁體中文",
         WallLanguageMode.Japanese => "日本語", WallLanguageMode.Korean => "한국어",
         WallLanguageMode.German => "Deutsch", WallLanguageMode.French => "Français",
-        WallLanguageMode.Spanish => "Español", _ => "English",
+        WallLanguageMode.Spanish => "Español", WallLanguageMode.PortugueseBrazilian => "Português (Brasil)",
+        WallLanguageMode.Russian => "Русский", WallLanguageMode.Polish => "Polski",
+        WallLanguageMode.Italian => "Italiano", WallLanguageMode.Turkish => "Türkçe",
+        WallLanguageMode.Vietnamese => "Tiếng Việt", WallLanguageMode.Indonesian => "Bahasa Indonesia",
+        WallLanguageMode.Thai => "ไทย", WallLanguageMode.Malay => "Bahasa Melayu",
+        WallLanguageMode.Filipino => "Filipino", _ => "English",
     };
 }

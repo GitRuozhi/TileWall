@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using TileWall.Core.Settings;
 using TileWall.Core.Wall;
 
 namespace TileWall.ApplicationModel;
@@ -121,14 +122,12 @@ internal sealed record LaunchCommand(
                     error = SetOption(ref language, value switch
                     {
                         "system" => WallLanguageMode.System,
-                        "en" or "en-us" => WallLanguageMode.English,
-                        "zh" or "zh-cn" => WallLanguageMode.Chinese,
-                        "zh-tw" => WallLanguageMode.TraditionalChinese,
-                        "ja" or "ja-jp" => WallLanguageMode.Japanese,
-                        "ko" or "ko-kr" => WallLanguageMode.Korean,
-                        "de" or "de-de" => WallLanguageMode.German,
-                        "fr" or "fr-fr" => WallLanguageMode.French,
-                        "es" or "es-es" => WallLanguageMode.Spanish,
+                        "ja" => WallLanguageMode.Japanese,
+                        "ko" => WallLanguageMode.Korean,
+                        "de" => WallLanguageMode.German,
+                        "fr" => WallLanguageMode.French,
+                        "es" => WallLanguageMode.Spanish,
+                        _ when WallLanguages.TryParseTag(value, out var parsedLanguage) => parsedLanguage,
                         _ => (WallLanguageMode?)null
                     }, "language", value);
                     break;

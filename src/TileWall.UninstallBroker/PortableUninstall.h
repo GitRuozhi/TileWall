@@ -22,20 +22,31 @@ struct PortableText {
     const wchar_t* Cancel;
 };
 
+struct PortableLocale {
+    LANGID Language;
+    PortableText Text;
+};
+
 #include "PortableUninstallBuild.h"
+
+static_assert(PortableMessages[0].Language == LANG_ENGLISH);
 
 static const PortableText& ReadPortableText() {
     auto language = GetUserDefaultUILanguage();
-    switch (PRIMARYLANGID(language)) {
-    case LANG_CHINESE:
-        return PortableMessages[language == 0x0404 || language == 0x0C04 || language == 0x1404 ? 2 : 1];
-    case LANG_JAPANESE: return PortableMessages[3];
-    case LANG_KOREAN: return PortableMessages[4];
-    case LANG_GERMAN: return PortableMessages[5];
-    case LANG_FRENCH: return PortableMessages[6];
-    case LANG_SPANISH: return PortableMessages[7];
-    default: return PortableMessages[0];
+    auto primary = PRIMARYLANGID(language);
+    // The generated table uses language families except for the two Chinese translations.
+    if (primary == LANG_CHINESE) {
+        auto sublanguage = SUBLANGID(language);
+        bool traditional = language == LANG_CHINESE_TRADITIONAL || sublanguage == SUBLANG_CHINESE_TRADITIONAL ||
+            sublanguage == SUBLANG_CHINESE_HONGKONG || sublanguage == SUBLANG_CHINESE_MACAU;
+        language = static_cast<LANGID>(MAKELANGID(LANG_CHINESE,
+            traditional ? SUBLANG_CHINESE_TRADITIONAL : SUBLANG_CHINESE_SIMPLIFIED));
+    } else {
+        language = static_cast<LANGID>(primary);
     }
+    for (const auto& locale : PortableMessages)
+        if (locale.Language == language) return locale.Text;
+    return PortableMessages[0].Text;
 }
 
 struct PortableDialog {
