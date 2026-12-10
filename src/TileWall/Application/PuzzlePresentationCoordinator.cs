@@ -49,6 +49,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         public IReadOnlyList<int>? PartitionOrdinals;
         public int SourceWidth;
         public int SourceHeight;
+        public readonly Dictionary<double, AutomaticDisplayVariant> AutomaticVariants = [];
     }
 
     private sealed record CurrentFrameKey(MemberImageSource Source, MemberResourceOrigin Origin,
@@ -68,6 +69,9 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     private readonly DispatcherQueueTimer _animationTimer;
     private readonly Func<string, ImageCarouselState, Func<bool>, Task<string?>> _persist;
     private readonly Func<double> _scale;
+    private HashSet<double> _activeDisplayScales = [];
+    private double? _sharedDisplayScale;
+    private double SharedDisplayScale => _sharedDisplayScale ?? _scale();
     private readonly Action<string> _error;
     private readonly bool _trace;
     private readonly Random _effectRandom = new();
@@ -120,12 +124,14 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                 AddFrame(state.NextFrame);
                 AddFrame(state.PreviousFrame);
                 AddFrame(state.AnimatedImage?.Current);
+                foreach (var variant in state.AutomaticVariants.Values) AddFrame(variant.Frame);
             }
             foreach (var recent in _recentFrames.Values)
             {
                 if (recent.Frame is not null) members++;
                 AddFrame(recent.Frame);
                 AddFrame(recent.PreviousFrame);
+                foreach (var variant in recent.AutomaticVariants.Values) AddFrame(variant.Frame);
             }
 
             void AddFrame(PuzzleFrame? frame)
@@ -195,11 +201,22 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     public PreparedAutomaticIconSeries? PreparedSeriesFor(string id) => _states.TryGetValue(id, out var state)
         ? state.PreparedAutomaticSeries : null;
     public double ProgressFor(string id) => _states.TryGetValue(id, out var state) ? state.Progress : 1;
-    public MemberTransition? TransitionFor(string id) => _states.TryGetValue(id, out var state)
+    public MemberTransition? TransitionFor(string id, double scale) => _states.TryGetValue(id, out var state)
         ? state.Flipping
             ? new(state.PreviousFrame, state.NextFrame, state.Effect, state.Progress, state.PartitionOrdinals)
-            : new(null, state.Frame, MemberTransitionEffect.None, 1)
+            : new(null, WallFrameFor(id, scale), MemberTransitionEffect.None, 1)
         : null;
+
+    public void SetDisplayScales(HashSet<double> scales)
+    {
+        if (_disposed || _stopping || _activeDisplayScales.SetEquals(scales)) return;
+        _activeDisplayScales = scales;
+        // A hidden wall keeps its last prepared planes. As soon as any wall
+        // is visible, only the visible windows determine shared pixel demand.
+        if (scales.Count != 0) _sharedDisplayScale = scales.Max();
+        SetRecentFrameDemand(_recentItems);
+        QueueCheck(false);
+    }
 
     /// <summary>Visibility controls presentation and carousel commits; the wall owns every current frame.</summary>
     public void SetVisibleMembers(IReadOnlySet<string> ids, IReadOnlySet<string> animationIds)
@@ -230,8 +247,16 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         _preparationAllowed = allowed;
         if (!allowed)
         {
-            foreach (var state in _states.Values) Cancel(state);
-            foreach (var recent in _recentFrames.Values) recent.Request?.Cancel();
+            foreach (var state in _states.Values)
+            {
+                Cancel(state);
+                ClearAutomaticDisplayVariants(state.AutomaticVariants);
+            }
+            foreach (var recent in _recentFrames.Values)
+            {
+                recent.Request?.Cancel();
+                ClearAutomaticDisplayVariants(recent.AutomaticVariants);
+            }
             UpdateRecentTransitions();
             UpdateAnimationClock();
         }
@@ -316,7 +341,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         }
         foreach (var (id, member) in members)
         {
-            var (width, height) = PixelSizeFor(member.LocalBounds.Width, member.LocalBounds.Height, _scale());
+            var (width, height) = PixelSizeFor(member.LocalBounds.Width, member.LocalBounds.Height, SharedDisplayScale);
             if (!_states.TryGetValue(id, out var state))
                 _states[id] = state = new State(member) { SourceWidth = width, SourceHeight = height };
             else
@@ -328,11 +353,14 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                     !SameSource(state.Member.Images, member.Images) || automaticEntryChanged;
                 var qualityChanged = state.Member.ImageDisplay.Mode != member.ImageDisplay.Mode ||
                     state.Member.ImageDisplay.CustomScale != member.ImageDisplay.CustomScale;
-                var sizeChanged = state.SourceWidth != width || state.SourceHeight != height;
+                var sizeChanged = CanRefreshPixelDemand(state) && (state.SourceWidth != width || state.SourceHeight != height);
                 var partitionsChanged = state.Member is PuzzleMember previousPuzzle && member is PuzzleMember puzzle &&
                     !previousPuzzle.Partitions.SequenceEqual(puzzle.Partitions);
-                state.SourceWidth = width;
-                state.SourceHeight = height;
+                if (sizeChanged)
+                {
+                    state.SourceWidth = width;
+                    state.SourceHeight = height;
+                }
                 var selectedChanged = !StringComparer.OrdinalIgnoreCase.Equals(
                     state.Member.Carousel?.CurrentImageId, member.Carousel?.CurrentImageId);
                 var blurChanged = (state.Member.Visual.BackgroundMode == MemberBackgroundMode.Blur)
@@ -363,29 +391,17 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                 if (partitionsChanged && state.Flipping) FinishFlip(state);
                 if (changed || sizeChanged || qualityChanged || blurChanged || selectedChanged && !state.Persisting)
                 {
-                    StopAnimatedImage(state);
-                    Cancel(state);
-                    // A captured next image is already the committed carousel image. Never
-                    // leave its old half-frame behind when editing or replacing a source.
-                    // Size/quality/underfill changes can keep the valid sharp frame
-                    // while its replacement is prepared.
-                    state.Frame = changed || selectedChanged && !state.Persisting ? null : state.NextFrame ?? state.Frame;
-                    state.CurrentPrepared = false;
-                    state.ValidateAutomatic = false;
-                    state.Flipping = false;
-                    state.Capture = null;
-                    state.NextFrame = null;
-                    state.PreviousFrame = null;
-                    state.Progress = 1;
-                    state.Effect = MemberTransitionEffect.None;
-                    state.PartitionOrdinals = null;
                     // Only a different image source invalidates the enumerated snapshot.
                     // Size, display quality, blur demand and the selected image reload frames from it.
-                    if (changed) { state.Candidates = null; state.SourceVersion = null; state.PendingGallery = null; state.PreparedAutomaticSeries = null; }
-                    state.NeedsInitial = true;
-                    state.FrameLoadUnavailable = false;
-                    state.Runtime = new(false, 0, [], null);
-                    Publish(state);
+                    if (changed)
+                    {
+                        state.Candidates = null;
+                        state.SourceVersion = null;
+                        state.PendingGallery = null;
+                        state.PreparedAutomaticSeries = null;
+                        ClearAutomaticDisplayVariants(state.AutomaticVariants);
+                    }
+                    ResetFrameRequest(state, clearFrame: changed || selectedChanged && !state.Persisting);
                 }
             }
         }
@@ -393,6 +409,43 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         CancelUnusedGalleryRequests();
         QueueCheck(false);
         TraceResidentMemory();
+    }
+
+    private bool CanRefreshPixelDemand(State state) =>
+        !state.Persisting && !(_automaticBatchPersisting && state.PreparedAutomaticSeries is not null);
+
+    private void RefreshWallPixelDemand(State state)
+    {
+        var size = state.Member.LocalBounds;
+        var (width, height) = PixelSizeFor(size.Width, size.Height, SharedDisplayScale);
+        // Let an accepted carousel or automatic-series save finish with the
+        // generation it captured. The next check will ask for the new pixels.
+        if (!CanRefreshPixelDemand(state) || (state.SourceWidth, state.SourceHeight) == (width, height)) return;
+        state.SourceWidth = width;
+        state.SourceHeight = height;
+        ResetFrameRequest(state, clearFrame: false);
+    }
+
+    private void ResetFrameRequest(State state, bool clearFrame)
+    {
+        StopAnimatedImage(state);
+        Cancel(state);
+        // A captured next image is already committed. Keep that frame available
+        // during a size or quality change while the replacement is prepared.
+        state.Frame = clearFrame ? null : state.NextFrame ?? state.Frame;
+        state.CurrentPrepared = false;
+        state.ValidateAutomatic = false;
+        state.Flipping = false;
+        state.Capture = null;
+        state.NextFrame = null;
+        state.PreviousFrame = null;
+        state.Progress = 1;
+        state.Effect = MemberTransitionEffect.None;
+        state.PartitionOrdinals = null;
+        state.NeedsInitial = true;
+        state.FrameLoadUnavailable = false;
+        state.Runtime = new(false, 0, [], null);
+        Publish(state);
     }
 
     public void SetGate(MemberCarouselGate gate)
@@ -478,6 +531,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         if (_disposed || _stopping) return;
         _timer.Stop();
         if (!_preparationAllowed) return;
+        foreach (var state in _states.Values.ToArray()) RefreshWallPixelDemand(state);
+        UpdateAnimationClock();
         // Also covers OS versions without the preference-change event.
         if (_gate == MemberCarouselGate.Ready) ApplyAnimationPreference();
         RefreshAnimatedImages();
@@ -485,11 +540,20 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         // These reads never select a different gallery image or save carousel state.
         // Queue the first viewport first, then actively prepare the rest of the wall.
         foreach (var state in _states.Values.OrderByDescending(state => _visibleMembers.Contains(state.Member.Id)).ToArray())
+        {
             if (state.Cancellation is null)
             {
                 if (!state.CurrentPrepared) TrackWork(PrepareCurrentAsync(state));
                 else if (state.ValidateAutomatic) TrackWork(ValidateCurrentAutomaticAsync(state));
             }
+            if (state.CurrentPrepared && (_activeDisplayScales.Count > 1 && _visibleMembers.Contains(state.Member.Id) ||
+                state.AutomaticVariants.Count != 0))
+            {
+                var bounds = state.Member.LocalBounds;
+                RefreshAutomaticDisplayVariants(state.Member, state.PreparedAutomaticSeries, state.Frame,
+                    state.AutomaticVariants, bounds.Width, bounds.Height, () => Publish(state));
+            }
+        }
         foreach (var recent in _recentFrames.Values.ToArray())
             CheckRecentFrame(recent, _states.GetValueOrDefault(recent.Source.Id));
         // Directory deadlines belong to visible sources, independently of the
@@ -1178,6 +1242,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     {
         StopAnimatedImage(state);
         Cancel(state);
+        ClearAutomaticDisplayVariants(state.AutomaticVariants);
         state.Frame = state.NextFrame = state.PreviousFrame = null;
         state.Capture = null;
         state.Flipping = false;
@@ -1253,6 +1318,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         _animationTimer.Stop();
         _animationClockRunning = false;
         _lifetime.Cancel();
+        foreach (var recent in _recentFrames.Values) ClearAutomaticDisplayVariants(recent.AutomaticVariants);
         _recentFrames.Clear();
         foreach (var state in _states.Values) ReleaseFrames(state);
         _automaticWave.Clear();

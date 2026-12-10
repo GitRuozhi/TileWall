@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _focusCheckRetry;
     private double _lastEnvironmentScale;
     private WorkAreaRect _lastEnvironmentWork;
-    private WorkAreaRect _lastEnvironmentScreen;
+    private (WorkAreaRect Bounds, nint? Monitor, double Scale) _lastEnvironmentScreen;
     private OwnedDialogWindow? _dialogHost;
     private SecondaryWallWindow? _modalOrigin;
     internal bool SecondaryModalActive => _modalOrigin is not null;
@@ -69,6 +69,7 @@ public sealed partial class MainWindow
     {
         AppWindow.Show(activateWindow: false);
         _environmentWallShown = true;
+        RefreshEnvironmentStatus();
         QueueEnvironmentAdaptation(observeDisplay: true);
         QueueExpansionReveal();
         UpdatePuzzleGate();
@@ -452,8 +453,11 @@ public sealed partial class MainWindow
 
     private void RefreshEnvironment(bool force)
     {
+        var scale = Scale;
+        if (force || _displayObservationRequested || _lastEnvironmentScale != scale) ReadPrimaryScreen();
         if (!force && !_environmentWallShown)
         {
+            _displayObservationRequested = false;
             if (_dialogHost is not null) _dialogHost.RefreshPlacementBounds();
             return;
         }
@@ -474,12 +478,12 @@ public sealed partial class MainWindow
         if (!SystemParametersInfoW(SpiGetWorkArea, 0, out var area, 0)) return;
         RefreshNativeFrame();
         UpdateNativeSizingRegion();
-        var scale = Scale;
-        ReadPrimaryScreen();
-        var physicalChanged = _lastEnvironmentScale != scale || !_lastEnvironmentScreen.Equals(_screenArea);
+        var screen = (_screenArea, _primaryGeometry?.Id, PrimaryDisplayScale);
+        var physicalChanged = !_lastEnvironmentScreen.Equals(screen);
+        var rasterizationChanged = _lastEnvironmentScale != scale;
         if (physicalChanged || observeDisplay) QueueEnvironmentAdaptation(observeDisplay: true);
-        if (!force && !physicalChanged && _lastEnvironmentWork.Equals(area)) return;
-        if (!force && !physicalChanged)
+        if (!force && !physicalChanged && !rasterizationChanged && _lastEnvironmentWork.Equals(area)) return;
+        if (!force && !physicalChanged && !rasterizationChanged)
         {
             // A taskbar/work-area notification cannot cancel an in-flight wall
             // gesture or republish the document. The lifetime supplies stable
@@ -491,19 +495,20 @@ public sealed partial class MainWindow
         if (_resizing) TraceInput($"ResizeEnvironment force={force} scale={_lastEnvironmentScale:F3}->{scale:F3} work={area.Left},{area.Top},{area.Right},{area.Bottom}");
         _workArea = area;
         _lastEnvironmentWork = area;
-        _lastEnvironmentScreen = _screenArea;
+        _lastEnvironmentScreen = screen;
         _lastEnvironmentScale = scale;
         CancelTransientState();
         if (!_hasDocument || _viewBlocked) return;
+        var basis = DropBasis;
         _puzzles.Sync(Document);
         if (force || AppWindow.IsVisible)
         {
-            Surface.Render(DropBasis);
+            Surface.Render(basis);
             Surface.RefreshClocks(_clock.UtcNow);
             _needsVisualRefresh = false;
         }
         else _needsVisualRefresh = true;
-        ApplyViewport(DropBasis);
+        ApplyViewport(ReferenceEquals(basis, Document) ? null : basis, animateMode: !force);
         UpdatePuzzleGate();
         RefreshEnvironmentStatus();
     }
@@ -527,24 +532,23 @@ public sealed partial class MainWindow
         var fullScreen = document.Settings.FullScreen;
         var geometry = previewGeometry ?? Surface.Geometry ?? WallLayoutEngine.Measure(document, _metrics);
         var fixedWidth = WallViewportPolicy.FixedWidth(document.Settings.MenuStart);
-        var maximumTileWidth = MaximumTileWidthDip(document.Settings);
         if (previewDocument is null)
         {
             var budget = ViewportBudget(document.Settings);
             _environmentOverflow = geometry.WallWidth > budget.MaxWidthDip || geometry.WallHeight > budget.MaxHeightDip;
         }
-        if (maximumTileWidth <= 0) return;
-
+        var maximumTileWidth = MaximumTileWidthDip(document.Settings);
         var contentWidth = geometry.WallWidth + fixedWidth;
         var visibleWidth = document.Settings.WindowedViewportWidthDip ??
             (document.Settings.ExpandColumns ? MaximumWindowedClientWidthDip : contentWidth);
         visibleWidth = fixedWidth + ResolvePresentedTileWidth(document.Settings, geometry,
             visibleWidth - fixedWidth, maximumTileWidth);
         var area = PresentationBounds;
+        var scale = PrimaryDisplayScale;
         var width = fullScreen ? area.Width :
-            (int)Math.Ceiling(visibleWidth * Scale) + _frameWidth;
+            (int)Math.Ceiling(visibleWidth * scale) + _frameWidth;
         var height = fullScreen ? area.Height :
-            (int)Math.Ceiling(geometry.WallHeight * Scale) + _frameHeight;
+            (int)Math.Ceiling(geometry.WallHeight * scale) + _frameHeight;
         if (!fullScreen)
         {
             width = Math.Min(width, MaximumPresentedWindowedWidthPixels);
@@ -560,6 +564,7 @@ public sealed partial class MainWindow
             animateHeight: animateHeight, animateResize: animateResize);
         UpdateWindowZOrder(IsForegroundWallSession());
         UpdateResizeZones();
+        RefreshEnvironmentStatus();
     }
 
     private double ResolvePresentedTileWidth(WallSettings settings, WallGeometry geometry,

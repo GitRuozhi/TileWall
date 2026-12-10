@@ -3,6 +3,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TileWall.Core.Entries;
+using TileWall.Core.Imaging;
+using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using Windows.Foundation;
@@ -17,7 +20,32 @@ internal sealed partial class GroupEditorDialog
     private IReadOnlyList<WallMember>? _dropPreview;
     private Rect? _marquee;
     private bool _removeFromSelection, _dragging;
-    private readonly Dictionary<string, GroupEditorDraft> _automaticPreviewRequests = new(StringComparer.Ordinal);
+    private XamlRoot? _previewRoot;
+    private double _previewScale;
+    private bool _previewFramesQueued;
+    private readonly Dictionary<string, PreviewRequest> _previewRequests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (PreviewDemand Demand, PuzzleFrame? Frame)> _settledPreviewFrames = new(StringComparer.Ordinal);
+
+    private sealed record PreviewRequest(PreviewDemand Demand, CancellationTokenSource Cancellation);
+    private readonly record struct PreviewDemand(MemberImageSource Source, ManagedEntryReference? Entry,
+        MemberResourceOrigin Origin, string? Target, MemberImageDisplay Display, bool NeedsBlur, string? GalleryImage,
+        IReadOnlyList<EntryChange> EntryChanges, IReadOnlyList<PreparedMediaAsset> Assets,
+        SharedMemberEditorDialog? Detail, long DetailSourceRevision, double Scale, int Width, int Height);
+
+    private void ObservePreviewRoot()
+    {
+        _previewRoot = _dialog.XamlRoot;
+        _previewScale = _previewRoot?.RasterizationScale ?? 1;
+        if (_previewRoot is not null) _previewRoot.Changed += OnPreviewRootChanged;
+        RefreshPreview();
+    }
+
+    private void OnPreviewRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
+        if (_closing || _previewScale == sender.RasterizationScale) return;
+        _previewScale = sender.RasterizationScale;
+        RefreshPreview();
+    }
 
     private void RefreshPreview()
     {
@@ -31,7 +59,11 @@ internal sealed partial class GroupEditorDialog
         {
             var detail = _details.GetValueOrDefault(layoutMember.Id);
             var member = detail is null ? layoutMember : MergeDetailMember(layoutMember, detail.EmbeddedOriginal, detail.EmbeddedDraft);
-            var frame = detail is null ? _drafts[member.Id].Frame : detail.DraftFrame;
+            var draft = _drafts[member.Id];
+            var frame = detail is null ? draft.Frame : detail.DraftFrame;
+            if (detail is not null && _settledPreviewFrames.TryGetValue(member.Id, out var settled) &&
+                settled.Frame is { } prepared && settled.Demand == GetPreviewDemand(draft, member, detail))
+                frame = prepared;
             var rect = _metrics.MemberRect(member.LocalBounds, 0, 0);
             var tile = new Grid { Width = rect.Width, Height = rect.Height };
             var title = WallMemberVisualFactory.ResolveTitle(member);
@@ -81,51 +113,139 @@ internal sealed partial class GroupEditorDialog
             Canvas.SetTop(border, area.Y);
             _preview.Children.Add(border);
         }
+        QueuePreviewFrames();
     }
 
-    private async Task RefreshAutomaticFrameAsync(GroupEditorDraft requested)
+    private void QueuePreviewFrames()
+    {
+        if (_closing || _previewRoot is null || _previewFramesQueued) return;
+        _previewFramesQueued = _dialog.DispatcherQueue.TryEnqueue(() =>
+        {
+            _previewFramesQueued = false;
+            if (!_closing) PreparePreviewFrames();
+        });
+    }
+
+    private void PreparePreviewFrames()
+    {
+        foreach (var draft in _drafts.Values.ToArray())
+        {
+            var id = draft.Member.Id;
+            var detail = _details.GetValueOrDefault(id);
+            var member = detail is null ? draft.Member : MergeDetailMember(draft.Member, detail.EmbeddedOriginal, detail.EmbeddedDraft);
+            var frame = detail is null ? draft.Frame : detail.DraftFrame;
+            var demand = GetPreviewDemand(draft, member, detail);
+            if (_previewRequests.TryGetValue(id, out var current) && current.Demand == demand) continue;
+            CancelPreviewRequest(id);
+            if (member is not (TileMember or PuzzleMember) || demand.Source.Kind == MemberImageSourceKind.None ||
+                detail is not null && frame is not null && DetailCoversDemand(member, detail.EmbeddedDraft) ||
+                _settledPreviewFrames.TryGetValue(id, out var settled) && settled.Demand == demand ||
+                frame is not null && FrameCoversDemand(frame, demand)) continue;
+
+            var request = new PreviewRequest(demand, CancellationTokenSource.CreateLinkedTokenSource(_previewLifetime.Token));
+            _previewRequests.Add(id, request);
+            _ = LoadPreviewFrameAsync(draft with { Member = member, Frame = frame }, request);
+        }
+    }
+
+    private PreviewDemand GetPreviewDemand(GroupEditorDraft draft, WallMember member, SharedMemberEditorDialog? detail)
+    {
+        var scale = _previewRoot?.RasterizationScale ?? 1;
+        var rect = _metrics.MemberRect(member.LocalBounds, 0, 0);
+        var galleryImage = member.Images.Kind == MemberImageSourceKind.Folder
+            ? detail is null ? draft.Frame?.CanonicalPath : detail.EmbeddedGalleryImage : null;
+        return new(member.Images, member.Entry, member.ResourceOrigin, member.TargetInput, member.ImageDisplay,
+            member.Visual.BackgroundMode == MemberBackgroundMode.Blur, galleryImage, draft.EntryChanges, draft.Assets,
+            detail, detail?.GallerySourceRevision ?? 0, scale,
+            Math.Max(1, (int)Math.Ceiling(rect.Width * scale)), Math.Max(1, (int)Math.Ceiling(rect.Height * scale)));
+    }
+
+    private static bool DetailCoversDemand(WallMember member, WallMember detail) =>
+        member.LocalBounds.Size == detail.LocalBounds.Size && member.ImageDisplay == detail.ImageDisplay &&
+        (member.Visual.BackgroundMode == MemberBackgroundMode.Blur) == (detail.Visual.BackgroundMode == MemberBackgroundMode.Blur);
+
+    private static bool FrameCoversDemand(PuzzleFrame frame, PreviewDemand demand)
+    {
+        if (demand.NeedsBlur && frame.BlurredUnderfill is null) return false;
+        if (demand.Source.IconSeries is { } series)
+        {
+            var native = ImageDecodeSizing.ForSeries(series, demand.Width, demand.Height, demand.Display);
+            return frame.AutomaticDisplayMedia == series.Frames[native.FrameIndex].Media &&
+                frame.SharpDecodedPixels.Width + 1 >= native.Width && frame.SharpDecodedPixels.Height + 1 >= native.Height;
+        }
+        if (demand.Source.Kind == MemberImageSourceKind.Automatic) return false;
+        var size = ImageDecodeSizing.ForDisplay((int)frame.SourcePixels.Width, (int)frame.SourcePixels.Height,
+            demand.Width, demand.Height, demand.Display);
+        return frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height;
+    }
+
+    private bool IsCurrentPreviewRequest(string id, PreviewRequest request)
+    {
+        if (_closing || request.Cancellation.IsCancellationRequested ||
+            !ReferenceEquals(_previewRequests.GetValueOrDefault(id), request)) return false;
+        var current = _drafts[id];
+        var detail = _details.GetValueOrDefault(id);
+        var member = detail is null ? current.Member : MergeDetailMember(current.Member, detail.EmbeddedOriginal, detail.EmbeddedDraft);
+        return GetPreviewDemand(current, member, detail) == request.Demand;
+    }
+
+    private async Task LoadPreviewFrameAsync(GroupEditorDraft requested, PreviewRequest request)
     {
         var id = requested.Member.Id;
-        var token = _previewLifetime.Token;
-        var rect = _metrics.MemberRect(requested.Member.LocalBounds, 0, 0);
-        var scale = _dialog.XamlRoot?.RasterizationScale ?? 1;
-        _automaticPreviewRequests[id] = requested;
-        UpdateMemberNotice(id, embedded: false, T("Puzzle.ReadingSource"), FeedbackKind.Waiting);
+        var demand = request.Demand;
+        var token = request.Cancellation.Token;
+        if (requested.Frame is null)
+            UpdateMemberNotice(id, embedded: false, T("Puzzle.ReadingSource"), FeedbackKind.Waiting);
         string? error = null;
         try
         {
-            var result = await _loadAutomaticFrame(requested, (int)Math.Ceiling(rect.Width * scale),
-                (int)Math.Ceiling(rect.Height * scale), token);
-            if (token.IsCancellationRequested || !ReferenceEquals(_automaticPreviewRequests.GetValueOrDefault(id), requested)) return;
-            var current = _drafts[id];
-            if (!ReferenceEquals(current.Member.Images, requested.Member.Images) ||
-                current.Member.TargetInput != requested.Member.TargetInput) return;
+            var result = await (demand.Detail is { } detail
+                ? detail.LoadEmbeddedDisplayFrameAsync(requested.Member, demand.Width, demand.Height, token)
+                : _loadPreviewFrame(requested, demand.Width, demand.Height, token));
+            if (!IsCurrentPreviewRequest(id, request) || result.Status == WallImageStatus.Cancelled) return;
+            _settledPreviewFrames[id] = (demand, result.Frame);
             if (result.Frame is { } frame)
             {
-                _drafts[id] = current with { Frame = frame };
-                RefreshChanged();
+                if (demand.Detail is null) _drafts[id] = _drafts[id] with { Frame = frame };
+                RefreshChanged(refreshCards: requested.Frame is null && demand.Detail is null);
             }
-            else if (result.Status is not (WallImageStatus.None or WallImageStatus.Cancelled))
+            else if (result.Status != WallImageStatus.None)
                 error = result.Diagnostic ?? T("Puzzle.UnavailableImage");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            error = string.Format(T("Puzzle.LoadFailed"), ex.Message);
+            if (IsCurrentPreviewRequest(id, request))
+            {
+                _settledPreviewFrames[id] = (demand, null);
+                error = string.Format(T("Puzzle.LoadFailed"), ex.Message);
+            }
         }
         finally
         {
-            if (ReferenceEquals(_automaticPreviewRequests.GetValueOrDefault(id), requested))
+            if (ReferenceEquals(_previewRequests.GetValueOrDefault(id), request))
             {
-                _automaticPreviewRequests.Remove(id);
-                UpdateMemberNotice(id, embedded: false, error, FeedbackKind.Failure);
+                var current = IsCurrentPreviewRequest(id, request);
+                _previewRequests.Remove(id);
+                UpdateMemberNotice(id, embedded: false, current ? error : null, FeedbackKind.Failure);
             }
+            request.Cancellation.Dispose();
         }
     }
 
-    private void ClearAutomaticFrameNotice(string id)
+    private void CancelPreviewRequest(string id)
     {
-        _automaticPreviewRequests.Remove(id);
+        if (_previewRequests.Remove(id, out var previous))
+        {
+            previous.Cancellation.Cancel();
+            UpdateMemberNotice(id, embedded: false, null, FeedbackKind.Information);
+        }
+    }
+
+    private void RetirePreviewRequest(string id)
+    {
+        CancelPreviewRequest(id);
+        _settledPreviewFrames.Remove(id);
         UpdateMemberNotice(id, embedded: false, null, FeedbackKind.Information);
     }
 

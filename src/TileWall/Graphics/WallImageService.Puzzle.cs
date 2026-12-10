@@ -36,8 +36,11 @@ public sealed record PuzzleFrame(string CanonicalPath, long SourceBytes, DateTim
     internal string? AutomaticStamp { get; init; }
     internal string? AutomaticPackageTarget { get; init; }
     internal ManagedMediaReference? AutomaticDisplayMedia { get; init; }
+    internal PuzzleFrameOriginal? Original { get; init; }
     internal DateTimeOffset MemoryValidUntil { get; init; } = DateTimeOffset.MaxValue;
 }
+
+internal sealed record PuzzleFrameOriginal(string Path, string Sha256, ManagedMediaReference? Media);
 
 public enum MemberImagePurpose { Content, Thumbnail }
 
@@ -305,7 +308,7 @@ public sealed partial class WallImageService
 
     private async Task<PuzzleFrameResult> LoadImageFileFrameAsync(
         string? path, PuzzleDecodeBudget budget, CancellationToken ct = default, string? identityPath = null, string? contentHash = null,
-        ManagedMediaReference? media = null)
+        ManagedMediaReference? media = null, string? expectedOriginalHash = null)
     {
         if (ct.IsCancellationRequested)
             return new(null, WallImageStatus.Cancelled);
@@ -319,7 +322,8 @@ public sealed partial class WallImageService
             PuzzlePrepared prepared;
             try
             {
-                prepared = await Task.Run(() => PreparePuzzleAsync(path, budget, ct, identityPath, contentHash, media), ct);
+                prepared = await Task.Run(() => PreparePuzzleAsync(path, budget, ct, identityPath, contentHash, media,
+                    expectedOriginalHash), ct);
             }
             finally { _slots.Release(); }
             if (ct.IsCancellationRequested)
@@ -336,11 +340,18 @@ public sealed partial class WallImageService
             return new(new PuzzleFrame(sharp.SourcePath, sharp.SourceBytes, sharp.LastWriteUtc,
                 new PixelSize(sharp.SourceWidth, sharp.SourceHeight),
                 new PixelSize(sharp.Width, sharp.Height), blur is null ? default : new PixelSize(blur.Width, blur.Height),
-                sharpSource, blurredSource), WallImageStatus.Loaded);
+                sharpSource, blurredSource)
+                {
+                    Original = prepared.ContentHash is { } hash ? new(path, hash, media) : null,
+                }, WallImageStatus.Loaded);
         }
         catch (OperationCanceledException)
         {
             return new(null, WallImageStatus.Cancelled);
+        }
+        catch (Exception ex) when (expectedOriginalHash is not null && ex is (FileNotFoundException or DirectoryNotFoundException))
+        {
+            return new(null, WallImageStatus.Missing);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or
             ArgumentException or InvalidOperationException or OverflowException)
@@ -350,7 +361,8 @@ public sealed partial class WallImageService
     }
 
     private async Task<PuzzlePrepared> PreparePuzzleAsync(string path, PuzzleDecodeBudget budget, CancellationToken ct,
-        string? identityPath = null, string? contentHash = null, ManagedMediaReference? media = null)
+        string? identityPath = null, string? contentHash = null, ManagedMediaReference? media = null,
+        string? expectedOriginalHash = null)
     {
         ct.ThrowIfCancellationRequested();
         var canonicalPath = NormalizeImageFilePath(path);
@@ -361,14 +373,34 @@ public sealed partial class WallImageService
         using var mediaRead = verified.Lease;
         if (verified.Diagnostic is { } diagnostic)
             return new(WallImageStatus.Invalid, null, diagnostic);
+        using var lease = _disk is { } disk && canonicalPath.StartsWith(disk.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? disk.Lease(canonicalPath) : null;
+        // A denser projection of an already displayed original must read the
+        // exact same bytes, including when the gallery index now points elsewhere.
+        using var originalRead = expectedOriginalHash is not null && media is null ? File.OpenRead(canonicalPath) : null;
+        if (expectedOriginalHash is not null)
+        {
+            var verifiedHash = originalRead is null ? media?.Sha256 :
+                Convert.ToHexString(await SHA256.HashDataAsync(originalRead, ct).ConfigureAwait(false));
+            if (verifiedHash != expectedOriginalHash) return new(WallImageStatus.Invalid, null, "ImageContentChanged");
+        }
         var key = PuzzleFingerprint(canonicalPath, budget);
-        if (key is not null && TryGetPuzzleCached(key, out var cached))
+        if (key is not null && TryGetPuzzleCached(key, out var cached) &&
+            (expectedOriginalHash is null || cached.ContentHash == expectedOriginalHash))
             return identityPath is not null && cached.Pair is { } cachedPair
                 ? cached with { Pair = WithIdentity(cachedPair, identityPath) } : cached;
 
-        using var lease = _disk is { } disk && canonicalPath.StartsWith(disk.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            ? disk.Lease(canonicalPath) : null;
-        var actualHash = contentHash ?? FileContentHash(canonicalPath);
+        using var externalRead = expectedOriginalHash is null && contentHash is null && media is null
+            ? File.OpenRead(canonicalPath) : null;
+        var protectedRead = originalRead ?? mediaRead ?? externalRead;
+        var lastWriteUtc = protectedRead is null ? default : File.GetLastWriteTimeUtc(protectedRead.SafeFileHandle);
+        var actualHash = expectedOriginalHash ?? contentHash ?? media?.Sha256 ??
+            Convert.ToHexString(await SHA256.HashDataAsync(externalRead!, ct).ConfigureAwait(false));
+        if (protectedRead is not null)
+        {
+            protectedRead.Position = 0;
+            key = PuzzleCacheKey(canonicalPath, protectedRead.Length, lastWriteUtc, budget);
+        }
         if (contentHash is not null && canonicalPath.Contains(Path.DirectorySeparatorChar + "Galleries" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && FileContentHash(canonicalPath) != contentHash)
         {
             if (_disk is not null && canonicalPath.Contains(Path.DirectorySeparatorChar + "Galleries" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -377,11 +409,18 @@ public sealed partial class WallImageService
         }
         var derived = ReadDerived(actualHash, budget, identityPath ?? canonicalPath);
         if ((budget.Purpose == MemberImagePurpose.Thumbnail || budget.CacheSharp) && derived?.Sharp is { } thumbnail && (!budget.NeedsBlur || derived.BlurSource is not null))
-        { var hit = new PuzzlePrepared(WallImageStatus.Loaded, derived); if (key is not null) CachePuzzle(key, hit); return hit; }
+        {
+            var hit = new PuzzlePrepared(WallImageStatus.Loaded, derived, ContentHash: actualHash);
+            if (key is not null) CachePuzzle(key, hit);
+            return hit;
+        }
 
-        var decoded = await _decoder.DecodeDisplayPairAsync(canonicalPath, budget.Width, budget.Height, ct,
-            budget.PreserveSourceResolution, budget.SharpMaxEdge, budget.BlurMaxEdge, budget.NeedsBlur && derived?.BlurSource is null,
-            budget.Display);
+        var needsBlur = budget.NeedsBlur && derived?.BlurSource is null;
+        var decoded = protectedRead is null
+            ? await _decoder.DecodeDisplayPairAsync(canonicalPath, budget.Width, budget.Height, ct,
+                budget.PreserveSourceResolution, budget.SharpMaxEdge, budget.BlurMaxEdge, needsBlur, budget.Display)
+            : await ImageFrameDecoder.DecodeFrozenDisplayPairAsync(protectedRead, canonicalPath, budget.Width, budget.Height, 1,
+                budget.SharpMaxEdge, budget.BlurMaxEdge, needsBlur, budget.Display, ct, lastWriteUtc, budget.PreserveSourceResolution);
         if (decoded.Pair is null)
             return new(decoded.Status switch
             {
@@ -400,7 +439,7 @@ public sealed partial class WallImageService
         }
         if (identityPath is not null) pair = WithIdentity(pair, identityPath);
         if (derived is null) await SaveDerivedAsync(actualHash, budget, pair, ct).ConfigureAwait(false);
-        var result = new PuzzlePrepared(WallImageStatus.Loaded, pair);
+        var result = new PuzzlePrepared(WallImageStatus.Loaded, pair, ContentHash: actualHash);
         var verifiedKey = PuzzleCacheKey(canonicalPath, decoded.Pair.Sharp.SourceBytes, decoded.Pair.Sharp.LastWriteUtc, budget);
         CachePuzzle(verifiedKey, result);
         return result;
@@ -468,7 +507,7 @@ public sealed partial class WallImageService
     }
 
     private sealed record PuzzlePrepared(WallImageStatus Status, PuzzleDecodedPair? Pair,
-        string? Diagnostic = null);
+        string? Diagnostic = null, string? ContentHash = null);
 
     private readonly record struct PuzzleDecodeBudget(MemberImagePurpose Purpose, int Width, int Height,
         bool PreserveSourceResolution, int SharpMaxEdge, int BlurMaxEdge, bool NeedsBlur, bool CacheSharp = false)

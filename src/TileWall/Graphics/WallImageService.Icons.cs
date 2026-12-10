@@ -11,11 +11,22 @@ namespace TileWall.Graphics;
 public sealed partial class WallImageService
 {
     private const long NativeIconLimit = 128L * 1024 * 1024;
-    private readonly Dictionary<string, Task<NativeIconPackage>> _nativePackages = new(StringComparer.Ordinal);
+    private const long NativePackageMemoryLimit = 64L * 1024 * 1024;
+    private const int NativePackageCountLimit = 32;
+    private readonly Dictionary<string, NativePackageEntry> _nativePackages = new(StringComparer.Ordinal);
+    private readonly LinkedList<NativePackageEntry> _nativePackageLru = new();
+    private long _nativePackageBytes;
     private readonly SemaphoreSlim _nativeSlots = new(2, 2);
     private sealed record NativeIconFrame(PeIconFrame Native, byte[] Encoded, Prepared Decoded);
     private sealed record NativeIconPackage(PeIconGroup? Group, IReadOnlyList<NativeIconFrame> Frames,
         bool CacheEmpty, string? ResourcePath = null, string? Key = null, bool Complete = true);
+    private sealed class NativePackageEntry(string key)
+    {
+        internal string Key { get; } = key;
+        internal Task<NativeIconPackage> Work = null!;
+        internal LinkedListNode<NativePackageEntry>? CacheNode;
+        internal long Bytes;
+    }
     private sealed record DiskIconFrame(uint ResourceId, uint LanguageId, int Width, int Height, int BitsPerPixel,
         int ColorCount, int Planes, string NativeSha256, string File, string FileSha256);
     private sealed record DiskIconManifest(int Format, string Key, uint GroupId, string? GroupName, uint LanguageId,
@@ -242,8 +253,8 @@ public sealed partial class WallImageService
             foreach (var frame in group.Frames)
             {
                 ct.ThrowIfCancellationRequested();
-                var prepared = await DecodeNativeFrameAsync(frame, group, ct).ConfigureAwait(false);
-                if (prepared.Pixels is not null) frames.Add(new(frame, NativeFrameBytes(frame), prepared));
+                var decoded = await DecodeNativeFrameAsync(frame, group, ct).ConfigureAwait(false);
+                if (decoded is not null) frames.Add(decoded);
             }
         return frames;
     }
@@ -259,24 +270,83 @@ public sealed partial class WallImageService
             // DONTCACHE may still name an independently persisted explicit icon.
             // Parse/decode it through the same bounded producer without touching
             // any reusable native result, mapping, or package.
-            if (!cacheAllowed) return TrackCacheWork(ProduceNativePackageAsync(exe, iconPath, iconIndex, dependency, false, exactResource, producerKey));
-            if (_nativePackages.TryGetValue(producerKey, out var task))
+            if (!cacheAllowed) return TrackCacheWork(ProduceNativePackageAsync(exe, iconPath, iconIndex, dependency, false, exactResource));
+            if (_nativePackages.TryGetValue(producerKey, out var existing))
             {
-                // Share the current producer and retain verified native results.
-                // A transient read/decode failure is not a durable "no icon" fact;
-                // only a later real request retries it, without background polling.
-                if (!task.IsCompleted || task.IsCompletedSuccessfully &&
-                    task.Result.Complete && (task.Result.Frames.Count != 0 || task.Result.CacheEmpty))
-                { Interlocked.Increment(ref _nativePackageMemoryHits); return task; }
-                _nativePackages.Remove(producerKey);
+                if (existing.CacheNode is { } node)
+                {
+                    _nativePackageLru.Remove(node);
+                    _nativePackageLru.AddLast(node);
+                }
+                Interlocked.Increment(ref _nativePackageMemoryHits);
+                return existing.Work;
             }
-            task = ProduceNativePackageAsync(exe, iconPath, iconIndex, dependency, true, exactResource, producerKey);
-            _nativePackages.Add(producerKey, task); return TrackCacheWork(task);
+            var entry = new NativePackageEntry(producerKey);
+            _nativePackages.Add(producerKey, entry);
+            entry.Work = CompleteNativePackageAsync(entry, exe, iconPath, iconIndex, dependency, exactResource);
+            return TrackCacheWork(entry.Work);
         }
     }
 
+    private async Task<NativeIconPackage> CompleteNativePackageAsync(NativePackageEntry entry, string exe,
+        string? iconPath, int? iconIndex, string dependency, bool exactResource)
+    {
+        long? retainedBytes = null;
+        try
+        {
+            var package = await ProduceNativePackageAsync(exe, iconPath, iconIndex, dependency, true, exactResource)
+                .ConfigureAwait(false);
+            if (package.Complete && (package.Frames.Count != 0 || package.CacheEmpty))
+                retainedBytes = NativePackageBytes(package);
+            return package;
+        }
+        finally
+        {
+            lock (_workGate)
+            {
+                // Keep running producers available to waiters. Only verified,
+                // completed results compete for the bounded cache.
+                if (_cacheStopping || _disposed || retainedBytes is not { } bytes || bytes > NativePackageMemoryLimit)
+                    _nativePackages.Remove(entry.Key);
+                else
+                {
+                    entry.Bytes = bytes;
+                    entry.CacheNode = _nativePackageLru.AddLast(entry);
+                    _nativePackageBytes += bytes;
+                    while (_nativePackageLru.Count > NativePackageCountLimit || _nativePackageBytes > NativePackageMemoryLimit)
+                    {
+                        var oldest = _nativePackageLru.First!.Value;
+                        _nativePackageLru.RemoveFirst();
+                        _nativePackages.Remove(oldest.Key);
+                        _nativePackageBytes -= oldest.Bytes;
+                    }
+                }
+            }
+        }
+    }
+
+    private static long NativePackageBytes(NativeIconPackage package)
+    {
+        var arrays = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        long bytes = 0;
+        if (package.Group is { } group)
+        {
+            foreach (var frame in group.Frames)
+                if (MemoryMarshal.TryGetArray(frame.RawData, out var raw) && raw.Array is { } data)
+                    arrays.Add(data);
+                else bytes += frame.RawData.Length;
+        }
+        foreach (var frame in package.Frames)
+        {
+            arrays.Add(frame.Encoded);
+            if (frame.Decoded.Pixels is { } pixels) arrays.Add(pixels);
+        }
+        foreach (var array in arrays) bytes += array.LongLength;
+        return bytes;
+    }
+
     private Task<NativeIconPackage> ProduceNativePackageAsync(string exe, string? iconPath, int? iconIndex,
-        string dependency, bool cacheAllowed, bool exactResource, string producerKey) => Task.Run(async () =>
+        string dependency, bool cacheAllowed, bool exactResource) => Task.Run(async () =>
     {
         using var trace = ImageCandidateTrace.Start("native-package", iconPath ?? exe, 0, 0);
         using (trace?.Measure("native.slot-wait")) await _nativeSlots.WaitAsync(_cacheLifetime.Token).ConfigureAwait(false);
@@ -330,17 +400,6 @@ public sealed partial class WallImageService
                     if (NativeIconDependency(exe, iconPath, iconIndex, language) == dependency)
                         using (trace?.Measure("native.serialize-publish"))
                             result = result with { Key = PublishSharedNativePackage(result, dependency, _cacheLifetime.Token) };
-            if (cacheAllowed)
-            {
-                lock (_workGate)
-                {
-                    var completed = _nativePackages.Where(pair => pair.Key != producerKey && pair.Value.IsCompletedSuccessfully).ToArray();
-                    var bytes = completed.Sum(pair => pair.Value.Result.Frames.Sum(frame => (long)frame.Encoded.Length + (frame.Decoded.Pixels?.LongLength ?? 0))) +
-                        frames.Sum(frame => (long)frame.Encoded.Length + (frame.Decoded.Pixels?.LongLength ?? 0));
-                    foreach (var pair in completed)
-                    { if (_nativePackages.Count <= 32 && bytes <= 64L * 1024 * 1024) break; _nativePackages.Remove(pair.Key); bytes -= pair.Value.Result.Frames.Sum(frame => (long)frame.Encoded.Length + (frame.Decoded.Pixels?.LongLength ?? 0)); }
-                }
-            }
             return result;
         }
         finally { _nativeSlots.Release(); }
@@ -348,10 +407,14 @@ public sealed partial class WallImageService
 
     // PNG resources are complete images already. Only a DIB needs the ICO
     // directory and icon mask semantics supplied by a single-frame wrapper.
-    private static byte[] NativeFrameBytes(PeIconFrame frame) => frame.Format == PeIconFrameFormat.Png
-        ? frame.RawData.ToArray() : PeIconResourceReader.WrapSingleFrameIco(frame);
+    private static byte[] NativeFrameBytes(PeIconFrame frame)
+    {
+        if (frame.Format != PeIconFrameFormat.Png) return PeIconResourceReader.WrapSingleFrameIco(frame);
+        return MemoryMarshal.TryGetArray(frame.RawData, out var raw) && raw.Array is { } data &&
+            raw.Offset == 0 && raw.Count == data.Length ? data : frame.RawData.ToArray();
+    }
 
-    private static async Task<Prepared> DecodeNativeFrameAsync(PeIconFrame frame, PeIconGroup group, CancellationToken ct)
+    private static async Task<NativeIconFrame?> DecodeNativeFrameAsync(PeIconFrame frame, PeIconGroup group, CancellationToken ct)
     {
         try
         {
@@ -359,7 +422,8 @@ public sealed partial class WallImageService
             // cannot end a shutdown wait when a codec never signals Completed.
             // Use the same immutable byte-stream adapter as package/image decoding.
             // No asynchronous memory write or attached writer crosses decoder creation.
-            using var input = new MemoryStream(NativeFrameBytes(frame), writable: false);
+            var encoded = NativeFrameBytes(frame);
+            using var input = new MemoryStream(encoded, writable: false);
             using var stream = input.AsRandomAccessStream();
             var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(ct).ConfigureAwait(false);
             Interlocked.Increment(ref _nativeDecodedFrames);
@@ -367,13 +431,14 @@ public sealed partial class WallImageService
                 ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(ct).ConfigureAwait(false);
             var pixels = data.DetachPixelData();
             if (decoder.PixelWidth != frame.Width || decoder.PixelHeight != frame.Height || pixels.Length != frame.Width * frame.Height * 4)
-                return new(WallImageStatus.Fallback, null, 0, 0, "PE:InvalidFramePixels");
+                return null;
             var visible = false;
             for (var index = 3; index < pixels.Length; index += 4) visible |= pixels[index] != 0;
-            if (!visible) return new(WallImageStatus.Fallback, null, 0, 0, "PE:TransparentFrame");
-            return new(WallImageStatus.Loaded, pixels, frame.Width, frame.Height, $"PE:{group.ResourceId}:{frame.ResourceId}:{frame.Width}x{frame.Height}");
+            if (!visible) return null;
+            return new(frame, encoded, new(WallImageStatus.Loaded, pixels, frame.Width, frame.Height,
+                $"PE:{group.ResourceId}:{frame.ResourceId}:{frame.Width}x{frame.Height}"));
         }
         catch (Exception ex) when (ex is COMException or IOException or ArgumentException or InvalidOperationException)
-        { return new(WallImageStatus.Fallback, null, 0, 0, "PE:" + ex.GetType().Name); }
+        { return null; }
     }
 }

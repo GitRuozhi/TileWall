@@ -26,7 +26,12 @@ internal sealed class StartMenuImportCoordinator
 
     internal (bool Busy, long LastActivity) MemoryCollectionActivity
     {
-        get { lock (_sync) return (_refresh is { IsCompleted: false } || _initialize is { IsCompleted: false }, _lastActivity); }
+        get
+        {
+            lock (_sync)
+                return (_startup is { IsCompleted: false } || _refresh is { IsCompleted: false } ||
+                    _initialize is { IsCompleted: false }, _lastActivity);
+        }
     }
 
     public StartMenuImportCoordinator(string dataRoot, IWallStorageExecutor executor,
@@ -57,6 +62,7 @@ internal sealed class StartMenuImportCoordinator
                     await RequestRefreshAsync().ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
+                finally { lock (_sync) _lastActivity = Stopwatch.GetTimestamp(); }
             });
         }
     }

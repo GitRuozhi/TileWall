@@ -387,6 +387,9 @@ internal static class Win32Api
     [DllImport("user32.dll")]
     internal static extern int GetSystemMetrics(int nIndex);
 
+    [DllImport("user32.dll", ExactSpelling = true)]
+    internal static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
     internal const uint ImageIcon = 1;
     internal const uint LrLoadfromfile = 0x00000010;
     internal const int SmCxsmicon = 49;

@@ -84,8 +84,8 @@ public sealed partial class MainWindow
         var position = AppWindow.Position;
         var size = AppWindow.Size;
         var from = _pendingWindowRect ?? new RectInt32(position.X, position.Y, size.Width, size.Height);
-        var toClip = ScrollRegionFor(fullScreen, (rectangle.Width - _frameWidth) / Scale,
-            (rectangle.Height - _frameHeight) / Scale, anchor, settings);
+        var toClip = ScrollRegionFor(fullScreen, Math.Max(0, rectangle.Width - _frameWidth),
+            Math.Max(0, rectangle.Height - _frameHeight), PrimaryDisplayScale, anchor, settings);
         // Temporary taskbar occupancy enables access to clipped committed content.
         // It never changes the document budget used by resize/save/adaptation.
         var clippedByTaskbar = PresentationBounds != ScreenPresentationBounds;

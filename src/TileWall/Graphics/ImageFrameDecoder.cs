@@ -118,18 +118,18 @@ public sealed partial class ImageFrameDecoder
     }
 
     internal static async Task<PuzzleDecodeResult> DecodeFrozenDisplayPairAsync(Stream original, string identity,
-        int width, int height, int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display,
-        CancellationToken token)
+        int width, int height, double outputScale, int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display,
+        CancellationToken token, DateTime lastWriteUtc = default, bool preserveSourceResolution = false)
     {
-        // The export snapshot owns the protected handle throughout rendering and writing.
+        // The caller owns the protected original across verification and decoding.
         using var stream = new BorrowedReadStream(original).AsRandomAccessStream();
-        return await DecodeDisplayPlanesAsync(stream, identity, original.Length, DateTime.MinValue, width, height,
-            preserveSourceResolution: false, sharpMaxEdge, blurMaxEdge, needsBlur, display, token).ConfigureAwait(false);
+        return await DecodeDisplayPlanesAsync(stream, identity, original.Length, lastWriteUtc, width, height,
+            preserveSourceResolution, sharpMaxEdge, blurMaxEdge, needsBlur, display, token, outputScale).ConfigureAwait(false);
     }
 
     private static async Task<PuzzleDecodeResult> DecodeDisplayPlanesAsync(IRandomAccessStream stream, string identity,
         long fileBytes, DateTime lastWriteUtc, int width, int height, bool preserveSourceResolution,
-        int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display, CancellationToken token)
+        int sharpMaxEdge, int blurMaxEdge, bool needsBlur, MemberImageDisplay? display, CancellationToken token, double outputScale = 1)
     {
         var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(token).ConfigureAwait(false);
         var source = await SelectSourceFrameAsync(decoder, token).ConfigureAwait(false);
@@ -145,8 +145,9 @@ public sealed partial class ImageFrameDecoder
             ImageDecodeSizing.ForDisplay(orientedWidth, orientedHeight, width, height, display);
         var sharp = await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,
             rawWidth, rawHeight, orientedWidth, orientedHeight,
-            preserveSourceResolution ? orientedWidth : sharpSize.Item1,
-            preserveSourceResolution ? orientedHeight : sharpSize.Item2, token, sharpMaxEdge).ConfigureAwait(false);
+            preserveSourceResolution ? orientedWidth : (int)Math.Ceiling(sharpSize.Item1 * outputScale),
+            preserveSourceResolution ? orientedHeight : (int)Math.Ceiling(sharpSize.Item2 * outputScale),
+            token, sharpMaxEdge).ConfigureAwait(false);
         if (sharp is null) return new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount");
         // Both planes use the same open stream and decoder.
         var blur = needsBlur ? await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,

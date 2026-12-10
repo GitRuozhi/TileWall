@@ -27,7 +27,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private readonly WallShowMachine _show;
     private readonly ExitCoordinator _exit;
     private readonly WeatherRefreshCoordinator _weather;
-    private readonly Queue<(ExplorerAddMessage Message, SecondaryWallWindow? Origin)> _pendingAdds = new();
+    private readonly Queue<(ExplorerAddMessage Message, SecondaryWallWindow? Origin, double? RasterizationScale)> _pendingAdds = new();
     private int _queuedPaths;
     private bool? _loginEnabled;
     private bool _settingsBusy;
@@ -227,6 +227,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             UpdateTray();
             ScheduleUpdateCheck();
             _window.StartRecentUsageCleanup();
+            if (intent.Background || intent.Add is not null) ScheduleHiddenMemoryCollection();
         }
         catch (OperationCanceledException) when (_exitPending) { }
         catch (Exception ex)
@@ -307,7 +308,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             });
             return false;
         }
-        _pendingAdds.Enqueue((message, origin));
+        _pendingAdds.Enqueue((message, origin, origin?.RasterizationScale));
         NoteHiddenMemoryActivity();
         _queuedPaths += message.Paths.Count;
         QueueAddDrain();
@@ -337,7 +338,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
                 $"{ProductStrings.Get("Wall.PendingAdd")} ({_pendingAdds.Count})", transient: false);
             return;
         }
-        var (message, origin) = _pendingAdds.Dequeue();
+        var (message, origin, rasterizationScale) = _pendingAdds.Dequeue();
         if (!_inAddSequence)
         {
             _addSucceeded = _addFailed = _addCount = 0;
@@ -347,7 +348,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         using var preparation = new CancellationTokenSource();
         _addPreparation = preparation;
         ExternalImportResult result;
-        try { result = await _window.ImportExternalBatchAsync(message, preparation.Token); }
+        try { result = await _window.ImportExternalBatchAsync(message, rasterizationScale, preparation.Token); }
         catch (OperationCanceledException) when (preparation.IsCancellationRequested)
         {
             _inAddSequence = false;
@@ -525,6 +526,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
 
     public void SnapShow()
     {
+        _hiddenMemoryCollectionScheduled = false;
         PresentRequestedDisplays(activate: true);
         if (_show.State != WallShowState.Visible) return;
         if (_window.AppWindow.IsVisible) _window.SetBackdropVisibility(visible: true);

@@ -33,6 +33,7 @@ public sealed partial class MainWindow
     private bool _backdropTransitionCover;
     private bool _backgroundCoverFailed;
     private string? _backgroundPath;
+    private (int Width, int Height) _backgroundPixelSize;
     private bool _themeDark, _materialFallback = true, _materialReduced;
     private bool? _materialHighContrast;
     private bool _appearanceQueued, _highContrastSubscribed, _appearanceAfterPersistence;
@@ -112,20 +113,26 @@ public sealed partial class MainWindow
         if (_backdropActive || !HasValidSnapshot && _dialogHost is not null)
             PrepareCachedBackdropIfNeeded();
         var path = settings.BackgroundMode == WallBackgroundMode.Custom ? settings.BackgroundMedia?.Sha256 ?? settings.BackgroundImagePath : null;
-        if (!string.Equals(_backgroundPath, path, StringComparison.OrdinalIgnoreCase))
+        var pixelSize = path is not null ? CustomBackgroundPixelSize() : default;
+        var sourceChanged = !string.Equals(_backgroundPath, path, StringComparison.OrdinalIgnoreCase);
+        if (sourceChanged || pixelSize != _backgroundPixelSize)
         {
             _backgroundPath = path;
+            _backgroundPixelSize = pixelSize;
             _backgroundRequest?.Cancel();
             _backgroundRequest?.Dispose();
             _backgroundRequest = null;
-            var previous = _backgroundFrame;
-            _backgroundFrame = null;
-            UpdateBackgroundLayer();
-            _nativeBackground.ForgetImage(previous);
+            if (sourceChanged)
+            {
+                var previous = _backgroundFrame;
+                _backgroundFrame = null;
+                UpdateBackgroundLayer();
+                _nativeBackground.ForgetImage(previous);
+            }
             if (path is not null)
             {
                 _backgroundRequest = new CancellationTokenSource();
-                TrackAppearanceWork(LoadCustomBackgroundAsync(path, settings, _backgroundRequest.Token));
+                TrackAppearanceWork(LoadCustomBackgroundAsync(path, pixelSize, settings, _backgroundRequest.Token));
             }
         }
         UpdateBackgroundLayer();
@@ -251,15 +258,34 @@ public sealed partial class MainWindow
         if (visible && (opacity == 1 || _wallBackdrop.NativeMaterialAttached)) _ = EnsureBackgroundCommittedAsync();
     }
 
-    private async Task LoadCustomBackgroundAsync(string path, WallSettings settings, CancellationToken ct)
+    private (int Width, int Height) CustomBackgroundPixelSize()
     {
-        var result = await _images.LoadBackgroundFrameAsync(settings.BackgroundMedia, settings.BackgroundImagePath, 2560, 1440, ct);
-        if (ct.IsCancellationRequested || _windowClosing || !string.Equals(_backgroundPath, path, StringComparison.OrdinalIgnoreCase)) return;
+        var width = 1;
+        var height = 1;
+        foreach (var monitor in DisplayTopology.ReadMonitors())
+        {
+            width = Math.Max(width, monitor.OuterBounds.Width);
+            height = Math.Max(height, monitor.OuterBounds.Height);
+        }
+        return width > 1 && height > 1 ? (width, height)
+            : (Math.Max(1, _screenArea.Right - _screenArea.Left), Math.Max(1, _screenArea.Bottom - _screenArea.Top));
+    }
+
+    private async Task LoadCustomBackgroundAsync(string path, (int Width, int Height) pixelSize, WallSettings settings, CancellationToken ct)
+    {
+        var result = await _images.LoadBackgroundFrameAsync(settings.BackgroundMedia, settings.BackgroundImagePath,
+            pixelSize.Width, pixelSize.Height, ct);
+        if (ct.IsCancellationRequested || _windowClosing || _backgroundPixelSize != pixelSize ||
+            !string.Equals(_backgroundPath, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (result.Frame is not { } frame)
+        {
+            AppLog.Warn("WallBackdrop", $"Custom background unavailable: {result.Status}");
+            return;
+        }
         var previous = _backgroundFrame;
-        _backgroundFrame = result.Frame;
+        _backgroundFrame = frame;
         RefreshAppearance();
         if (!ReferenceEquals(previous, _backgroundFrame)) _nativeBackground.ForgetImage(previous);
-        if (result.Frame is null) AppLog.Warn("WallBackdrop", $"Custom background unavailable: {result.Status}");
     }
 
     private (int X, int Y, int W, int H, double Scale, bool Dark, AcrylicSnapshotRecipe? Recipe) CurrentSnapshotKey =>

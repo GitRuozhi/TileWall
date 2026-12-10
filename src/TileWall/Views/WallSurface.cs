@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TileWall.Core.Grid;
+using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Core.Components;
 using TileWall.Resources;
@@ -75,6 +76,8 @@ public sealed partial class WallSurface : Canvas
     internal Func<string, string?>? ResolveTargetCommand { get; set; }
     public Func<WallMember, string?>? ResolveLocationTarget { get; set; }
     public Func<string, PuzzleFrame?>? ResolvePuzzleFrame { get; set; }
+    internal Func<string, PuzzleFrame?>? ResolveMenuFrame { get; set; }
+    internal Func<string, PreparedAutomaticIconSeries?>? ResolvePreparedIconSeries { get; set; }
     public Func<string, double>? ResolvePuzzleProgress { get; set; }
     public Func<string, MemberTransition?>? ResolvePuzzleTransition { get; set; }
     public Func<string, bool>? CanAdvanceMemberImage { get; set; }

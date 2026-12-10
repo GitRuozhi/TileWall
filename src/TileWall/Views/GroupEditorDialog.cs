@@ -33,7 +33,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     private readonly Dictionary<string, GroupEditorDraft> _drafts;
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private readonly Func<GroupEditorDraft, string, Action<GroupEditorDraft>, SharedMemberEditorDialog> _createDetail;
-    private readonly Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> _loadAutomaticFrame;
+    private readonly Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> _loadPreviewFrame;
     private readonly CancellationTokenSource _previewLifetime = new();
     private readonly Func<IReadOnlyList<GroupEditorDraft>, bool, Task<string?>> _save;
     private readonly ContentDialog _dialog;
@@ -60,7 +60,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     internal GroupEditorDialog(Window owner, StartGroup group, WallSettings settings, WallMetrics metrics,
         Func<string, PuzzleFrame?> frame, Func<GroupEditorDraft, string, Action<GroupEditorDraft>, SharedMemberEditorDialog> createDetail,
-        Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> loadAutomaticFrame,
+        Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> loadPreviewFrame,
         Func<IReadOnlyList<GroupEditorDraft>, bool, Task<string?>> save)
     {
         _group = group;
@@ -69,7 +69,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         _drafts = group.Members.ToDictionary(member => member.Id,
             member => new GroupEditorDraft(member, frame(member.Id), [], [], null), StringComparer.Ordinal);
         _createDetail = createDetail;
-        _loadAutomaticFrame = loadAutomaticFrame;
+        _loadPreviewFrame = loadPreviewFrame;
         _save = save;
         var previewScroll = new ScrollViewer
         {
@@ -94,14 +94,11 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         tools.Children.Add(_selectAllButton);
         tools.Children.Add(_selectNoneButton);
         _tools = VisualStyles.Card(HeaderRow(_toolsCaption, tools));
-        var budget = OwnedDialogWindow.ContentBudget(owner, previewPage: true);
-        var page = VisualStyles.ResizablePreviewPage(preview, _cards, budget, 780, _saveButton, _cancelButton);
+        var page = VisualStyles.ResizablePreviewPage(preview, _cards, 780, _saveButton, _cancelButton);
         _dialog = new ContentDialog
         {
             XamlRoot = (owner.Content as FrameworkElement)?.XamlRoot, Content = page, DefaultButton = ContentDialogButton.None,
         };
-        _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48;
-        _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         OwnedDialogWindow.EnablePageChrome(_dialog, page);
         OwnedDialogWindow.EnableUserResize(_dialog);
         page.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
@@ -133,7 +130,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
             else if (_committing) e.Cancel = true;
             else CancelGesture();
         };
-        _dialog.Opened += (_, _) => RefreshPreview();
+        _dialog.Opened += (_, _) => ObservePreviewRoot();
         AttachGestures();
         RefreshStrings();
     }
@@ -148,6 +145,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         finally
         {
             _closing = true;
+            if (_previewRoot is not null) _previewRoot.Changed -= OnPreviewRootChanged;
             _previewLifetime.Cancel();
             _previewLifetime.Dispose();
             await CloseDetailsAsync();
@@ -476,9 +474,10 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
                     var before = _drafts[id];
                     var member = MergeDetailMember(before.Member, baseline.Member, edit.Member);
                     if (member.Images != before.Member.Images || member.TargetInput != before.Member.TargetInput)
-                        ClearAutomaticFrameNotice(id);
+                        RetirePreviewRequest(id);
                     _drafts[id] = edit with { Member = member };
                     RememberEdit([before]);
+                    QueuePreviewFrames();
                 });
                 editor.EmbeddedPreviewChanged += RefreshPreview;
                 editor.EmbeddedDraftChanged += RefreshEditTools;
@@ -597,7 +596,6 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
                         Frame = null, Assets = [],
                     };
                     _drafts[id] = updated;
-                    _ = RefreshAutomaticFrameAsync(updated);
                 }
             });
             RefreshPreview();

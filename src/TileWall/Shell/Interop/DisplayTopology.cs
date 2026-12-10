@@ -7,6 +7,8 @@ namespace TileWall.Shell.Interop;
 internal sealed record DisplayMonitor(nint Id, bool IsPrimary, RectInt32 OuterBounds, RectInt32 WorkArea,
     string DeviceName = "");
 
+internal readonly record struct DisplayGeometry(nint Id, RectInt32 Bounds, double Scale);
+
 internal static class DisplayTopology
 {
     private const uint OnlyActivePaths = 2;
@@ -18,6 +20,18 @@ internal static class DisplayTopology
     {
         var monitor = MonitorFromPoint(new Win32Api.InteropPoint { X = point.X, Y = point.Y }, 1);
         return monitor == 0 ? null : monitor;
+    }
+
+    // This process is per-monitor aware. Query the effective scale of the target
+    // monitor so a hidden HWND can stay wherever Windows last positioned it.
+    internal static double? RasterizationScale(nint monitor) =>
+        monitor != 0 && GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 && dpi > 0 ? dpi / 96d : null;
+
+    internal static DisplayGeometry? ReadPrimaryGeometry()
+    {
+        if (MonitorAt(default) is not { } id || ReadMonitor(id) is not { IsPrimary: true } monitor ||
+            RasterizationScale(id) is not { } scale || MonitorAt(default) != id) return null;
+        return new(id, monitor.OuterBounds, scale);
     }
 
     internal static DisplayMonitor? ResolveCommandMonitor(string selector)
@@ -60,16 +74,20 @@ internal static class DisplayTopology
         var result = new List<DisplayMonitor>();
         bool Add(nint monitor, nint dc, nint clip, nint context)
         {
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (GetMonitorInfoW(monitor, ref info) && info.Screen.Right > info.Screen.Left && info.Screen.Bottom > info.Screen.Top)
-            {
-                var name = info.DeviceName ?? string.Empty;
-                if (name.StartsWith(@"\\.\", StringComparison.Ordinal)) name = name[4..];
-                result.Add(new(monitor, (info.Flags & 1) != 0, info.Screen.Bounds, info.Work.Bounds, name));
-            }
+            if (ReadMonitor(monitor) is { } display) result.Add(display);
             return true;
         }
         return EnumDisplayMonitors(0, 0, Add, 0) ? result : [];
+    }
+
+    private static DisplayMonitor? ReadMonitor(nint monitor)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(monitor, ref info) || info.Screen.Right <= info.Screen.Left || info.Screen.Bottom <= info.Screen.Top)
+            return null;
+        var name = info.DeviceName ?? string.Empty;
+        if (name.StartsWith(@"\\.\", StringComparison.Ordinal)) name = name[4..];
+        return new(monitor, (info.Flags & 1) != 0, info.Screen.Bounds, info.Work.Bounds, name);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -92,6 +110,9 @@ internal static class DisplayTopology
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint MonitorFromPoint(Win32Api.InteropPoint point, uint flags);
+
+    [DllImport("shcore.dll", ExactSpelling = true)]
+    private static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

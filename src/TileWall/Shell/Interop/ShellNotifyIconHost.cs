@@ -28,6 +28,8 @@ public sealed class ShellNotifyIconHost : IDisposable
     private int _tracedMoves;
 
     private IntPtr _icon;
+    private readonly string _iconFilePath;
+    private (int Width, int Height) _iconSize;
 
     private bool _iconFromFile; // 仅文件加载的图标可 DestroyIcon（系统共享图标不可销毁）
 
@@ -50,9 +52,12 @@ public sealed class ShellNotifyIconHost : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(iconFilePath);
         _host = host;
         _trace = trace;
-        _icon = LoadIconHandle(iconFilePath);
+        _iconFilePath = iconFilePath;
+        _icon = LoadSharedApplicationIcon();
+        RefreshIcon();
         _host.TrayNotified += OnTrayNotified;
         _host.TaskbarCreated += OnTaskbarCreated;
+        _host.DisplayChanged += OnDisplayChanged;
         Add();
     }
 
@@ -209,8 +214,11 @@ public sealed class ShellNotifyIconHost : IDisposable
     {
         Trace("TaskbarCreated: re-add icon");
         _added = false;
+        RefreshIcon();
         Add();
     }
+
+    private void OnDisplayChanged(bool _) => RefreshIcon();
 
     private void Trace(string message)
     {
@@ -219,20 +227,32 @@ public sealed class ShellNotifyIconHost : IDisposable
         AppLog.Flush();
     }
 
-    private IntPtr LoadIconHandle(string iconFilePath)
+    private void RefreshIcon()
     {
-        var small = Win32Api.GetSystemMetrics(Win32Api.SmCxsmicon);
-        var size = Win32Api.GetSystemMetrics(Win32Api.SmCysmicon);
-        var icon = Win32Api.LoadImageW(IntPtr.Zero, iconFilePath, Win32Api.ImageIcon, small, size, Win32Api.LrLoadfromfile);
-        if (icon != IntPtr.Zero)
-        {
-            _iconFromFile = true; // 仅文件加载的图标可销毁
-            return icon;
-        }
+        var monitor = DisplayTopology.MonitorAt(default);
+        var scale = monitor is { } id ? DisplayTopology.RasterizationScale(id) : null;
+        var dpi = (uint)Math.Round((scale ?? 1) * 96);
+        var size = (Width: Win32Api.GetSystemMetricsForDpi(Win32Api.SmCxsmicon, dpi),
+            Height: Win32Api.GetSystemMetricsForDpi(Win32Api.SmCysmicon, dpi));
+        if (size == _iconSize || size.Width <= 0 || size.Height <= 0) return;
 
-        // 图标文件缺失/损坏 → 系统默认图标兜底（托盘功能不因资产缺失失效；共享图标不可销毁）
-        _iconFromFile = false;
-        return LoadSharedApplicationIcon();
+        var icon = Win32Api.LoadImageW(IntPtr.Zero, _iconFilePath, Win32Api.ImageIcon, size.Width, size.Height, Win32Api.LrLoadfromfile);
+        if (icon == IntPtr.Zero) return;
+        if (_added)
+        {
+            var data = Win32Api.NewNotifyIconData(_host.Hwnd, IconId);
+            data.uFlags = Win32Api.NifIcon;
+            data.hIcon = icon;
+            if (!Win32Api.Shell_NotifyIconW(Win32Api.NimModify, ref data))
+            {
+                _ = Win32Api.DestroyIcon(icon);
+                return;
+            }
+        }
+        if (_iconFromFile) _ = Win32Api.DestroyIcon(_icon);
+        _icon = icon;
+        _iconSize = size;
+        _iconFromFile = true;
     }
 
     /// <summary>IDI_APPLICATION（共享句柄，不可 DestroyIcon）。</summary>
@@ -252,6 +272,7 @@ public sealed class ShellNotifyIconHost : IDisposable
         _disposed = true;
         _host.TrayNotified -= OnTrayNotified;
         _host.TaskbarCreated -= OnTaskbarCreated;
+        _host.DisplayChanged -= OnDisplayChanged;
         if (_added)
         {
             var data = Win32Api.NewNotifyIconData(_host.Hwnd, IconId);

@@ -13,12 +13,13 @@ public sealed partial class WallImageService
         PrepareAutomaticIconSeriesAsync(member, entryOrTarget, width, height, token);
 
     internal Task<PuzzleFrame?> LoadPackagePreviewFrameAsync(WallPackageSnapshot snapshot, ManagedMediaReference media,
-        int width, int height, bool blur, MemberImageDisplay? display, PixelSize? geometryReference, CancellationToken token) =>
+        int width, int height, double outputScale, bool blur, MemberImageDisplay? display, PixelSize? geometryReference,
+        CancellationToken token) =>
         StartImageRequest<PuzzleFrame?>(async requestToken =>
         {
             try
             {
-                var edge = Math.Max(width, height);
+                var edge = (int)Math.Ceiling(Math.Max(width, height) * outputScale);
                 await _slots.WaitAsync(requestToken);
                 PuzzleDecodedPair? pair;
                 try
@@ -26,7 +27,7 @@ public sealed partial class WallImageService
                     pair = await snapshot.ReadPreviewMediaAsync<PuzzleDecodedPair>(media, stream => Task.Run(async () =>
                     {
                         var decoded = await ImageFrameDecoder.DecodeFrozenDisplayPairAsync(stream,
-                            "package:" + media.Sha256, width, height, Math.Min(4096, checked(edge * 2)),
+                            "package:" + media.Sha256, width, height, outputScale, 4096,
                             Math.Min(512, edge), blur, display, requestToken).ConfigureAwait(false);
                         if (decoded.Pair is not { BlurSource: { } underfill } planes) return decoded.Pair;
                         var originalEdge = Math.Min(512, Math.Max(underfill.SourceWidth, underfill.SourceHeight));

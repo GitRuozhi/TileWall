@@ -21,7 +21,12 @@ internal sealed class MenuStartView
     private readonly Func<bool> _canInteract;
     private readonly MenuGroupExpansion _menuExpansion;
     private readonly Action<IReadOnlyList<string>>? _expansionChanged;
-    private readonly Dictionary<string, List<PuzzleCanvasView>> _menuIcons = new(StringComparer.Ordinal);
+    private sealed class MenuImageRows(WallMember member)
+    {
+        public WallMember Member { get; } = member;
+        public List<PuzzleCanvasView> Icons { get; } = [];
+    }
+    private readonly Dictionary<string, MenuImageRows> _menuIcons = new(StringComparer.Ordinal);
     private readonly List<Action> _menuStringRefreshers = [];
     private sealed class MenuImageRequest(PuzzleFrame frame, int edge)
     {
@@ -34,6 +39,7 @@ internal sealed class MenuStartView
     private CancellationTokenSource _menuImageCancellation = new();
     private Action? _refreshRecentGroup;
     private double _verticalOffset;
+    private int _imageEdge;
     private bool _stopped;
 
     internal MenuStartView(WallSurface surface, WallImageService images, Action<string> launch, Action openSearch,
@@ -65,7 +71,9 @@ internal sealed class MenuStartView
     {
         var right = anchor is AnchorCorner.TopRight or AnchorCorner.BottomRight;
         var inset = floating ? FloatingPanelFrame.WallInset : 0;
-        Element.Width = width;
+        // The inset moves the sidebar and menu inward within their fixed rail.
+        // Keep the opposite edge at the tile viewport boundary on either anchor.
+        Element.Width = Math.Max(0, width - inset);
         Element.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Element.Margin = right ? new Thickness(0, inset, WallViewportPolicy.SidebarWidthDip + inset, inset)
             : new Thickness(WallViewportPolicy.SidebarWidthDip + inset, inset, 0, inset);
@@ -79,6 +87,7 @@ internal sealed class MenuStartView
         Element.Visibility = document.Settings.MenuStart ? Visibility.Visible : Visibility.Collapsed;
         _menuImageCancellation.Cancel(); _menuImageCancellation.Dispose();
         _menuImageCancellation = new();
+        _imageEdge = ImagePixelEdge();
         _menuImageRequests.Clear();
         _menuIcons.Clear();
         _menuStringRefreshers.Clear();
@@ -167,9 +176,9 @@ internal sealed class MenuStartView
                 // A source can also be visible in its original group.
                 foreach (var (id, icon) in registeredIcons)
                 {
-                    if (!_menuIcons.TryGetValue(id, out var icons)) continue;
-                    icons.Remove(icon);
-                    if (icons.Count == 0) _menuIcons.Remove(id);
+                    if (!_menuIcons.TryGetValue(id, out var rows)) continue;
+                    rows.Icons.Remove(icon);
+                    if (rows.Icons.Count == 0) _menuIcons.Remove(id);
                 }
                 registeredIcons.Clear();
                 refreshSearchRow = null;
@@ -190,11 +199,12 @@ internal sealed class MenuStartView
                     }
                     else
                     {
-                        var frame = _surface.ResolvePuzzleFrame?.Invoke(member.Id);
+                        var frame = _surface.ResolveMenuFrame?.Invoke(member.Id);
                         var icon = WallMemberVisualFactory.CreateMenuIcon(member, frame, _scale());
                         content.Children.Add(icon);
-                        if (!_menuIcons.TryGetValue(member.Id, out var icons)) _menuIcons[member.Id] = icons = [];
-                        icons.Add(icon);
+                        if (!_menuIcons.TryGetValue(member.Id, out var rows))
+                            _menuIcons[member.Id] = rows = new(member);
+                        rows.Icons.Add(icon);
                         registeredIcons.Add((member.Id, icon));
                         UpdateFrame(member.Id, frame);
                     }
@@ -271,9 +281,9 @@ internal sealed class MenuStartView
     {
         if (Element.Visibility != Visibility.Visible || Element.ViewportHeight <= 0) return;
         const double approachMargin = 36; // One shortcut row.
-        foreach (var (id, icons) in _menuIcons)
+        foreach (var (id, rows) in _menuIcons)
         {
-            foreach (var icon in icons)
+            foreach (var icon in rows.Icons)
             {
                 if (!icon.IsLoaded || icon.ActualHeight <= 0) continue;
                 var y = icon.TransformToVisual(Element).TransformPoint(default).Y;
@@ -284,34 +294,45 @@ internal sealed class MenuStartView
         }
     }
 
+    private int ImagePixelEdge() => Math.Max(1, checked((int)Math.Ceiling(WallMemberVisualFactory.MenuIconSize * _scale())));
+
+    internal void RefreshImageScale()
+    {
+        if (_stopped || _menuIcons.Count == 0) return;
+        var edge = ImagePixelEdge();
+        if (_imageEdge == edge) return;
+        _imageEdge = edge;
+        foreach (var id in _menuIcons.Keys) UpdateFrame(id, _surface.ResolveMenuFrame?.Invoke(id));
+    }
+
     internal void UpdateFrame(string memberId, PuzzleFrame? frame)
     {
-        if (_stopped || !_menuIcons.TryGetValue(memberId, out var icons)) return;
-        if (frame is null) { foreach (var icon in icons) icon.UpdateFrame(null); _menuImageRequests.Remove(memberId); return; }
-        var edge = Math.Max(1, checked((int)Math.Ceiling(WallMemberVisualFactory.MenuIconSize * _scale())));
+        if (_stopped || !_menuIcons.TryGetValue(memberId, out var rows)) return;
+        if (frame is null) { foreach (var icon in rows.Icons) icon.UpdateFrame(null); _menuImageRequests.Remove(memberId); return; }
+        var edge = ImagePixelEdge();
         if (_menuImageRequests.TryGetValue(memberId, out var existing) && ReferenceEquals(existing.Frame, frame) && existing.Edge == edge)
         {
-            if (existing.Display is { } display) foreach (var icon in icons) icon.UpdateFrame(display);
+            if (existing.Display is { } display) foreach (var icon in rows.Icons) icon.UpdateFrame(display);
             return;
         }
         var request = new MenuImageRequest(frame, edge);
         _menuImageRequests[memberId] = request;
-        var work = PrepareMenuImageAsync(memberId, request, _menuImageCancellation.Token);
+        var work = PrepareMenuImageAsync(rows.Member, request, _menuImageCancellation.Token);
         _menuImageLoads.Add(work);
         _ = work.ContinueWith(_ => Element.DispatcherQueue.TryEnqueue(() => _menuImageLoads.Remove(work)),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private async Task PrepareMenuImageAsync(string memberId, MenuImageRequest request, CancellationToken token)
+    private async Task PrepareMenuImageAsync(WallMember member, MenuImageRequest request, CancellationToken token)
     {
         try
         {
-            var result = await _images.PrepareDisplayFrameAsync(request.Frame, request.Edge, request.Edge,
-                WallMemberVisualFactory.MenuIconDisplay, token);
+            var result = await _images.PrepareMenuDisplayFrameAsync(member, request.Frame, request.Edge,
+                WallMemberVisualFactory.MenuIconDisplay, _surface.ResolvePreparedIconSeries?.Invoke(member.Id), token);
             if (token.IsCancellationRequested || _stopped ||
-                !_menuImageRequests.TryGetValue(memberId, out var current) || !ReferenceEquals(current, request)) return;
+                !_menuImageRequests.TryGetValue(member.Id, out var current) || !ReferenceEquals(current, request)) return;
             request.Display = result;
-            if (_menuIcons.TryGetValue(memberId, out var icons)) foreach (var icon in icons) icon.UpdateFrame(result);
+            if (_menuIcons.TryGetValue(member.Id, out var rows)) foreach (var icon in rows.Icons) icon.UpdateFrame(result);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { AppLog.Warn("MenuImages", ex.Message); }

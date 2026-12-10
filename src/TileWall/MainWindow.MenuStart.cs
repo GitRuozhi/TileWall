@@ -119,7 +119,11 @@ public sealed partial class MainWindow
     private void PositionMenuStart()
     {
         if (_hasDocument && PresentedViewportSettings.MenuStart)
-            _menuStart.Position(_sidebarAnchor,
+        {
+            var clientWidth = (AppWindow.Size.Width - _frameWidth) / PrimaryDisplayScale;
+            var menuWidth = Math.Clamp(clientWidth - WallViewportPolicy.SidebarWidthDip, 0, WallViewportPolicy.MenuWidthDip);
+            _menuStart.Position(_sidebarAnchor, menuWidth,
                 floating: PresentedViewportSettings.VisualStyle == WallVisualStyle.Win11);
+        }
     }
 }

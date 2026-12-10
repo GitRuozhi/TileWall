@@ -14,12 +14,12 @@ public sealed partial class MainWindow
 
     private void ConnectRecentWallFrames()
     {
-        Surface.ResolveRecentTransition = _puzzles.RecentTransitionFor;
+        Surface.ResolveRecentTransition = id => _puzzles.RecentTransitionFor(id, Scale);
         _puzzles.RecentFrameChanged += (id, transition) =>
         {
-            Surface.UpdateRecentFrame(id, transition);
+            Surface.UpdateRecentFrame(id, Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
             foreach (var wall in _secondaryWalls.Values)
-                if (wall.IsVisible) wall.Surface.UpdateRecentFrame(id, transition);
+                if (wall.IsVisible) wall.Surface.UpdateRecentFrame(id, wall.Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
             if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id))
                 UpdateMenuFrames(id, transition.NextFrame, transition.Progress);
         };
@@ -29,15 +29,7 @@ public sealed partial class MainWindow
     {
         _recentItems = document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed))
             ? _session.GetRecentItems(_clock.UtcNow) : [];
-        UpdateRecentFrameDemand();
-    }
-
-    private void UpdateRecentFrameDemand()
-    {
-        var scale = Scale;
-        foreach (var wall in _secondaryWalls.Values)
-            if (wall.IsVisible) scale = Math.Max(scale, wall.RasterizationScale);
-        _puzzles.SetRecentFrameDemand(_recentItems, scale);
+        _puzzles.SetRecentFrameDemand(_recentItems);
     }
 
     private void RefreshAcceptedRecentUsage()

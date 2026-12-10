@@ -43,6 +43,8 @@ internal sealed class OwnedDialogWindow : Window
     private sealed class PrimaryPage(FrameworkElement content)
     {
         internal FrameworkElement Content { get; } = content;
+        internal (double Width, double Height) PreferredSize { get; } = (content.Width, content.Height);
+        internal Size MinimumSize { get; } = new(content.MinWidth, content.MinHeight);
         internal string? Name { get; set; }
     }
     private sealed class ConfirmationRequest(ContentDialog dialog)
@@ -101,7 +103,6 @@ internal sealed class OwnedDialogWindow : Window
     private int _shadowPixels;
     private bool _rounded;
     private readonly Grid _backgroundLayer = new() { IsHitTestVisible = false };
-    private double _appearanceScale;
     private readonly SolidColorBrush _solidBackground = new();
     private readonly SolidColorBrush _previewCardBackground = new();
     private readonly CancellationTokenSource _coverCommitLifetime = new();
@@ -124,11 +125,13 @@ internal sealed class OwnedDialogWindow : Window
     private long _coverCommitRevision;
     private Size _resizeContentInset;
     private Size _manualPageSize;
-    private Size? _stockCardLimit;
+    private (RectInt32 WorkArea, double Scale)? _measureEnvironment;
+    private (FrameworkElement Card, Size Minimum)? _pageCard;
     private bool _releasing, _fitQueued, _fitting, _shown, _opened, _disabledOwner;
     private uint? _dragPointer;
     private NativePoint _dragStart;
-    private PointInt32 _dragOrigin;
+    private Point _dragOffset;
+    private NativePoint _dragPoint;
     private (int Width, int Height) _regionSize;
     private ElementTheme _pendingTheme;
     private ComboBox? _themeWaitCombo;
@@ -193,7 +196,7 @@ internal sealed class OwnedDialogWindow : Window
         {
             if (_releasing) return;
             if (e.DidPositionChange || e.DidSizeChange) UpdateBackground();
-            if (e.DidPositionChange && !_fitting) QueueFit();
+            if (e.DidPositionChange) QueueFit();
         };
         AppWindow.Closing += (_, e) =>
         {
@@ -210,9 +213,8 @@ internal sealed class OwnedDialogWindow : Window
     {
         token.ThrowIfCancellationRequested();
         var work = WorkArea;
-        var scale = (_owner.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
-        // Constructors use XamlRoot.Size as their initial page budget. Keep that budget
-        // independent of the final card size.
+        var scale = WindowScale(_owner);
+        // Give WinUI a client on the owner's display while the page is still cloaked.
         var width = Math.Min(work.Width, (int)Math.Ceiling(800 * scale));
         var height = Math.Min(work.Height, (int)Math.Ceiling(780 * scale));
         ApplyPanelBounds(CenteredOnOwner(work, width, height), scale);
@@ -221,19 +223,7 @@ internal sealed class OwnedDialogWindow : Window
         AppWindow.Show(false);
         await _loaded.Task.WaitAsync(token);
         token.ThrowIfCancellationRequested();
-        _appearanceScale = Scale;
-        _root.XamlRoot!.Changed += (_, _) =>
-        {
-            if (_releasing) return;
-            if (_appearanceScale != Scale)
-            {
-                var panel = PanelBounds;
-                _appearanceScale = Scale;
-                ApplyPanelBounds(panel, Scale);
-                UpdateBackground();
-            }
-            _root.InvalidateMeasure(); QueueFit();
-        };
+        _root.XamlRoot!.Changed += (_, _) => QueueFit();
     }
 
     internal void ApplyAppearance(ElementTheme theme, WallVisualStyle style, Color? contrastBackground,
@@ -576,7 +566,7 @@ internal sealed class OwnedDialogWindow : Window
 
     internal static Size ContentBudget(Window owner, bool previewPage = false)
     {
-        var scale = (owner.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
+        var scale = WindowScale(owner);
         var work = owner is OwnedDialogWindow host ? host.WorkArea :
             ConstrainToOwnerTaskbar(owner, DisplayArea.GetFromWindowId(owner.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea);
         return previewPage
@@ -591,7 +581,7 @@ internal sealed class OwnedDialogWindow : Window
         dialog.Background = Transparent;
         _dialog = dialog; _dialogCancellation = token;
         _resizable = ResizableDialogs.TryGetValue(dialog, out _); _userSized = false;
-        _stockCardLimit = null;
+        _measureEnvironment = null;
         dialog.HorizontalAlignment = HorizontalAlignment.Left;
         dialog.VerticalAlignment = VerticalAlignment.Top;
         dialog.Opened += OnDialogOpened;
@@ -704,7 +694,12 @@ internal sealed class OwnedDialogWindow : Window
     {
         _title = FindPart(sender, "Title");
         _contentPresenter = FindPart(sender, "Content");
-        _card = FindPart(sender, "BackgroundElement");
+        var card = FindPart(sender, "BackgroundElement");
+        if (!ReferenceEquals(card, _card))
+        {
+            _card = card;
+            _measureEnvironment = null;
+        }
         _layoutRoot = FindPart(sender, "LayoutRoot") as Panel;
         var frame = _contentPresenter is not null ? VisualTreeHelper.GetParent(_contentPresenter) as Grid : null;
         if (!ReferenceEquals(frame, _pageFrame))
@@ -751,7 +746,8 @@ internal sealed class OwnedDialogWindow : Window
             else AutomationProperties.SetName(dialog, _stockName);
         }
         ApplyPageTemplateParts();
-        ApplyManualPageSize();
+        _measureEnvironment = null;
+        if (!enabled) RestoreStockCard(dialog);
         _root.InvalidateMeasure();
         QueueFit();
     }
@@ -817,7 +813,13 @@ internal sealed class OwnedDialogWindow : Window
         _confirmation?.Window?.RefreshPlacementBounds();
     }
 
-    private double Scale => _root.XamlRoot?.RasterizationScale ?? 1;
+    private double Scale => _root.XamlRoot?.RasterizationScale ?? WindowScale(this);
+
+    private static double WindowScale(Window window)
+    {
+        var dpi = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        return (dpi == 0 ? 96 : dpi) / 96d;
+    }
 
     private void QueueFit()
     {
@@ -829,22 +831,32 @@ internal sealed class OwnedDialogWindow : Window
     private void FitToContent()
     {
         if (_releasing || _dialog is null || _fitting || _dialogCancellation.IsCancellationRequested) return;
-        if (_dragPointer is not null || _resizePointer is not null) return;
-        var desired = IsManualPage ? _manualPageSize : _dialog.DesiredSize;
-        if (desired.Width <= 0 || desired.Height <= 0) return;
+        if (_resizePointer is not null) return;
         _fitting = true;
         try
         {
             var work = WorkArea;
-            var width = Math.Clamp((int)Math.Ceiling(desired.Width * Scale), 1, work.Width);
-            var height = Math.Clamp((int)Math.Ceiling(desired.Height * Scale), 1, work.Height);
+            var scale = Scale;
+            var viewport = new Size(work.Width / scale, work.Height / scale);
+            var manual = IsManualPage ? new Size(Math.Min(_manualPageSize.Width, viewport.Width),
+                Math.Min(_manualPageSize.Height, viewport.Height)) : (Size?)null;
+            if (_measureEnvironment is not { } environment || !environment.WorkArea.Equals(work) || environment.Scale != scale)
+            {
+                _measureEnvironment = (work, scale);
+                ApplyPageViewport(viewport, manual);
+                _root.InvalidateMeasure();
+                _root.UpdateLayout();
+            }
+            var desired = manual ?? _dialog.DesiredSize;
+            if (desired.Width <= 0 || desired.Height <= 0) return;
+            var width = Math.Clamp((int)Math.Ceiling(desired.Width * scale), 1, work.Width);
+            var height = Math.Clamp((int)Math.Ceiling(desired.Height * scale), 1, work.Height);
             var position = PanelBounds;
-            var bounds = _shown
-                ? new RectInt32(Math.Clamp(position.X, work.X, work.X + work.Width - width),
+            var bounds = _dragPointer is not null ? DraggedPanel(_dragPoint, width, height, scale)
+                : _shown ? new RectInt32(Math.Clamp(position.X, work.X, work.X + work.Width - width),
                     Math.Clamp(position.Y, work.Y, work.Y + work.Height - height), width, height)
                 : CenteredOnOwner(work, width, height);
-            if (IsManualPage) ApplyManualPageSize(new Size(width / Scale, height / Scale));
-            var resized = ApplyPanelBounds(bounds, Scale);
+            var resized = ApplyPanelBounds(bounds, scale);
             var opening = !_shown && _opened;
             if (opening || _rounded && resized)
             {
@@ -881,48 +893,64 @@ internal sealed class OwnedDialogWindow : Window
 
     private bool IsManualPage => _userSized && _pageChrome;
 
-    private void ApplyManualPageSize(Size? available = null)
+    private void ApplyPageViewport(Size viewport, Size? manual)
     {
-        if (!_userSized || _dialog is not { } dialog) return;
-        if (!IsManualPage)
-        {
-            dialog.Width = dialog.Height = double.NaN;
-            if (_card is { } stockCard)
-            {
-                stockCard.Width = stockCard.Height = double.NaN;
-                if (_stockCardLimit is { } limit)
-                {
-                    stockCard.MaxWidth = limit.Width;
-                    stockCard.MaxHeight = limit.Height;
-                }
-                stockCard.HorizontalAlignment = HorizontalAlignment.Center;
-                stockCard.VerticalAlignment = VerticalAlignment.Center;
-            }
-            return;
-        }
+        if (!_pageChrome || _dialog is not { } dialog || !PrimaryPages.TryGetValue(dialog, out var page)) return;
+        // The page sits inside the stock card's 24-DIP padding and empty title margin.
+        var inset = manual.HasValue ? _resizeContentInset : new Size(50, 62);
+        var size = manual ?? viewport;
+        var width = Math.Max(1, size.Width - inset.Width);
+        var height = Math.Max(1, size.Height - inset.Height);
+        var content = page.Content;
+        var minWidth = Math.Min(page.MinimumSize.Width, width);
+        var minHeight = Math.Min(page.MinimumSize.Height, height);
+        if (content.MinWidth != minWidth) content.MinWidth = minWidth;
+        if (content.MinHeight != minHeight) content.MinHeight = minHeight;
+        if (content.MaxWidth != width) content.MaxWidth = width;
+        if (content.MaxHeight != height) content.MaxHeight = height;
+        var contentWidth = manual.HasValue ? width : Math.Min(page.PreferredSize.Width, width);
+        var contentHeight = manual.HasValue ? height : Math.Min(page.PreferredSize.Height, height);
+        if (!content.Width.Equals(contentWidth)) content.Width = contentWidth;
+        if (!content.Height.Equals(contentHeight)) content.Height = contentHeight;
 
-        var size = available ?? _manualPageSize;
-        if (dialog.Width != size.Width) dialog.Width = size.Width;
-        if (dialog.Height != size.Height) dialog.Height = size.Height;
-        if (dialog.Content is FrameworkElement content)
+        if (manual.HasValue)
         {
-            var width = Math.Max(0, size.Width - _resizeContentInset.Width);
-            var height = Math.Max(0, size.Height - _resizeContentInset.Height);
-            // The page's natural fit limit must not cap the user-selected viewport.
-            if (content.MaxHeight < height) content.MaxHeight = height;
-            if (content.Width != width) content.Width = width;
-            if (content.Height != height) content.Height = height;
+            if (dialog.Width != size.Width) dialog.Width = size.Width;
+            if (dialog.Height != size.Height) dialog.Height = size.Height;
         }
-        if (_card is { } card)
+        if (_card is not { } card) return;
+        if (_pageCard is not { } stock || !ReferenceEquals(stock.Card, card))
         {
-            var limit = _stockCardLimit ??= new Size(card.MaxWidth, card.MaxHeight);
-            card.MaxWidth = Math.Max(limit.Width, size.Width);
-            card.MaxHeight = Math.Max(limit.Height, size.Height);
+            stock = (card, new Size(card.MinWidth, card.MinHeight));
+            _pageCard = stock;
+        }
+        card.MinWidth = Math.Min(stock.Minimum.Width, size.Width);
+        card.MinHeight = Math.Min(stock.Minimum.Height, size.Height);
+        card.MaxWidth = size.Width;
+        card.MaxHeight = size.Height;
+        if (manual.HasValue)
+        {
             card.HorizontalAlignment = HorizontalAlignment.Left;
             card.VerticalAlignment = VerticalAlignment.Top;
             if (card.Width != size.Width) card.Width = size.Width;
             if (card.Height != size.Height) card.Height = size.Height;
         }
+    }
+
+    private void RestoreStockCard(ContentDialog dialog)
+    {
+        if (_userSized) dialog.Width = dialog.Height = double.NaN;
+        if (_pageCard is not { } stock) return;
+        _pageCard = null;
+        var card = stock.Card;
+        card.ClearValue(FrameworkElement.MinWidthProperty);
+        card.ClearValue(FrameworkElement.MinHeightProperty);
+        card.ClearValue(FrameworkElement.MaxWidthProperty);
+        card.ClearValue(FrameworkElement.MaxHeightProperty);
+        if (!_userSized) return;
+        card.Width = card.Height = double.NaN;
+        card.HorizontalAlignment = HorizontalAlignment.Center;
+        card.VerticalAlignment = VerticalAlignment.Center;
     }
 
     private RectInt32 PanelBounds
@@ -950,14 +978,14 @@ internal sealed class OwnedDialogWindow : Window
         if (position.X != outer.X || position.Y != outer.Y || resized)
             AppWindow.MoveAndResize(outer);
         if (!_rounded) ApplySquareRegion(hwnd, panel.Width, panel.Height);
-        ApplyFrameVisuals(panel);
+        ApplyFrameVisuals(panel, scale);
         if (_backdrop is not null) UpdateBackground();
         return resized;
     }
 
-    private void ApplyFrameVisuals(RectInt32 panel)
+    private void ApplyFrameVisuals(RectInt32 panel, double? rasterizationScale = null)
     {
-        var scale = Scale;
+        var scale = rasterizationScale ?? Scale;
         try
         {
             if (_rounded)
@@ -1037,7 +1065,8 @@ internal sealed class OwnedDialogWindow : Window
         }
         _dragStart = pressedAtForMove;
         _dragPointer = e.Pointer.PointerId;
-        _dragOrigin = new(dragOrigin.X, dragOrigin.Y);
+        _dragPoint = pressedAtForMove;
+        _dragOffset = new Point((pressedAtForMove.X - dragOrigin.X) / Scale, (pressedAtForMove.Y - dragOrigin.Y) / Scale);
         TraceDrag("begin", e.Pointer.PointerId, "move", 0, pressedAtForMove);
         e.Handled = true;
     }
@@ -1148,7 +1177,7 @@ internal sealed class OwnedDialogWindow : Window
             _fitting = true;
             try
             {
-                ApplyManualPageSize();
+                ApplyPageViewport(new Size(workArea.Width / Scale, workArea.Height / Scale), _manualPageSize);
                 ApplyPanelBounds(new(left, top, resizedWidth, resizedHeight), Scale);
                 _root.InvalidateMeasure();
             }
@@ -1156,17 +1185,15 @@ internal sealed class OwnedDialogWindow : Window
             return;
         }
         if (_dragPointer is null) return;
-        var originalWork = DisplayArea.GetFromPoint(new PointInt32(cursor.X, cursor.Y), DisplayAreaFallback.Nearest).WorkArea;
-        var work = ConstrainToOwnerTaskbar(_owner, originalWork);
+        _dragPoint = cursor;
         var size = PanelBounds;
-        var width = work.Equals(originalWork) ? size.Width : Math.Min(size.Width, work.Width);
-        var height = work.Equals(originalWork) ? size.Height : Math.Min(size.Height, work.Height);
-        var x = Math.Clamp(_dragOrigin.X + cursor.X - _dragStart.X, work.X, work.X + Math.Max(0, work.Width - width));
-        var y = Math.Clamp(_dragOrigin.Y + cursor.Y - _dragStart.Y, work.Y, work.Y + Math.Max(0, work.Height - height));
-        if (width == size.Width && height == size.Height)
-            AppWindow.Move(new PointInt32(x - _shadowPixels, y - _shadowPixels));
-        else ApplyPanelBounds(new(x, y, width, height), Scale);
+        var bounds = DraggedPanel(cursor, size.Width, size.Height, Scale);
+        if (bounds.X != size.X || bounds.Y != size.Y)
+            AppWindow.Move(new PointInt32(bounds.X - _shadowPixels, bounds.Y - _shadowPixels));
     }
+
+    private RectInt32 DraggedPanel(NativePoint cursor, int width, int height, double scale) => new(
+        cursor.X - (int)Math.Round(_dragOffset.X * scale), cursor.Y - (int)Math.Round(_dragOffset.Y * scale), width, height);
 
     private void EndDrag(PointerRoutedEventArgs e, string reason, bool consumeFinal = false, bool releaseCapture = true)
     {
@@ -1196,6 +1223,7 @@ internal sealed class OwnedDialogWindow : Window
             // release. End the cursor lifetime with the gesture, not the next move.
             _root.SetResizeCursor(0);
             TraceDrag(reason, e.Pointer.PointerId, kind, edges, finalPoint);
+            QueueFit();
         }
         e.Handled = true;
     }
@@ -1219,6 +1247,7 @@ internal sealed class OwnedDialogWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr WindowFromPoint(NativePoint point);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", ExactSpelling = true)]

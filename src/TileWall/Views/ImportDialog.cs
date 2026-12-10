@@ -191,7 +191,6 @@ internal sealed class ImportDialog : IWallDialogSession
             }
             TracePreviewPreparationProgress();
         };
-        var budget = OwnedDialogWindow.ContentBudget(owner, previewPage: true);
         var pathRow = new Grid { ColumnSpacing = 6 };
         pathRow.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         pathRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -251,7 +250,7 @@ internal sealed class ImportDialog : IWallDialogSession
             row.GalleryWarningDismissed = true;
             RefreshGalleryWarning();
         };
-        var page = VisualStyles.ResizablePreviewPage(previewPane, rightBody, budget, 620, _primary, _cancel);
+        var page = VisualStyles.ResizablePreviewPage(previewPane, rightBody, 620, _primary, _cancel, minimumFormWidth: 260);
         _rightWidth = page.ColumnDefinitions[1].Width.Value;
         rightBody.SizeChanged += (_, e) =>
         {
@@ -265,7 +264,6 @@ internal sealed class ImportDialog : IWallDialogSession
             AddOption(value == _selectAll || value == _filter ? selection : options, index, value);
         }
         _dialog = new ContentDialog { XamlRoot = (owner.Content as FrameworkElement)?.XamlRoot, Content = page, DefaultButton = ContentDialogButton.None };
-        _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48; _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         OwnedDialogWindow.EnablePageChrome(_dialog, page);
         OwnedDialogWindow.EnableUserResize(_dialog);
         DialogActionFeedback.Attach(page, ShowFeedback, () => InteractionBlockedReason() ?? _error ?? ProductStrings.Get("Import.SourceUnavailable"));
@@ -1769,6 +1767,7 @@ internal sealed class ImportDialog : IWallDialogSession
             ShowSourceChanged(); BeginRead(resetSelection: true); return;
         }
         var epoch = _sourceEpoch; var source = _sourceData; var projection = _projection;
+        var scale = PreviewScale;
         Func<Task<ImportPageResult>> operation;
         if (IsRecycle)
         {
@@ -1787,7 +1786,8 @@ internal sealed class ImportDialog : IWallDialogSession
             }
             var selected = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
             var request = new ImportPageExportRequest(_context, source, selected, destination, _exportSettings.IsOn, _galleryExportConfirmed,
-                () => epoch == _sourceEpoch && ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
+                scale, () => epoch == _sourceEpoch && scale == PreviewScale &&
+                    ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
             operation = () => _saveExport(request);
         }
         else
@@ -1814,8 +1814,9 @@ internal sealed class ImportDialog : IWallDialogSession
                     plan.Status == ImportPlanStatus.NoChange ? "NoAddableItems" : plan.Rejection.ToString());
                 UpdateStatus(); return;
             }
-            var request = new ImportPageRequest(_context, source, projection, plan,
-                () => epoch == _sourceEpoch && ReferenceEquals(_plan, plan) && ReferenceEquals(_sourceData, source), diagnostic)
+            var request = new ImportPageRequest(_context, source, projection, plan, scale,
+                () => epoch == _sourceEpoch && (source.Package is not null || scale == PreviewScale) &&
+                    ReferenceEquals(_plan, plan) && ReferenceEquals(_sourceData, source), diagnostic)
             {
                 ImportSettings = importSettings, SelectedSourceKeys = selectedSourceKeys,
                 DefaultSize = defaultSize, InsertionPosition = position,
@@ -1828,6 +1829,8 @@ internal sealed class ImportDialog : IWallDialogSession
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _addTask = completed.Task; Track(_addTask); _ = ExecuteOperationAsync(operation, completed, diagnostic);
     }
+
+    private double PreviewScale => _dialog.XamlRoot?.RasterizationScale ?? 1;
 
     private async Task ConfirmExportAsync(string path, int epoch)
     {
@@ -2247,9 +2250,7 @@ internal sealed class ImportDialog : IWallDialogSession
     });
     private void AddOption(StackPanel cardRows, int index, FrameworkElement value)
     {
-        var row = _rightWidth >= 310
-            ? VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 92, gap: 8)
-            : VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 0, gap: 6);
+        var row = VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 92, gap: 8, stackBelow: 286);
         cardRows.Children.Add(row);
         if (!_showUnavailableControls && value != _exportSettings && value != _importSettings && value != _exportGalleries)
             UnavailableControls.WatchRow(row, value);

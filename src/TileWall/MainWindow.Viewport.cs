@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using TileWall.ApplicationModel;
 using TileWall.Core.Wall;
 using TileWall.Resources;
+using TileWall.Shell.Interop;
 using TileWall.Views;
 using Windows.Foundation;
 using Windows.Graphics;
@@ -14,6 +15,8 @@ namespace TileWall;
 public sealed partial class MainWindow
 {
     private WorkAreaRect _screenArea;
+    private DisplayGeometry? _primaryGeometry;
+    private double PrimaryDisplayScale => _primaryGeometry?.Scale ?? Scale;
     private RectInt32? _taskbarPlacementArea;
     private WallPresentationBounds _taskbarPlacementScreen;
     private TaskbarWindowAnchor _taskbarAnchor;
@@ -69,7 +72,7 @@ public sealed partial class MainWindow
         (int)Math.Floor((_screenArea.Bottom - _screenArea.Top) * .9), PresentationBounds.Height));
 
     private double CurrentWindowedViewportWidthDip(WallDocument source) =>
-        !source.Settings.FullScreen && PresentationBounds != ScreenPresentationBounds
+        !source.Settings.FullScreen && (!_environmentWallShown || PresentationBounds != ScreenPresentationBounds)
             ? source.Settings.WindowedViewportWidthDip ?? (source.Settings.ExpandColumns
                 ? MaximumWindowedClientWidthDip
                 : WallLayoutEngine.Measure(source, _metrics).WallWidth + WallViewportPolicy.FixedWidth(source.Settings.MenuStart))
@@ -77,26 +80,45 @@ public sealed partial class MainWindow
     private WallViewportBudget CurrentViewportBudget => RecoverableViewportBudget(Settings);
     private WallViewportBudget ViewportBudget(bool fullScreen) => ViewportBudget(Settings with
         { FullScreen = fullScreen });
-    private WallViewportBudget ViewportBudget(WallSettings settings) => WallViewportPolicy.Create(
-        Math.Max(1, _screenArea.Right - _screenArea.Left - _frameWidth) / Scale,
-        Math.Max(1, _screenArea.Bottom - _screenArea.Top - _frameHeight) / Scale, settings.FullScreen, _metrics,
-        settings.ExpandColumns, settings.MenuStart);
+    private WallViewportBudget ViewportBudget(WallSettings settings, bool refreshHiddenScreen = true)
+    {
+        // Secondary walls and external adds can use the main capacity while the
+        // main HWND and its XamlRoot still belong to a prior display environment.
+        if (refreshHiddenScreen && !_environmentWallShown && !ReadPrimaryScreen())
+            return new(0, 0, 0, 0, settings.FullScreen);
+        var scale = PrimaryDisplayScale;
+        return WallViewportPolicy.Create(
+            Math.Max(1, _screenArea.Right - _screenArea.Left - _frameWidth) / scale,
+            Math.Max(1, _screenArea.Bottom - _screenArea.Top - _frameHeight) / scale, settings.FullScreen, _metrics,
+            settings.ExpandColumns, settings.MenuStart);
+    }
 
     private int MaximumWindowedWidthPixels =>
         (int)Math.Floor((_screenArea.Right - _screenArea.Left) * WallViewportPolicy.WindowedWidthFraction);
 
     private double MaximumWindowedClientWidthDip =>
-        Math.Max(0, (MaximumWindowedWidthPixels - _frameWidth) / Scale);
+        Math.Max(0, (MaximumWindowedWidthPixels - _frameWidth) / PrimaryDisplayScale);
 
     private double MaximumTileWidthDip(WallSettings settings) => settings.FullScreen
-        ? WallViewportPolicy.FullScreenVisibleSize((_screenArea.Right - _screenArea.Left - _frameWidth) / Scale,
+        ? WallViewportPolicy.FullScreenVisibleSize((_screenArea.Right - _screenArea.Left - _frameWidth) / PrimaryDisplayScale,
             0, _metrics, settings.MenuStart).Width
         : Math.Max(0, MaximumWindowedClientWidthDip - WallViewportPolicy.FixedWidth(settings.MenuStart));
 
-    private void ReadPrimaryScreen()
+    private bool ReadPrimaryScreen()
     {
-        _screenArea = new WorkAreaRect { Left = 0, Top = 0, Right = GetSystemMetrics(0), Bottom = GetSystemMetrics(1) };
-        _nativeBackground.SetScreenExtent(_screenArea.Right, _screenArea.Bottom);
+        var geometry = DisplayTopology.ReadPrimaryGeometry();
+        if (geometry is { Bounds: var bounds })
+        {
+            _primaryGeometry = geometry;
+            _screenArea = new WorkAreaRect
+            {
+                Left = bounds.X, Top = bounds.Y, Right = bounds.X + bounds.Width, Bottom = bounds.Y + bounds.Height,
+            };
+        }
+        else if (_primaryGeometry is null)
+            _screenArea = new WorkAreaRect { Right = GetSystemMetrics(0), Bottom = GetSystemMetrics(1) };
+        _nativeBackground.SetScreenExtent(_screenArea.Right - _screenArea.Left, _screenArea.Bottom - _screenArea.Top);
+        return geometry is not null;
     }
 
     private static string ViewportFailure(WallLayoutResult result)
@@ -121,13 +143,15 @@ public sealed partial class MainWindow
             (requested.FullScreen != source.Settings.FullScreen || requested.AnchorCorner != source.Settings.AnchorCorner ||
              requested.MenuStart != source.Settings.MenuStart || requested.ExpandColumns != source.Settings.ExpandColumns))
             return new(null, WallRejection.InvalidAction, "LAYOUT_LOCKED");
+        if (!_environmentWallShown && !ReadPrimaryScreen())
+            return new(null, WallRejection.WorkAreaTooSmall);
         if (requested.LayoutLocked && !source.Settings.LayoutLocked)
             requested = requested with { WindowedViewportWidthDip = CurrentWindowedViewportWidthDip(source) };
         requested = WallViewportPolicy.ForModeTransition(source.Settings, requested);
         var maximumTileWidth = MaximumTileWidthDip(requested);
         if (maximumTileWidth > 0 && WallViewportPolicy.CompleteColumns(maximumTileWidth, _metrics) == 0)
             requested = requested with { ExpandColumns = true };
-        var budget = ViewportBudget(requested);
+        var budget = ViewportBudget(requested, refreshHiddenScreen: false);
         if (requested.FullScreen)
         {
             var settings = source.Settings.FullScreen ? requested : requested with
@@ -183,11 +207,12 @@ public sealed partial class MainWindow
     private Point ContentToViewport(Point point) => new(point.X - WallScroll.HorizontalOffset + WallScroll.Margin.Left,
         point.Y - WallScroll.VerticalOffset + WallScroll.Margin.Top);
 
-    private Rect ScrollRegionFor(bool fullScreen, double width, double height, AnchorCorner? anchor = null,
-        WallSettings? presentationSettings = null)
+    private Rect ScrollRegionFor(bool fullScreen, int clientWidth, int clientHeight, double scale,
+        AnchorCorner anchor, WallSettings settings)
     {
-        var settings = presentationSettings ?? PresentedViewportSettings;
-        var right = (anchor ?? settings.AnchorCorner) is AnchorCorner.TopRight or AnchorCorner.BottomRight;
+        var width = clientWidth / scale;
+        var height = clientHeight / scale;
+        var right = anchor is AnchorCorner.TopRight or AnchorCorner.BottomRight;
         double x, y, visibleWidth, visibleHeight;
         var sideWidth = WallViewportPolicy.FixedWidth(settings.MenuStart);
         if (fullScreen)
@@ -195,13 +220,21 @@ public sealed partial class MainWindow
             (visibleWidth, visibleHeight) = WallViewportPolicy.FullScreenVisibleSize(width, height, _metrics, settings.MenuStart);
             if (Surface.Geometry is { } geometry)
                 visibleWidth = ResolvePresentedTileWidth(settings, geometry, visibleWidth, visibleWidth);
-            x = right ? width - sideWidth - visibleWidth : sideWidth; y = height * .05;
+            y = height * .05;
         }
         else
         {
-            visibleWidth = Math.Max(1, width - sideWidth);
-            visibleHeight = Math.Max(1, height);
-            x = right ? 0 : sideWidth; y = 0;
+            visibleWidth = Math.Max(0, width - sideWidth);
+            visibleHeight = height;
+            y = 0;
+        }
+        x = right ? Math.Max(0, width - sideWidth - visibleWidth) : Math.Min(width, sideWidth);
+        // Root composition clips the floating frame. Size the actual ScrollViewer
+        // to its visible bottom so its maximum offset also exposes the final member.
+        if (settings.VisualStyle == WallVisualStyle.Win11)
+        {
+            var frame = FloatingPanelFrame.Wall(clientWidth, clientHeight, scale);
+            visibleHeight = Math.Max(0, Math.Min(visibleHeight, frame.Bottom / scale - y));
         }
         return new Rect(x, y, visibleWidth, visibleHeight);
     }
@@ -211,8 +244,9 @@ public sealed partial class MainWindow
     {
         if (presentationSettings is not null) _presentedViewportSettings = presentationSettings;
         var expanded = PresentedViewportSettings.ExpandColumns;
-        var scrolling = expanded || _environmentOverflow || _presentationHorizontalOverflow;
-        var vertical = _environmentOverflow || _presentationVerticalOverflow;
+        var hasTileSpace = region.Width > 0 && region.Height > 0;
+        var scrolling = hasTileSpace && (expanded || _environmentOverflow || _presentationHorizontalOverflow);
+        var vertical = hasTileSpace && (_environmentOverflow || _presentationVerticalOverflow);
         if (_verticalScrollMode != vertical)
         {
             _verticalScrollMode = vertical;

@@ -16,7 +16,7 @@ internal readonly record struct PhysicalRect(int Left, int Top, int Right, int B
 }
 
 internal sealed record StartButtonTarget(StartButtonIdentity Identity, string AutomationId, string ClassName,
-    nint NativeButtonWindow, PhysicalRect ButtonBounds, PhysicalRect TaskbarBounds, bool NativeWholeButton);
+    nint NativeButtonWindow, PhysicalRect ButtonBounds, PhysicalRect TaskbarBounds, uint TaskbarDpi, bool NativeWholeButton);
 
 internal sealed record StartButtonSnapshot(long Generation, long ReadTick, int DiscoveredTaskbarCount,
     int RecognizedTaskbarCount, IReadOnlyList<StartButtonTarget> Targets, int PendingAutoHideTaskbarCount = 0)
@@ -250,7 +250,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                                 $"Taskbar 0x{taskbar.Window:X}: {error.Message}");
                         }
                         if (!Native.TryGetTaskbar(taskbar.Window, taskbar.ProcessId, out var current)
-                            || current.Bounds != taskbar.Bounds) throw new OperationCanceledException();
+                            || current.Bounds != taskbar.Bounds || current.Dpi != taskbar.Dpi) throw new OperationCanceledException();
                         if (buttons.Count == 0 && Native.IsHiddenAutoHideTaskbar(current))
                         {
                             // Win11 can remove the button provider while the taskbar is hidden.
@@ -276,7 +276,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
                         // The button can extend past the tray. Capture only their overlap on a fully revealed taskbar.
                         var canCapture = button.IsEnabled && !button.IsOffscreen && taskbar.Bounds.Intersect(button.Bounds).IsValid
                             && Native.IsFullyOnMonitor(taskbar.Window, taskbar.Bounds) && Native.IsWindowVisible(taskbar.Window);
-                        candidates.Add(new(taskbar.Window, taskbar.ProcessId, button, taskbar.Bounds, canCapture, nativeWholeButton));
+                        candidates.Add(new(taskbar.Window, taskbar.ProcessId, button, taskbar.Bounds, taskbar.Dpi, canCapture, nativeWholeButton));
                         if (!canCapture && Native.IsHiddenAutoHideTaskbar(current)) (observedHidden ??= []).Add(current);
                     }
 
@@ -349,7 +349,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
     }
 
     private sealed record Candidate(nint Window, int ProcessId, StartButtonAutomationInterop.ButtonData Button,
-        PhysicalRect TaskbarBounds, bool CanCapture, bool NativeWholeButton);
+        PhysicalRect TaskbarBounds, uint TaskbarDpi, bool CanCapture, bool NativeWholeButton);
     private Candidate[] _previousCandidates = [];
     private Native.Taskbar[] _publishedTaskbars = [];
 
@@ -388,7 +388,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
             var targets = candidates.Where(candidate => candidate.CanCapture).Select(candidate => new StartButtonTarget(
                 new(candidate.Window, candidate.ProcessId, _generation, candidate.Button.RuntimeId),
                 candidate.Button.AutomationId, candidate.Button.ClassName, candidate.Button.NativeWindow,
-                candidate.Button.Bounds, candidate.TaskbarBounds, candidate.NativeWholeButton)).ToArray();
+                candidate.Button.Bounds, candidate.TaskbarBounds, candidate.TaskbarDpi, candidate.NativeWholeButton)).ToArray();
             snapshot = new(_generation, readTick, taskbars.Count, candidates.Count, Array.AsReadOnly(targets), pendingAutoHideCount);
             Volatile.Write(ref _snapshot, snapshot);
             if (_ready.TrySetResult()) _startupCancellation.Unregister();
@@ -401,7 +401,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
     /// <summary>Win32 declarations for taskbar discovery and physical hit validation.</summary>
     internal static class Native
     {
-        internal sealed record Taskbar(nint Window, int ProcessId, PhysicalRect Bounds);
+        internal sealed record Taskbar(nint Window, int ProcessId, PhysicalRect Bounds, uint Dpi);
         internal static IReadOnlyList<Taskbar> FindExplorerTaskbars()
         {
             var found = new List<Taskbar>();
@@ -448,12 +448,14 @@ internal sealed class StartButtonLocator : IAsyncDisposable
 
         private static bool TryGetTaskbar(nint window, int processId, out Taskbar taskbar, out string? failure)
         {
-            taskbar = new(window, processId, default);
+            taskbar = new(window, processId, default, 0);
             failure = TaskbarIdentityFailure(window, processId);
             if (failure is not null) return false;
             if (!GetWindowRect(window, out var bounds)) { failure = $"GetWindowRect error={Marshal.GetLastWin32Error()}"; return false; }
             if (!bounds.ToPhysical().IsValid) { failure = $"invalid bounds={bounds.ToPhysical()}"; return false; }
-            taskbar = new(window, processId, bounds.ToPhysical());
+            var dpi = GetDpiForWindow(window);
+            if (dpi == 0) { failure = "window DPI unavailable"; return false; }
+            taskbar = new(window, processId, bounds.ToPhysical(), dpi);
             return true;
         }
 
@@ -496,7 +498,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
         {
             if (!TryGetTaskbar(target.Identity.TaskbarWindow, target.Identity.ExplorerProcessId, out var taskbar)
                 || taskbar.Bounds != target.TaskbarBounds || !IsWindowVisible(taskbar.Window) || !IsWindowEnabled(taskbar.Window)
-                || !IsFullyOnMonitor(taskbar.Window, taskbar.Bounds)) return false;
+                || taskbar.Dpi != target.TaskbarDpi || !IsFullyOnMonitor(taskbar.Window, taskbar.Bounds)) return false;
             var hitWindow = WindowFromPoint(new() { X = x, Y = y });
             if (hitWindow == 0 || !BelongsToTaskbar(hitWindow, taskbar.Window, taskbar.ProcessId)) return false;
             if (target.NativeButtonWindow == 0) return true;
@@ -571,6 +573,7 @@ internal sealed class StartButtonLocator : IAsyncDisposable
             public StartButtonAutomationInterop.NativeRect Rectangle;
             public nint Parameter;
         }
+        [DllImport("user32.dll", ExactSpelling = true)] private static extern uint GetDpiForWindow(nint window);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder name, int maximum);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindow(nint window);

@@ -251,7 +251,13 @@ public sealed partial class WallImageService : IDisposable
 
     public void Dispose()
     {
-        lock (_workGate) _cacheStopping = true;
+        lock (_workGate)
+        {
+            _cacheStopping = true;
+            _nativePackages.Clear();
+            _nativePackageLru.Clear();
+            _nativePackageBytes = 0;
+        }
         _cacheLifetime.Cancel();
         lock (_cacheLock)
         {

@@ -66,6 +66,7 @@ internal sealed partial class SecondaryWallWindow : Window
     private CancellationTokenSource? _snapshotRequest;
     private XamlRoot? _xamlRoot;
     private Size? _fixedWindowSize;
+    private (PointInt32 Position, SizeInt32 Size)? _committedCoverPlacement;
     private double _renderScale, _captureScale;
     private WallLanguageMode _language = ProductStrings.Language;
     private bool _dark, _highContrast, _reduced, _fallback = true, _materialReduced, _active, _closing;
@@ -262,9 +263,8 @@ internal sealed partial class SecondaryWallWindow : Window
         var geometryChanged = _taskbarArea != effectiveArea;
         _taskbarArea = effectiveArea;
         _taskbarAnchor = anchor;
-        if (!IsVisible) return;
-        if (geometryChanged) Place();
-        else UpdateZOrder();
+        if (geometryChanged && (IsVisible || _preparedToShow)) Place();
+        else if (IsVisible) UpdateZOrder();
     }
 
     internal RectInt32 ConstrainDialogWorkArea(RectInt32 workArea)
@@ -293,9 +293,10 @@ internal sealed partial class SecondaryWallWindow : Window
 
     internal void UpdateDisplay(DisplayMonitor display)
     {
+        var changed = _display != display;
         if (_display.OuterBounds != display.OuterBounds) ClearSnapshot();
         _display = display;
-        if (IsVisible) Place();
+        if (IsVisible || _preparedToShow && changed) Place();
     }
 
     internal void Present(WallDocument document)
@@ -334,6 +335,7 @@ internal sealed partial class SecondaryWallWindow : Window
     internal void PrepareToShow(bool captureBackdrop)
     {
         if (IsVisible || _document is null) return;
+        if (!_preparedToShow) _committedCoverPlacement = null;
         _preparedToShow = true;
         Surface.ImagesActive = true;
         Render();
@@ -388,15 +390,35 @@ internal sealed partial class SecondaryWallWindow : Window
         return false;
     }
 
-    internal void ShowPreparedView()
+    internal async Task<bool> CommitPreparedPlacementAsync(bool requireSnapshot, CancellationToken token)
     {
-        if (IsVisible || _document is null) return;
+        for (var attempt = 0; attempt < 3 && !token.IsCancellationRequested && _preparedToShow && !_closing; attempt++)
+        {
+            if (requireSnapshot && !HasPreparedSnapshotCover) return false;
+            if (!requireSnapshot && !UsesSimulatedMica || _committedCoverPlacement == (AppWindow.Position, AppWindow.Size))
+                return true;
+            // Updates received during background preparation can move the wall
+            // without changing DPI. Commit the recropped cover while still hidden.
+            if (await CommitCoverAsync(token) || !requireSnapshot) return !token.IsCancellationRequested;
+        }
+        return false;
+    }
+
+    private bool HasPreparedSnapshotCover => _sharedCapture && _captureScale == CurrentScale &&
+        !_materialReduced && _snapshot is not null && _background.HasOpaqueSnapshotCover;
+
+    internal bool ShowPreparedView(bool requireSnapshot = false)
+    {
+        if (IsVisible) return true;
+        if (_document is null || !_preparedToShow || _closing || requireSnapshot &&
+            (!HasPreparedSnapshotCover || _committedCoverPlacement != (AppWindow.Position, AppWindow.Size))) return false;
         AppWindow.Show(activateWindow: false);
         _preparedToShow = false;
         RefreshScale();
         UpdateZOrder();
         RefreshBackdrop();
         if (NeedsSimulatedMica) MicaWallpaperRefreshRequested?.Invoke(true);
+        return true;
     }
 
     internal void FocusView()
@@ -694,7 +716,14 @@ internal sealed partial class SecondaryWallWindow : Window
 
     private async Task<bool> CommitCoverAsync(CancellationToken token)
     {
-        try { return await _background.WaitForCoverCommitAsync(token); }
+        var placement = (AppWindow.Position, AppWindow.Size);
+        try
+        {
+            if (!await _background.WaitForCoverCommitAsync(token) || placement != (AppWindow.Position, AppWindow.Size))
+                return false;
+            if (_preparedToShow) _committedCoverPlacement = placement;
+            return true;
+        }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or OperationCanceledException) { return false; }
     }
 

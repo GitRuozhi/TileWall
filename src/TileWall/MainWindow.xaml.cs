@@ -92,11 +92,11 @@ public sealed partial class MainWindow : Window
             PersistPuzzleCarousel, Status, _traceInput);
         _puzzles.ResolveEntryPath = _session.ManagedEntryPath;
         _puzzles.PersistAutomaticSeries = PersistAutomaticIconSeries;
-        _puzzles.FrameChanged += (id, frame, progress) =>
+        _puzzles.FrameChanged += (id, _, progress) =>
         {
-            Surface.UpdatePuzzleFrame(id, frame, progress);
+            Surface.UpdatePuzzleFrame(id, _puzzles.WallFrameFor(id, Scale), progress);
             foreach (var wall in _secondaryWalls.Values)
-                if (wall.IsVisible) wall.Surface.UpdatePuzzleFrame(id, frame, progress);
+                if (wall.IsVisible) wall.Surface.UpdatePuzzleFrame(id, _puzzles.WallFrameFor(id, wall.RasterizationScale), progress);
         };
         WallScroll.ViewChanged += (_, _) => UpdateVisibleWallFrames();
         HorizontalRail.Connect(WallScroll, _metrics, () =>
@@ -115,9 +115,11 @@ public sealed partial class MainWindow : Window
         Surface.ResolveTargetCommand = _session.TargetCommand;
         Surface.ReadCommittedMenuSettings = () => Settings;
         Surface.ResolveLocationTarget = member => EntryLauncher.ResolveLocalTarget(_session.ManagedEntryPath(member), _session.LinkFiles);
-        Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
+        Surface.ResolvePuzzleFrame = id => _puzzles.WallFrameFor(id, Scale);
+        Surface.ResolveMenuFrame = _puzzles.FrameFor;
+        Surface.ResolvePreparedIconSeries = _puzzles.PreparedSeriesFor;
         Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
-        Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
+        Surface.ResolvePuzzleTransition = id => _puzzles.TransitionFor(id, Scale);
         ConnectAnimatedWallFrames();
         Surface.CanAdvanceMemberImage = _puzzles.CanAdvance;
         Title = $"TileWall {ProductVersion.Display}";

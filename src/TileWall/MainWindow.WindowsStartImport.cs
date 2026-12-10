@@ -55,11 +55,14 @@ public sealed partial class MainWindow
             return Failure("Import.Blocked", ImportOutcome.Rejected, "Admission");
 
         var current = Document;
+        double ReadScale() => _dialogHost?.PreviewSceneRoot.XamlRoot?.RasterizationScale ?? _modalOrigin?.RasterizationScale ?? Scale;
+        var rasterizationScale = ReadScale();
         var budget = ViewportBudget(current.Settings with { ExpandColumns = false });
         void RequireCurrent()
         {
             token.ThrowIfCancellationRequested();
             if (!_modal || _viewBlocked || PersistenceWriteBlocked || !ReferenceEquals(Document, current) ||
+                rasterizationScale != ReadScale() ||
                 budget != ViewportBudget(current.Settings with { ExpandColumns = false }))
                 throw new ImportSourceChangedException("The wall or its viewport changed during Start import.");
         }
@@ -129,7 +132,8 @@ public sealed partial class MainWindow
                     smallTiles: inputs[0].Member.LocalBounds.Width == 1);
                 operation.Stage("preparation");
                 timing = WindowsStartImportSource.StartTiming();
-                var prepared = await PrepareAcceptedTargetImagesAsync(inputs, current.Generation, current.Settings, RequireCurrent, token);
+                var prepared = await PrepareAcceptedTargetImagesAsync(inputs, current.Generation, current.Settings,
+                    rasterizationScale, RequireCurrent, token);
                 WindowsStartImportSource.TraceTiming(timing, "prepare-images");
                 var confirmed = await reader.ConfirmAsync(snapshot, accepted.Values.Select(entry => entry.Key).ToArray(), token);
                 RequireCurrent();

@@ -397,8 +397,9 @@ public sealed partial class MainWindow
                     var reserve = member.ImageDisplay.Mode == TileWall.Core.Imaging.ImageDisplayMode.Custom
                         ? Math.Max(1, member.ImageDisplay.CustomScale) : 1;
                     image = await _images.PrepareAutomaticExportImageAsync(member, path,
-                        (int)Math.Clamp(Math.Ceiling(_metrics.WidthOf(member.LocalBounds.Width) * Scale * reserve), 1, 4096),
-                        (int)Math.Clamp(Math.Ceiling(_metrics.HeightOf(member.LocalBounds.Height) * Scale * reserve), 1, 4096), CancellationToken.None);
+                        (int)Math.Clamp(Math.Ceiling(_metrics.WidthOf(member.LocalBounds.Width) * request.RasterizationScale * reserve), 1, 4096),
+                        (int)Math.Clamp(Math.Ceiling(_metrics.HeightOf(member.LocalBounds.Height) * request.RasterizationScale * reserve), 1, 4096),
+                        CancellationToken.None);
                     await RequireEntryCurrentAsync(member, path);
                 }
                 foreach (var asset in image?.Assets ?? [])
@@ -426,7 +427,7 @@ public sealed partial class MainWindow
                 }
                 snapshot.CompleteExternalGalleries(galleries, sources.Values.SelectMany(source => source.SourcePaths));
             }
-            var preview = await RenderPackagePreviewAsync(snapshot, CancellationToken.None);
+            var preview = await RenderPackagePreviewAsync(snapshot, request.RasterizationScale, CancellationToken.None);
             RequireCurrent();
             var result = await new WallPackageWriter(CreateWallPackageReader()).WriteAsync(snapshot, request.Destination.ZipPath,
                 ProductVersion.PackageVersion, additionalProtectedPaths: _knownImportPackages.Concat(preview.ProtectedSourcePaths),
@@ -601,7 +602,7 @@ public sealed partial class MainWindow
                             Inference: known?.Matches(request.Source, source) == true ? known.Result : null);
                     }).ToArray();
                 var prepared = await PrepareAcceptedTargetImagesAsync(inputs, request.Context.Document.Generation,
-                    request.Context.Document.Settings, RequireCurrent, CancellationToken.None);
+                    request.Context.Document.Settings, request.RasterizationScale, RequireCurrent, CancellationToken.None);
                 proposal = WithPreparedTargetImages(proposal, prepared.Members);
                 media = prepared.Assets;
                 // Native direct paths have no copied shortcut bytes for Store to compare.
@@ -690,16 +691,18 @@ public sealed partial class MainWindow
         return (plan with { Status = ImportPlanStatus.Ready, Proposal = fit.Proposal }, projected);
     }
 
-    internal async Task<ExternalImportResult> ImportExternalBatchAsync(ExplorerAddMessage message, CancellationToken token)
+    internal async Task<ExternalImportResult> ImportExternalBatchAsync(ExplorerAddMessage message, double? rasterizationScale,
+        CancellationToken token)
     {
         // Reserve the user's append intent before waiting for an accepted background
         // save. Read the wall and source facts only after that save is adopted.
         ExternalImportResult result = new(ProductStrings.Get("Import.SourceChanged"), false, 0);
-        await QueueUserMutationAsync(async () => result = await ImportExternalBatchCoreAsync(message, token));
+        await QueueUserMutationAsync(async () => result = await ImportExternalBatchCoreAsync(message, rasterizationScale, token));
         return result;
     }
 
-    private async Task<ExternalImportResult> ImportExternalBatchCoreAsync(ExplorerAddMessage message, CancellationToken token)
+    private async Task<ExternalImportResult> ImportExternalBatchCoreAsync(ExplorerAddMessage message, double? rasterizationScale,
+        CancellationToken token)
     {
         if (message.Paths.Count == 0) return new(ProductStrings.Get("Import.NoAddableObjects"), false, 0);
         try
@@ -709,7 +712,7 @@ public sealed partial class MainWindow
             var current = Document;
             var settings = current.Settings;
             var budget = CurrentViewportBudget;
-            var scale = Scale;
+            var scale = rasterizationScale ?? PrimaryDisplayScale;
             var identities = ImportIdentities;
             var executor = _storageExecutor ?? throw new InvalidOperationException("Storage worker is unavailable.");
             var lastGroup = current.Lanes.SelectMany(lane => lane.Groups).LastOrDefault(group => !group.IsRecentlyUsed);
@@ -717,7 +720,8 @@ public sealed partial class MainWindow
             {
                 token.ThrowIfCancellationRequested();
                 if (!CanProcessExternalImport || _windowClosing || ShutdownStarted || !ReferenceEquals(Document, current) ||
-                    Document.Generation != current.Generation || CurrentViewportBudget != budget || Scale != scale ||
+                    Document.Generation != current.Generation || CurrentViewportBudget != budget ||
+                    (rasterizationScale is null && PrimaryDisplayScale != scale) ||
                     _session.ResultUnknown || _session.RequiresReopen || _session.RecoveryBlocked)
                     throw new ImportSourceChangedException("The import source changed.");
             }
@@ -763,7 +767,7 @@ public sealed partial class MainWindow
                 var placed = plan.Proposal.Document.EnumerateAllMembers().ToDictionary(member => member.Id, StringComparer.Ordinal);
                 var prepared = await PrepareAcceptedTargetImagesAsync(accepted.Select(item =>
                     (Member: placed[item.Member.Id], Input: (string?)item.SourcePath, Inference: (TargetImageSourceResult?)null)).ToArray(),
-                    current.Generation, settings, RequireCurrent, token, initialIconFitPercent: settings.DefaultIconFitPercent);
+                    current.Generation, settings, scale, RequireCurrent, token, initialIconFitPercent: settings.DefaultIconFitPercent);
                 await executor.ExecuteAsync(() =>
                 {
                     foreach (var item in accepted)
@@ -806,7 +810,8 @@ public sealed partial class MainWindow
     private async Task<(IReadOnlyDictionary<string, WallMember> Members, IReadOnlyList<PreparedMediaAsset> Assets,
         IReadOnlyList<TargetImageSourceResult> Sources)> PrepareAcceptedTargetImagesAsync(
         IReadOnlyList<(WallMember Member, string? Input, TargetImageSourceResult? Inference)> inputs,
-        long generation, WallSettings settings, Action requireCurrent, CancellationToken token, int? initialIconFitPercent = null)
+        long generation, WallSettings settings, double scale, Action requireCurrent, CancellationToken token,
+        int? initialIconFitPercent = null)
     {
         var members = new Dictionary<string, WallMember>(StringComparer.Ordinal);
         var assets = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
@@ -851,7 +856,6 @@ public sealed partial class MainWindow
             else if (member.ResourceOrigin == MemberResourceOrigin.Local && member.Images.Kind == MemberImageSourceKind.Automatic &&
                 member.Images.IconSeries is null)
             {
-                var scale = Scale;
                 var pixelWidth = _metrics.WidthOf(member.LocalBounds.Width) * scale;
                 var pixelHeight = _metrics.HeightOf(member.LocalBounds.Height) * scale;
                 var width = (int)Math.Clamp(Math.Ceiling(pixelWidth), 1, 4096);

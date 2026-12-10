@@ -9,19 +9,22 @@ internal sealed partial class WallApplicationLifetime
     private CancellationTokenSource? _hiddenMemoryRequest;
     private Task? _hiddenMemoryWork;
     private long _hiddenMemoryActivity;
+    private bool _hiddenMemoryCollectionScheduled;
 
     private void ScheduleHiddenMemoryCollection()
     {
-        if (!_started || _exitPending || _tearingDown || _hiddenMemoryRequest is { IsCancellationRequested: false }) return;
-        _hiddenMemoryActivity = Stopwatch.GetTimestamp();
+        if (!_started || _exitPending || _tearingDown || _show.State != WallShowState.Hidden ||
+            _hiddenMemoryCollectionScheduled) return;
+        _hiddenMemoryCollectionScheduled = true;
         var request = new CancellationTokenSource();
         _hiddenMemoryRequest = request;
+        NoteHiddenMemoryActivity();
         _hiddenMemoryWork = CollectMemoryWhenHiddenAsync(request, _hiddenMemoryWork);
     }
 
     private void NoteHiddenMemoryActivity()
     {
-        if (_hiddenMemoryRequest is not null) _hiddenMemoryActivity = Stopwatch.GetTimestamp();
+        if (_hiddenMemoryRequest is not null) Volatile.Write(ref _hiddenMemoryActivity, Stopwatch.GetTimestamp());
     }
 
     private void CancelHiddenMemoryCollection() => _hiddenMemoryRequest?.Cancel();
@@ -37,13 +40,17 @@ internal sealed partial class WallApplicationLifetime
             // settles, even if this new hidden period is canceled first.
             if (previous is not null) await previous;
             await Task.Delay(HiddenMemoryIdleDelay, token);
+            var wasBusy = false;
             while (!token.IsCancellationRequested && _show.State == WallShowState.Hidden && !_exitPending)
             {
                 var (busy, lastActivity) = _window.MemoryCollectionActivity();
-                if (busy || _pendingAdds.Count != 0 || _addDrain is { IsCompleted: false } ||
-                    _taskbarWork is { IsCompleted: false } || _explorerMenuSynchronization is { IsCompleted: false })
+                busy |= _startup is { IsCompleted: false } || _updateCheckTask is { IsCompleted: false } ||
+                    _pendingAdds.Count != 0 || _addDrain is { IsCompleted: false } ||
+                    _taskbarWork is { IsCompleted: false } || _explorerMenuSynchronization is { IsCompleted: false };
+                if (busy || wasBusy) NoteHiddenMemoryActivity();
+                wasBusy = busy;
+                if (busy)
                 {
-                    NoteHiddenMemoryActivity();
                     await Task.Delay(TimeSpan.FromSeconds(1), token);
                     continue;
                 }

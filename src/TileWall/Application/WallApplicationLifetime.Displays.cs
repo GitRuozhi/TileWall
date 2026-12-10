@@ -333,15 +333,22 @@ internal sealed partial class WallApplicationLifetime
             CancelDisplaySummon(resumeWithFocus: _micaSummonPendingFocus is not null);
             return null;
         }
-        if (!attached.Any(current => SamePhysicalDisplay(current, display))) return CaptureFailure.Geometry;
+        var currentDisplay = attached.FirstOrDefault(current => SamePhysicalDisplay(current, display));
+        if (currentDisplay is null) return CaptureFailure.Geometry;
         ApplyTaskbarPlacement(attached);
+        if (!display.IsPrimary)
+        {
+            var placementReady = await _window.CommitPreparedSecondaryPlacementAsync(currentDisplay, captureDesktop, token);
+            if (!CanContinueDisplaySummon(token)) return null;
+            if (!placementReady) return CaptureFailure.Presentation;
+        }
         var focus = focusIfNoWall && !HasVisibleDisplay;
         if (display.IsPrimary)
         {
             _window.ShowWall();
             _window.SetBackdropVisibility(visible: true);
         }
-        else _window.ShowPreparedSecondaryDisplay(display.Id);
+        else if (!_window.ShowPreparedSecondaryDisplay(display.Id, captureDesktop)) return CaptureFailure.Presentation;
         if (_micaSummonPendingFocus == display.Id)
         {
             _micaSummonPendingFocus = null;

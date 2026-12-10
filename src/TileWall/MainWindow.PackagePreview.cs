@@ -22,7 +22,8 @@ public sealed partial class MainWindow
 {
     private sealed record PackagePreviewResult(byte[] Jpeg, IReadOnlyList<string> ProtectedSourcePaths);
 
-    private async Task<PackagePreviewResult> RenderPackagePreviewAsync(WallPackageSnapshot snapshot, CancellationToken token)
+    private async Task<PackagePreviewResult> RenderPackagePreviewAsync(WallPackageSnapshot snapshot, double rasterScale,
+        CancellationToken token)
     {
         const int maximumPixelEdge = 4096;
         token.ThrowIfCancellationRequested();
@@ -36,13 +37,13 @@ public sealed partial class MainWindow
             : WallLayoutEngine.Measure(projection, _metrics);
         var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var projectedMembers = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);
-        var externalFrames = new Dictionary<string, PuzzleFrame>(StringComparer.Ordinal);
+        var externalFrames = new Dictionary<string, (WallMember Member, PuzzleFrame Frame)>(StringComparer.Ordinal);
         foreach (var member in original.EnumerateAllMembers())
             if (projectedMembers.TryGetValue(member.Id, out var exported) &&
                 exported.Images is { Kind: MemberImageSourceKind.Folder, ManagedGallery: null, Path: not null } &&
                 StringComparer.OrdinalIgnoreCase.Equals(exported.Images.Path, member.Images.Path) &&
                 _puzzles.PreparedExternalFrameFor(member) is { } frame)
-                externalFrames.Add(member.Id, frame);
+                externalFrames.Add(member.Id, (member, frame));
 
         // Crop only outside the projected content. The full group bounds include
         // retained rows and the original relative offsets between used lanes.
@@ -50,10 +51,9 @@ public sealed partial class MainWindow
         var originY = geometry.Groups.Min(group => group.Bounds.Y) - _metrics.Margin;
         var width = geometry.Groups.Max(group => group.Bounds.X + group.Bounds.Width) + _metrics.Margin - originX;
         var height = geometry.Groups.Max(group => group.Bounds.Y + group.Bounds.Height) + _metrics.Margin - originY;
-        var rasterScale = Scale;
         var longEdge = Math.Max(width, height);
         var pixelEdge = Math.Clamp((int)Math.Ceiling(longEdge * rasterScale), 1, maximumPixelEdge);
-        var previewScale = Math.Min(rasterScale, pixelEdge / longEdge);
+        var outputScale = Math.Min(1, pixelEdge / (longEdge * rasterScale));
         var settings = snapshot.PreviewSettings;
         var theme = settings.ThemeMode switch
         {
@@ -93,8 +93,10 @@ public sealed partial class MainWindow
                     view = new SearchMemberView(settings.VisualStyle, interactive: false);
                 else
                 {
-                    var frame = externalFrames.GetValueOrDefault(member.Id) ??
-                        await LoadPackagePreviewFrameAsync(snapshot, member, item.Bounds, previewScale, rasterScale, token);
+                    var frame = externalFrames.TryGetValue(member.Id, out var external)
+                        ? await PrepareExternalPackagePreviewFrameAsync(external.Member, external.Frame, item.Bounds,
+                            rasterScale, outputScale, token)
+                        : await LoadPackagePreviewFrameAsync(snapshot, member, item.Bounds, rasterScale, outputScale, token);
                     view = WallMemberVisualFactory.Create(member, frame, _metrics, rasterScale, settings.VisualStyle, interactive: false);
                 }
                 Place(view, item.Bounds);
@@ -130,7 +132,7 @@ public sealed partial class MainWindow
         finally { captureRoot.Children.Remove(offscreen); }
 
         var jpeg = await Task.Run(() => EncodePackagePreviewJpegAsync(pixels, pixelWidth, pixelHeight, token), token);
-        return new(jpeg, externalFrames.Values.Select(frame => frame.CanonicalPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        return new(jpeg, externalFrames.Values.Select(entry => entry.Frame.CanonicalPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
         void Place(FrameworkElement element, DipRect area)
         {
@@ -140,33 +142,41 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task<PuzzleFrame> PrepareExternalPackagePreviewFrameAsync(WallMember member, PuzzleFrame frame,
+        DipRect bounds, double rasterScale, double outputScale, CancellationToken token)
+    {
+        var width = Math.Max(1, (int)Math.Ceiling(bounds.Width * rasterScale));
+        var height = Math.Max(1, (int)Math.Ceiling(bounds.Height * rasterScale));
+        var demand = ImageDecodeSizing.ForDisplay((int)frame.SourcePixels.Width, (int)frame.SourcePixels.Height,
+            width, height, member.ImageDisplay);
+        if (frame.SharpDecodedPixels.Width >= Math.Ceiling(demand.Width * outputScale) &&
+            frame.SharpDecodedPixels.Height >= Math.Ceiling(demand.Height * outputScale)) return frame;
+        var rendered = await _images.ReloadHeldOriginalFrameAsync(member, frame, width, height, token);
+        return rendered.Frame ?? frame;
+    }
+
     private Task<PuzzleFrame?> LoadPackagePreviewFrameAsync(WallPackageSnapshot snapshot, WallMember member,
-        DipRect bounds, double previewScale, double rasterScale, CancellationToken token)
+        DipRect bounds, double rasterScale, double outputScale, CancellationToken token)
     {
         var source = member.Images;
-        var width = Math.Max(1, (int)Math.Ceiling(bounds.Width * previewScale));
-        var height = Math.Max(1, (int)Math.Ceiling(bounds.Height * previewScale));
+        var width = Math.Max(1, (int)Math.Ceiling(bounds.Width * rasterScale));
+        var height = Math.Max(1, (int)Math.Ceiling(bounds.Height * rasterScale));
         var blur = member.Visual.BackgroundMode == MemberBackgroundMode.Blur;
         if (source.IconSeries is { } series)
         {
             // Keep the selected native frame as the geometry reference. Lower the
             // raster work after choosing the icon variant that the wall would show.
-            var wallWidth = Math.Max(1, (int)Math.Ceiling(bounds.Width * rasterScale));
-            var wallHeight = Math.Max(1, (int)Math.Ceiling(bounds.Height * rasterScale));
-            var request = ImageDecodeSizing.ForSeries(series, wallWidth, wallHeight, member.ImageDisplay);
+            var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay);
             var media = series.Frames[request.FrameIndex].Media;
             var selected = series.Frames[series.SelectedFrame];
-            var ratio = previewScale / rasterScale;
-            width = Math.Max(1, (int)Math.Ceiling(request.Width * ratio));
-            height = Math.Max(1, (int)Math.Ceiling(request.Height * ratio));
-            return _images.LoadPackagePreviewFrameAsync(snapshot, media, width, height, blur, null,
+            return _images.LoadPackagePreviewFrameAsync(snapshot, media, request.Width, request.Height, outputScale, blur, null,
                 new PixelSize(selected.Width, selected.Height), token);
         }
 
         var original = source.Media ?? (source.ManagedGallery is { } gallery
             ? snapshot.FirstPreviewGalleryFrame(gallery.ContentId) : null);
         return original is null ? Task.FromResult<PuzzleFrame?>(null)
-            : _images.LoadPackagePreviewFrameAsync(snapshot, original, width, height, blur, member.ImageDisplay, null, token);
+            : _images.LoadPackagePreviewFrameAsync(snapshot, original, width, height, outputScale, blur, member.ImageDisplay, null, token);
     }
 
     private static async Task<byte[]> EncodePackagePreviewJpegAsync(byte[] pixels, int width, int height, CancellationToken token)

@@ -24,11 +24,10 @@ public sealed partial class MainWindow
         var right = _sidebarAnchor is AnchorCorner.TopRight or AnchorCorner.BottomRight;
         var inset = PresentedViewportSettings.VisualStyle == WallVisualStyle.Win11 ? FloatingPanelFrame.WallInset : 0;
         WindowsSidebarHost.HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        if (_scrollRegion.Width > 0)
+        if (_scrollRegion.Height > 0)
         {
             WindowsSidebarHost.Margin = new Thickness(inset);
-            var availableHeight = _sidebarFullScreen
-                ? (AppWindow.Size.Height - _frameHeight) / Scale : _scrollRegion.Height;
+            var availableHeight = (AppWindow.Size.Height - _frameHeight) / PrimaryDisplayScale;
             WindowsSidebarHost.Height = Math.Max(1, availableHeight - 2 * inset);
             WindowsSidebarHost.VerticalAlignment = VerticalAlignment.Top;
         }

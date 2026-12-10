@@ -82,10 +82,12 @@ public sealed partial class MainWindow
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
             wall.Surface.ResolveLocationTarget = member => EntryLauncher.ResolveLocalTarget(_session.ManagedEntryPath(member), _session.LinkFiles);
-            wall.Surface.ResolvePuzzleFrame = _puzzles.FrameFor;
+            wall.Surface.ResolvePuzzleFrame = memberId => _puzzles.WallFrameFor(memberId, wall.RasterizationScale);
+            wall.Surface.ResolveMenuFrame = _puzzles.FrameFor;
+            wall.Surface.ResolvePreparedIconSeries = _puzzles.PreparedSeriesFor;
             wall.Surface.ResolvePuzzleProgress = _puzzles.ProgressFor;
-            wall.Surface.ResolvePuzzleTransition = _puzzles.TransitionFor;
-            wall.Surface.ResolveRecentTransition = _puzzles.RecentTransitionFor;
+            wall.Surface.ResolvePuzzleTransition = memberId => _puzzles.TransitionFor(memberId, wall.RasterizationScale);
+            wall.Surface.ResolveRecentTransition = memberId => _puzzles.RecentTransitionFor(memberId, wall.RasterizationScale);
             wall.Surface.ResolveAnimatedPuzzleFrame = _puzzles.AnimatedFrameFor;
             wall.Surface.ReadCommittedMenuSettings = () => Settings;
             wall.Surface.CanAdvanceMemberImage = _puzzles.CanAdvance;
@@ -119,11 +121,18 @@ public sealed partial class MainWindow
         wall.PrepareToShow(captureBackdrop);
     }
 
-    internal void ShowPreparedSecondaryDisplay(nint id)
+    internal Task<bool> CommitPreparedSecondaryPlacementAsync(DisplayMonitor display, bool requireSnapshot, CancellationToken token)
     {
-        if (!_secondaryWalls.TryGetValue(id, out var wall)) return;
-        wall.ShowPreparedView();
+        if (!_secondaryWalls.TryGetValue(display.Id, out var wall)) return Task.FromResult(false);
+        wall.UpdateDisplay(display);
+        return wall.CommitPreparedPlacementAsync(requireSnapshot, token);
+    }
+
+    internal bool ShowPreparedSecondaryDisplay(nint id, bool requireSnapshot)
+    {
+        if (!_secondaryWalls.TryGetValue(id, out var wall) || !wall.ShowPreparedView(requireSnapshot)) return false;
         UpdatePuzzleGate();
+        return true;
     }
 
     internal DesktopBackdropSnapshot.CaptureRequest? SharedSecondaryBackdropRequest(nint id) =>

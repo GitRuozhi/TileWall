@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Media.Imaging;
 using TileWall.Core.Imaging;
+using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 
 namespace TileWall.Graphics;
@@ -10,7 +11,11 @@ public sealed partial class WallImageService
 {
     /// <summary>A consumer-specific display plane from a held frame; never changes its native source or selection.</summary>
     public Task<PuzzleFrame> PrepareDisplayFrameAsync(PuzzleFrame frame, int width, int height,
-        MemberImageDisplay display, CancellationToken ct = default) => StartImageRequest(async token =>
+        MemberImageDisplay display, CancellationToken ct = default) =>
+        StartImageRequest(token => PrepareDisplayFrameCoreAsync(frame, width, height, display, token), ct, frame);
+
+    private async Task<PuzzleFrame> PrepareDisplayFrameCoreAsync(PuzzleFrame frame, int width, int height,
+        MemberImageDisplay display, CancellationToken token)
     {
         if (frame.Sharp is not WriteableBitmap bitmap) return frame;
         var demand = ImageDecodeSizing.DisplayDemand(checked((int)frame.SourcePixels.Width), checked((int)frame.SourcePixels.Height),
@@ -25,7 +30,63 @@ public sealed partial class WallImageService
         var scaled = await PrepareAutomaticDisplayPlaneAsync(source, width, height, display, frame.MemoryCacheAllowed, token);
         token.ThrowIfCancellationRequested();
         return frame with { Sharp = MakeBitmap(scaled), SharpDecodedPixels = new(scaled.Width, scaled.Height) };
+    }
+
+    internal Task<PuzzleFrame> PrepareMenuDisplayFrameAsync(WallMember member, PuzzleFrame frame, int edge,
+        MemberImageDisplay display, PreparedAutomaticIconSeries? draft, CancellationToken ct) => StartImageRequest(async token =>
+    {
+        var sourceWidth = checked((int)frame.SourcePixels.Width);
+        var sourceHeight = checked((int)frame.SourcePixels.Height);
+        var iconMember = member with { ImageDisplay = display, Visual = member.Visual with { BackgroundMode = MemberBackgroundMode.None } };
+        var series = member.Images.IconSeries ?? draft?.Series;
+        var fileSize = ImageDecodeSizing.ForDisplay(sourceWidth, sourceHeight, edge, edge, display);
+        bool Covers(int width, int height) => frame.SharpDecodedPixels.Width >= width && frame.SharpDecodedPixels.Height >= height;
+        if (series is not null && frame.AutomaticDisplayMedia is { } heldMedia &&
+            series.Frames[series.SelectedFrame] is { } basis && basis.Width == sourceWidth && basis.Height == sourceHeight &&
+            series.Frames.Any(native => native.Media == heldMedia))
+        {
+            var (_, width, height) = ImageDecodeSizing.ForSeries(series, edge, edge, display);
+            if (!Covers(width, height))
+            {
+                var result = await PrepareMemberDisplayFrameAsync(iconMember, null, edge, edge, null, draft, token);
+                if (result.Frame is { } resolved) return resolved;
+            }
+        }
+        else if (frame.Original is not null && !Covers(fileSize.Width, fileSize.Height))
+        {
+            var result = await ReloadHeldOriginalFrameCoreAsync(iconMember, frame, edge, edge, token);
+            if (result.Frame is { } resolved) return resolved;
+        }
+        return await PrepareDisplayFrameCoreAsync(frame, edge, edge, display, token);
     }, ct, frame);
+
+    internal Task<PuzzleFrameResult> ReloadHeldOriginalFrameAsync(WallMember member, PuzzleFrame frame,
+        int width, int height, CancellationToken ct) =>
+        StartImageRequest(token => ReloadHeldOriginalFrameCoreAsync(member, frame, width, height, token), ct,
+            new PuzzleFrameResult(null, WallImageStatus.Cancelled));
+
+    private async Task<PuzzleFrameResult> ReloadHeldOriginalFrameCoreAsync(WallMember member, PuzzleFrame frame,
+        int width, int height, CancellationToken token)
+    {
+        if (frame.Original is not { } original || member.Images.Kind is not (MemberImageSourceKind.Single or MemberImageSourceKind.Folder))
+            return new(null, WallImageStatus.None);
+        try
+        {
+            using var sourceRead = await Task.Run(() => OpenManagedGalleryRead(member.Images, frame.CanonicalPath), token);
+            var budget = new PuzzleDecodeBudget(MemberImagePurpose.Content, width, height,
+                member.ImageDisplay.Mode == ImageDisplayMode.Original, int.MaxValue, 512,
+                member.Visual.BackgroundMode == MemberBackgroundMode.Blur) { Display = member.ImageDisplay };
+            var result = await LoadImageFileFrameAsync(original.Path, budget, token, frame.CanonicalPath,
+                media: original.Media, expectedOriginalHash: original.Sha256);
+            if (result.Status == WallImageStatus.Missing && member.Images.Kind == MemberImageSourceKind.Folder &&
+                !StringComparer.OrdinalIgnoreCase.Equals(original.Path, frame.CanonicalPath))
+                return await LoadImageFileFrameAsync(frame.CanonicalPath, budget, token, frame.CanonicalPath, expectedOriginalHash: original.Sha256);
+            return result;
+        }
+        catch (OperationCanceledException) { return new(null, WallImageStatus.Cancelled); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { return new(null, WallImageStatus.Invalid, ex.GetType().Name); }
+    }
 
     private readonly Dictionary<string, Task<DecodedImageFrame>> _displayPrepared = new(StringComparer.Ordinal);
 

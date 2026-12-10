@@ -79,7 +79,7 @@ internal sealed record ImportPageSource(IReadOnlyList<ImportSourceCandidate> Can
 internal sealed record ImportPagePreparation(ImportPageContext Context, ImportPageSource Source);
 
 internal sealed record ImportPageRequest(ImportPageContext Context, ImportPageSource Source,
-    ImportSourceProjection Projection, ImportSourcePlan Plan, Func<bool> IsCurrent, ImportOperation Operation)
+    ImportSourceProjection Projection, ImportSourcePlan Plan, double RasterizationScale, Func<bool> IsCurrent, ImportOperation Operation)
 {
     public bool ImportSettings { get; init; }
     public IReadOnlyList<string> SelectedSourceKeys { get; init; } = [];
@@ -109,4 +109,4 @@ internal enum ImportPageMode { Import, Export }
 
 internal sealed record ImportPageExportRequest(ImportPageContext Context, ImportPageSource Source,
     IReadOnlyList<string> SelectedMemberIds, WallPackageExportDestination Destination,
-    bool ExportSettings, bool ExportGalleries, Func<bool> IsCurrent);
+    bool ExportSettings, bool ExportGalleries, double RasterizationScale, Func<bool> IsCurrent);

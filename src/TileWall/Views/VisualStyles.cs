@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
 using TileWall.Core.Wall;
-using Windows.Foundation;
 
 namespace TileWall.Views;
 
@@ -55,98 +54,165 @@ internal static class VisualStyles
         element.Unloaded += (_, _) => StyleChanged -= update;
     }
 
-    internal static Grid ResizablePreviewPage(FrameworkElement previewPane, StackPanel cards, Size budget,
-        double preferredHeight, Button primary, Button cancel) =>
-        PreviewPage(previewPane, cards, budget, DefaultPreviewPageWidth, DefaultPreviewFormWidth,
-            preferredHeight, (primary, cancel));
-
-    internal static Grid PreviewPage(FrameworkElement previewPane, StackPanel cards, Size budget,
-        double preferredWidth, double preferredRightWidth, double? preferredHeight = null,
-        (Button Primary, Button Cancel)? footer = null)
+    internal static Grid ResizablePreviewPage(FrameworkElement previewPane, StackPanel cards,
+        double preferredHeight, Button primary, Button cancel, double minimumFormWidth = 310)
     {
         const double gap = 24;
-        var stretchRight = preferredHeight.HasValue;
-        var width = Math.Min(preferredWidth, budget.Width);
-        var columnSpace = Math.Max(2, width - gap);
-        var minRight = Math.Min(preferredRightWidth, Math.Min(340, columnSpace * .75));
-        var minLeft = Math.Min(220, columnSpace - minRight);
-        var right = Math.Min(preferredRightWidth, columnSpace - minLeft);
         var page = new Grid
         {
-            Width = width, MinWidth = Math.Min(680, width), ColumnSpacing = gap,
-            Height = preferredHeight is { } height ? Math.Min(height, budget.Height) : double.NaN,
-            MaxHeight = budget.Height,
+            Width = DefaultPreviewPageWidth, MinWidth = 680, Height = preferredHeight, ColumnSpacing = gap,
         };
-        page.ColumnDefinitions.Add(new ColumnDefinition
+        var left = new ColumnDefinition
         {
-            Width = new GridLength(stretchRight ? Math.Max(1, columnSpace - right) : 1, GridUnitType.Star),
-            MinWidth = minLeft,
-        });
-        page.ColumnDefinitions.Add(new ColumnDefinition
+            Width = new GridLength(DefaultPreviewPageWidth - gap - DefaultPreviewFormWidth, GridUnitType.Star),
+        };
+        var right = new ColumnDefinition { Width = new GridLength(DefaultPreviewFormWidth, GridUnitType.Star) };
+        page.ColumnDefinitions.Add(left);
+        page.ColumnDefinitions.Add(right);
+        void UpdateColumns(double pageWidth)
         {
-            Width = stretchRight ? new GridLength(Math.Max(1, right), GridUnitType.Star) : new GridLength(right),
-            MinWidth = stretchRight ? minRight : 0,
-        });
-        var controls = new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Disabled };
-        FrameworkElement rightPane = controls;
-        if (footer is { } buttons)
-        {
-            var actions = ActionCard(buttons.Primary, buttons.Cancel, stacked: right < 370);
-            var form = new Grid { RowSpacing = cards.Spacing };
-            form.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
-            form.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            form.Children.Add(controls);
-            Grid.SetRow(actions, 1);
-            form.Children.Add(actions);
-            rightPane = form;
+            var available = Math.Max(2, pageWidth - gap);
+            var rightMinimum = Math.Min(DefaultPreviewFormWidth, available * .67);
+            var leftMinimum = Math.Min(220, available - rightMinimum);
+            if (right.MinWidth != rightMinimum) right.MinWidth = rightMinimum;
+            if (left.MinWidth != leftMinimum) left.MinWidth = leftMinimum;
         }
+        UpdateColumns(DefaultPreviewPageWidth);
+        page.SizeChanged += (_, args) => UpdateColumns(args.NewSize.Width);
+        var controls = WithVisibleVerticalScrollBar(new ScrollViewer(), cards, minimumFormWidth);
+        var actions = ActionCard(primary, cancel);
+        var form = new Grid { RowSpacing = cards.Spacing };
+        form.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+        form.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        form.Children.Add(controls);
+        Grid.SetRow(actions, 1);
+        form.Children.Add(actions);
         page.Children.Add(previewPane);
-        Grid.SetColumn(rightPane, 1);
-        page.Children.Add(rightPane);
+        Grid.SetColumn(form, 1);
+        page.Children.Add(form);
         return page;
+    }
+
+    internal static Grid WithVisibleVerticalScrollBar(ScrollViewer viewer, FrameworkElement content, double minimumContentWidth)
+    {
+        viewer.Content = content;
+        viewer.VerticalScrollMode = ScrollMode.Enabled;
+        viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        viewer.HorizontalScrollMode = ScrollMode.Enabled;
+        viewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+        var scrollBar = new ScrollBar
+        {
+            Orientation = Orientation.Vertical, IndicatorMode = ScrollingIndicatorMode.MouseIndicator,
+            Width = 16, IsTabStop = false, Visibility = Visibility.Collapsed,
+        };
+        var frame = new Grid();
+        frame.ColumnDefinitions.Add(new ColumnDefinition());
+        frame.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        frame.Children.Add(viewer);
+        Grid.SetColumn(scrollBar, 1);
+        frame.Children.Add(scrollBar);
+        var synchronizing = false;
+        void Synchronize()
+        {
+            var extent = Math.Max(0, viewer.ScrollableHeight);
+            var viewport = Math.Max(0, viewer.ViewportHeight);
+            synchronizing = true;
+            try
+            {
+                scrollBar.Maximum = extent;
+                scrollBar.ViewportSize = viewport;
+                scrollBar.SmallChange = 32;
+                scrollBar.LargeChange = Math.Max(32, viewport - 32);
+                scrollBar.Value = Math.Clamp(viewer.VerticalOffset, 0, extent);
+            }
+            finally { synchronizing = false; }
+            scrollBar.IsEnabled = viewer.IsEnabled && extent > .5;
+            scrollBar.Visibility = extent > .5 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        scrollBar.ValueChanged += (_, args) =>
+        {
+            if (!synchronizing) viewer.ChangeView(null, args.NewValue, null, disableAnimation: true);
+        };
+        viewer.Loaded += (_, _) => Synchronize();
+        viewer.ViewChanged += (_, _) => Synchronize();
+        viewer.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Synchronize());
+        viewer.RegisterPropertyChangedCallback(ScrollViewer.ViewportHeightProperty, (_, _) => Synchronize());
+        viewer.RegisterPropertyChangedCallback(Control.IsEnabledProperty, (_, _) => Synchronize());
+        viewer.SizeChanged += (_, args) =>
+        {
+            var width = Math.Max(minimumContentWidth, args.NewSize.Width);
+            if (content.Width != width) content.Width = width;
+            // The stock horizontal scrollbar overlays the last row.
+            viewer.Padding = new Thickness(0, 0, 0, width > args.NewSize.Width ? 16 : 0);
+        };
+        return frame;
     }
 
     internal static double ToggleRowMinHeight => (double)Application.Current.Resources["TileWallToggleRowMinHeight"];
 
-    internal static Grid FormRow(TextBlock label, FrameworkElement value, double labelWidth, double gap)
+    internal static Grid FormRow(TextBlock label, FrameworkElement value, double labelWidth, double gap,
+        double stackBelow = 0)
     {
         var row = new Grid { ColumnSpacing = gap, RowSpacing = gap };
         var minValueHeight = value is ToggleSwitch ? ToggleRowMinHeight : 0;
-        if (labelWidth > 0)
+        void SetStacked(bool stacked)
         {
-            row.MinHeight = minValueHeight;
-            row.ColumnDefinitions.Add(new() { Width = new GridLength(labelWidth) });
-            row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(value, 1);
+            row.ColumnDefinitions.Clear();
+            row.RowDefinitions.Clear();
+            if (stacked)
+            {
+                row.MinHeight = 0;
+                row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+                row.RowDefinitions.Add(new() { Height = GridLength.Auto, MinHeight = minValueHeight });
+            }
+            else
+            {
+                row.MinHeight = minValueHeight;
+                row.ColumnDefinitions.Add(new() { Width = new GridLength(labelWidth) });
+                row.ColumnDefinitions.Add(new());
+            }
+            Grid.SetColumn(value, stacked ? 0 : 1);
+            Grid.SetRow(value, stacked ? 1 : 0);
         }
-        else
-        {
-            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            row.RowDefinitions.Add(new() { Height = GridLength.Auto, MinHeight = minValueHeight });
-            Grid.SetRow(value, 1);
-        }
+        SetStacked(labelWidth <= 0);
+        if (labelWidth > 0 && stackBelow > 0)
+            row.SizeChanged += (_, args) =>
+            {
+                var stacked = args.NewSize.Width < stackBelow;
+                if (stacked != (Grid.GetRow(value) == 1)) SetStacked(stacked);
+            };
         row.Children.Add(label);
         row.Children.Add(value);
         AutomationProperties.SetLabeledBy(value, label);
         return row;
     }
 
-    internal static Border ActionCard(Button primary, Button cancel, bool stacked = false)
+    private static Border ActionCard(Button primary, Button cancel)
     {
         var actions = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
-        if (stacked)
+        void SetStacked(bool stacked)
         {
-            actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(cancel, 1);
+            actions.ColumnDefinitions.Clear();
+            actions.RowDefinitions.Clear();
+            if (stacked)
+            {
+                actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            else
+            {
+                actions.ColumnDefinitions.Add(new ColumnDefinition());
+                actions.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            Grid.SetRow(cancel, stacked ? 1 : 0);
+            Grid.SetColumn(cancel, stacked ? 0 : 1);
         }
-        else
+        SetStacked(false);
+        actions.SizeChanged += (_, args) =>
         {
-            actions.ColumnDefinitions.Add(new ColumnDefinition());
-            actions.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(cancel, 1);
-        }
+            var stacked = args.NewSize.Width < 346;
+            if (stacked != (Grid.GetRow(cancel) == 1)) SetStacked(stacked);
+        };
         TrackChrome(primary, rounded =>
             primary.Style = (Style)Application.Current.Resources[rounded
                 ? "TileWallWin11DialogPrimaryButtonStyle" : "TileWallDialogPrimaryButtonStyle"]);

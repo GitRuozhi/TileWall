@@ -162,6 +162,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     internal event Action? GallerySourceChanged;
     internal long GallerySourceRevision => _sourceRevision;
     internal PuzzleFrame? DraftFrame => _frame;
+    internal string? EmbeddedGalleryImage => _previewPath ?? _frame?.CanonicalPath;
 
     internal SharedMemberEditorDialog(Window owner, WallMember original, WallImageService images,
         string? managedEntryPath, ILnkFileService links, int maxRows,
@@ -322,21 +323,17 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             UnavailableControls.WatchRow(galleryCard, _thumbnails);
         }
         var root = (owner.Content as FrameworkElement)?.XamlRoot;
-        var budget = OwnedDialogWindow.ContentBudget(owner, previewPage: true);
         var viewport = new Grid();
         viewport.Children.Add(_preview);
         if (detailField is null)
             viewport.Children.Add(new FeedbackHost(_status, _operationStatus));
-        var page = VisualStyles.ResizablePreviewPage(viewport, cards, budget, 780, _saveButton, _cancelButton);
+        var page = VisualStyles.ResizablePreviewPage(viewport, cards, 780, _saveButton, _cancelButton);
         DialogActionFeedback.Attach(page, message => ShowOperationReminder(message), () => T("Common.ActionUnavailable"));
         page.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         { if (e.Key == Windows.System.VirtualKey.Escape && _preview.IsGestureActive) { _preview.CancelGesture(); e.Handled = true; } }), true);
         _dialog = new ContentDialog { XamlRoot = root, Content = page, DefaultButton = ContentDialogButton.None };
         OwnedDialogWindow.EnablePageChrome(_dialog, page);
         OwnedDialogWindow.EnableUserResize(_dialog);
-        _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48;
-        // The stock card's size limits must accommodate the page and manual resizing.
-        _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         _exit = new(_dialog);
         _saveButton.Click += (_, _) => TrackOperation(SaveAsync());
         _cancelButton.Click += (_, _) => RequestDismiss();
@@ -459,9 +456,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _dialog.Opened += (_, _) =>
         {
             _opened = true;
-            _previewRoot = _dialog.XamlRoot;
-            _previewRasterScale = PreviewRasterizationScale;
-            if (_previewRoot is not null) _previewRoot.Changed += OnPreviewRootChanged;
+            ObservePreviewRoot(_dialog.XamlRoot);
             ObservePreviewAnimations();
             if (_target.XamlRoot is not null && _target.IsEnabled) _target.Focus(FocusState.Programmatic);
             else if (_title.XamlRoot is not null && _title.IsEnabled) _title.Focus(FocusState.Programmatic);
@@ -474,10 +469,18 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             if (detailField == "Editor.Foreground") EmbeddedSupplement = galleryCard;
             EmbeddedContent.Loaded += (_, _) =>
             {
-                if (_opened || _closed) return;
+                if (_closed) return;
+                ObservePreviewRoot(EmbeddedContent.XamlRoot);
+                if (_opened) return;
                 _opened = true;
                 RefreshStatus();
                 if (detailField == "Editor.Foreground") _pending = ReloadCandidatesAsync();
+                else
+                {
+                    _thumbnailPreviewPending = false;
+                    RefreshPreview();
+                    EnsurePreviewQuality();
+                }
             };
         }
         RefreshStrings(); RefreshFields();
@@ -487,6 +490,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     {
         _closed = true;
         _previewClosing = true;
+        ObservePreviewRoot(null);
         _targetFeedbackFrame?.TrySetResult();
         CancelRequest(); CancelThumbnailRequests(); _status.Clear(); _operationStatus.Clear();
         try { await Task.WhenAll(_pendingOperations.Append(_pickerPending).Append(_embeddedEdit)); }
@@ -530,8 +534,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         {
             _closed = true;
             _targetFeedbackFrame?.TrySetResult();
-            if (_previewRoot is not null) _previewRoot.Changed -= OnPreviewRootChanged;
-            _previewRoot = null;
+            ObservePreviewRoot(null);
             StopObservingPreviewAnimations();
             CancelRequest(); CancelThumbnailRequests(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
             // Replaced previews, source confirmations and thumbnail batches still
@@ -756,6 +759,16 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     }
     private double PreviewRasterizationScale => (EmbeddedContent?.XamlRoot ?? _dialog.XamlRoot)?.RasterizationScale ?? 1;
 
+    private void ObservePreviewRoot(XamlRoot? root)
+    {
+        if (ReferenceEquals(_previewRoot, root)) return;
+        if (_previewRoot is not null) _previewRoot.Changed -= OnPreviewRootChanged;
+        _previewRoot = root;
+        if (root is null) return;
+        _previewRasterScale = root.RasterizationScale;
+        root.Changed += OnPreviewRootChanged;
+    }
+
     private void OnPreviewRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
     {
         if (_closed || _previewClosing || _previewRasterScale == sender.RasterizationScale) return;
@@ -775,10 +788,11 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             _pending = RefreshGalleryCandidatesAsync(deferred.Source, deferred.Snapshot, deferred.Revision);
             return;
         }
-        if (_closed || _previewClosing || _saved || _discardConfirmed || _sourceDirty || _targetDirty ||
+        if (_closed || _previewClosing || _saved && !_embedded || _discardConfirmed || _sourceDirty || _targetDirty ||
             _preview.IsGestureActive || _generation == _candidateEnumerationGeneration || _frame is not { } frame)
             return;
-        if (_previewPath is not null && !StringComparer.OrdinalIgnoreCase.Equals(_previewPath, frame.CanonicalPath)) return;
+        if (_draft.Images.Kind == MemberImageSourceKind.Folder && _previewPath is not null &&
+            !StringComparer.OrdinalIgnoreCase.Equals(_previewPath, frame.CanonicalPath)) return;
         if (_draft.Images.Kind == MemberImageSourceKind.Automatic)
         {
             if (ApplyDefaultIconFit() || SelectDraftIconFrame() || !AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, _draft.Images.IconSeries) ||
@@ -788,18 +802,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                 _pending = EnsureAutomaticPreviewBlurAsync(frame);
             return;
         }
-        var source = frame.SourcePixels;
         var metrics = new WallMetrics();
-        var placement = MemberImageGeometry.Calculate(metrics.WidthOf(_draft.LocalBounds.Width),
-            metrics.HeightOf(_draft.LocalBounds.Height), source.Width, source.Height,
-            PreviewRasterizationScale, _draft.ImageDisplay);
-        // Compare the complete sharp plane with the physical display requirement.
-        var scale = Math.Min(1, placement.Scale * PreviewRasterizationScale);
-        var width = Math.Max(1, (int)Math.Round(source.Width * scale));
-        var height = Math.Max(1, (int)Math.Round(source.Height * scale));
+        var size = ImageDecodeSizing.ForDisplay((int)frame.SourcePixels.Width, (int)frame.SourcePixels.Height,
+            Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * PreviewRasterizationScale)),
+            Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * PreviewRasterizationScale)), _draft.ImageDisplay);
         // One pixel of rounding tolerance avoids retrying the same decoded plane.
         var blurMissing = _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && frame.BlurredUnderfill is null;
-        if (!blurMissing && frame.SharpDecodedPixels.Width + 1 >= width && frame.SharpDecodedPixels.Height + 1 >= height) return;
+        if (!blurMissing && frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height) return;
         _pending = LoadPreviewAsync();
     }
 
@@ -1182,6 +1191,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, _draft.Images.IconSeries) && _frame is not null && _previewError is null &&
             AutomaticPreviewDemandMatches(_frame))
         {
+            _thumbnailPreviewPending = false;
             var retained = _frame;
             if (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && retained.BlurredUnderfill is null)
                 await EnsureAutomaticPreviewBlurAsync(retained);
@@ -1193,7 +1203,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         var sourceRevision = _sourceRevision;
         try
         {
-            var target = _selectedShortcutPath ?? (_draft.TargetInput is null ? null : string.Equals(_draft.TargetInput, _originalInput, StringComparison.Ordinal) ? _managedEntryPath ?? _draft.TargetInput : _draft.TargetInput);
+            var target = PreviewTarget();
             var requestedMember = _draft;
             var requestedScale = PreviewRasterizationScale;
             var metrics = new WallMetrics();
@@ -1217,10 +1227,17 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                     requestedMember = _draft;
                 }
             }
-            var result = await _images.PrepareMemberDisplayFrameAsync(requestedMember, target, width, height,
-                _previewPath, _preparedAutomaticSeries, request.Token);
+            var result = await PrepareEditorDisplayFrameAsync(requestedMember, target, width, height, _previewPath, request.Token);
             TraceImage($"PreviewResult request={request.Generation} demand={width}x{height} status={result.Status} frame={result.Frame is not null} media={result.Frame?.AutomaticDisplayMedia?.Sha256} active={Active(request.Generation)} diagnostic={result.Diagnostic}");
             if (!Active(request.Generation) || sourceRevision != _sourceRevision || result.Status == WallImageStatus.Cancelled) return;
+            var blurDemandChanged = (requestedMember.Visual.BackgroundMode == MemberBackgroundMode.Blur)
+                != (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur);
+            if (blurDemandChanged || requestedMember.ImageDisplay != _draft.ImageDisplay ||
+                requestedMember.LocalBounds.Size != _draft.LocalBounds.Size || requestedScale != PreviewRasterizationScale)
+            {
+                _pending = LoadPreviewAsync();
+                return;
+            }
             if (result.Frame is not null || result.Status == WallImageStatus.None)
             {
                 _frame = result.Frame;
@@ -1229,14 +1246,6 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                 if (_draft.Images.Kind == MemberImageSourceKind.Automatic) _sourceStatus = null;
                 SetPreviewError(null);
                 RefreshPreview();
-                // A mode, size, DPI, or blur-demand edit can land while this frame
-                // was still decoding. Check that requirement once here; rendering
-                // and SetScene never initiate image requests.
-                var blurDemandChanged = (requestedMember.Visual.BackgroundMode == MemberBackgroundMode.Blur)
-                    != (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur);
-                if (blurDemandChanged || requestedMember.ImageDisplay != _draft.ImageDisplay ||
-                    requestedMember.LocalBounds.Size != _draft.LocalBounds.Size || requestedScale != PreviewRasterizationScale)
-                    EnsurePreviewQuality();
             }
             else if (result.Diagnostic == "Gallery.SourceMissing")
             {
@@ -1263,6 +1272,21 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             }
         }
     }
+
+    private string? PreviewTarget()
+    {
+        var target = _draft.TargetInput;
+        return _selectedShortcutPath ?? (target is not null && target == _originalInput ? _managedEntryPath ?? target : target);
+    }
+
+    internal Task<PuzzleFrameResult> LoadEmbeddedDisplayFrameAsync(WallMember member, int width, int height, CancellationToken token) =>
+        PrepareEditorDisplayFrameAsync(member, PreviewTarget(), width, height,
+            member.Images.Kind == MemberImageSourceKind.Folder ? EmbeddedGalleryImage : null, token);
+
+    private Task<PuzzleFrameResult> PrepareEditorDisplayFrameAsync(WallMember member, string? target, int width, int height,
+        string? selectedImage, CancellationToken token) => member.Images.Kind == MemberImageSourceKind.Single && _preparedSourceAsset is { } asset
+        ? _images.LoadPackageFrameAsync(asset, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token, member.ImageDisplay)
+        : _images.PrepareMemberDisplayFrameAsync(member, target, width, height, selectedImage, _preparedAutomaticSeries, token);
 
     private void RestartThumbnailBatch()
     {
@@ -1734,7 +1758,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     {
         var label = new TextBlock { Text = T(key), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         _labels.Add(key, label);
-        var row = VisualStyles.FormRow(label, value, labelWidth: 96, gap: 12);
+        var row = VisualStyles.FormRow(label, value, labelWidth: 96, gap: 12, stackBelow: 345);
         form.Children.Add(row);
         if (!_showUnavailableControls) UnavailableControls.WatchRow(row, value);
         return row;

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private bool _environmentSaving;
     private bool _environmentRestartAfterEdit;
     private long? _environmentRenderedGeneration;
-    private string? _environmentWaitingText;
+    private string? _environmentStatusText;
 
     private void ResumeEnvironmentAdaptation()
     {
@@ -94,10 +94,10 @@ public sealed partial class MainWindow
         if (_environmentSampleRequested || due)
         {
             _environmentSampleRequested = false;
-            ReadPrimaryScreen();
+            var screenRead = ReadPrimaryScreen();
             var width = _screenArea.Right - _screenArea.Left;
             var height = _screenArea.Bottom - _screenArea.Top;
-            if (!DisplayTopology.TryRead(width, height, out var topology, out var rotation))
+            if (!screenRead || !DisplayTopology.TryRead(width, height, out var topology, out var rotation))
             {
                 SuspendEnvironmentAdaptation(keepTopology: true);
                 if (_environmentReadRetries++ < 3) ScheduleEnvironmentCheck(1000);
@@ -106,7 +106,7 @@ public sealed partial class MainWindow
 
             _environmentReadRetries = 0;
             now = Environment.TickCount64;
-            var sample = new WallDisplayEnvironment(topology, width, height, Scale, rotation);
+            var sample = new WallDisplayEnvironment(topology, width, height, PrimaryDisplayScale, rotation);
             var changed = _environmentDebounce.Observed != sample;
             var initialFitRequired = !_environmentDebounce.HasBaseline &&
                 !WallViewportPolicy.Validate(Document, ViewportBudget(Settings), _metrics).Success;
@@ -143,7 +143,7 @@ public sealed partial class MainWindow
 
         _environmentAfterInteraction = false;
         var current = _environmentDebounce.Observed!.Value;
-        if (current.Scale != Scale)
+        if (current.Scale != PrimaryDisplayScale)
         {
             QueueEnvironmentAdaptation(observeDisplay: true);
             return;
@@ -153,7 +153,6 @@ public sealed partial class MainWindow
         if (result.Proposal is not { } proposal)
         {
             _environmentDebounce.Finish(current, revision, accepted: false);
-            if (MaximumTileWidthDip(Settings) <= 0) TransientStatus(ViewportFailure(result), Views.FeedbackKind.Failure);
             RefreshEnvironmentStatus();
             return;
         }
@@ -199,19 +198,29 @@ public sealed partial class MainWindow
     private void RefreshEnvironmentStatus()
     {
         if (_viewBlocked || _upgradeOwnsStatus || _statusOverlay.HasTransient) return;
-        var overflow = ProductStrings.Get("Wall.EnvironmentScroll");
         var text = _statusOverlay.Text;
-        if (text.Length != 0 && text != _environmentWaitingText && text != overflow) return;
+        if (text.Length != 0 && text != _environmentStatusText) return;
 
-        _environmentWaitingText = _environmentWallShown && _environmentDebounce.Deadline is not null
-            ? string.Format(ProductStrings.Get("Wall.EnvironmentWaiting"), _environmentDebounce.DelaySeconds) : null;
-        if (_environmentWaitingText is { } waiting)
+        var kind = Views.FeedbackKind.Information;
+        _environmentStatusText = null;
+        if (_environmentWallShown && _hasDocument)
         {
-            if (text != waiting) PersistentStatus(waiting, Views.FeedbackKind.Waiting);
+            if (_scrollRegion.Width <= 0 || _scrollRegion.Height <= 0)
+            {
+                _environmentStatusText = ProductStrings.Get("Wall.Rejection.WorkAreaTooSmall");
+                kind = Views.FeedbackKind.Failure;
+            }
+            else if (_environmentDebounce.Deadline is not null)
+            {
+                _environmentStatusText = string.Format(ProductStrings.Get("Wall.EnvironmentWaiting"), _environmentDebounce.DelaySeconds);
+                kind = Views.FeedbackKind.Waiting;
+            }
+            else if (_environmentOverflow)
+                _environmentStatusText = ProductStrings.Get("Wall.EnvironmentScroll");
         }
-        else if (_environmentOverflow && _environmentWallShown)
+        if (_environmentStatusText is { } message)
         {
-            if (text != overflow) PersistentStatus(overflow);
+            if (text != message) PersistentStatus(message, kind);
         }
         else if (text.Length != 0) ClearStatus();
     }
@@ -221,7 +230,7 @@ public sealed partial class MainWindow
     private WallViewportBudget RecoverableViewportBudget(WallSettings settings)
     {
         var budget = ViewportBudget(settings);
-        if (!_environmentOverflow || !_hasDocument || settings.FullScreen != Settings.FullScreen ||
+        if (!_environmentWallShown || !_environmentOverflow || !_hasDocument || settings.FullScreen != Settings.FullScreen ||
             settings.ExpandColumns != Settings.ExpandColumns || settings.MenuStart != Settings.MenuStart) return budget;
         return budget with
         {

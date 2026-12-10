@@ -22,7 +22,7 @@ public sealed partial class MainWindow
             if (FindEditedGroup(id) is not { Members.Count: > 0 } group) return;
             var generation = Document.Generation;
             var dialog = new GroupEditorDialog(DialogOwner, group, Settings, _metrics, _puzzles.FrameFor,
-                CreateGroupDetail, LoadGroupAutomaticFrameAsync,
+                CreateGroupDetail, LoadGroupPreviewFrameAsync,
                 (drafts, sync) => SaveGroupAsync(id, generation, drafts, sync));
             ActiveDialog = dialog;
             await dialog.ShowAsync();
@@ -31,12 +31,22 @@ public sealed partial class MainWindow
         finally { EndModal(); }
     }
 
-    private Task<PuzzleFrameResult> LoadGroupAutomaticFrameAsync(GroupEditorDraft draft, int width, int height, CancellationToken token)
+    private Task<PuzzleFrameResult> LoadGroupPreviewFrameAsync(GroupEditorDraft draft, int width, int height, CancellationToken token)
     {
+        var member = draft.Member;
+        if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is { } media &&
+            draft.Assets.FirstOrDefault(asset => asset.Reference == media) is { } prepared)
+            return _images.LoadPackageFrameAsync(prepared, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur,
+                token, member.ImageDisplay);
+        if (draft.Frame is { Original: not null } held && member.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder)
+            return _images.ReloadHeldOriginalFrameAsync(member, held, width, height, token);
+        PreparedAutomaticIconSeries? series = null;
+        if (member.Images.IconSeries is { } saved && saved.Frames.All(frame => draft.Assets.Any(asset => asset.Reference == frame.Media)))
+            series = new(saved, draft.Assets);
         var source = draft.EntryChanges.OfType<EntryChange.CopyShortcut>().FirstOrDefault()?.SourcePath ??
-            (draft.EntryChanges.Any(IsGroupTargetChange) ? draft.Member.TargetInput :
-                _session.ManagedEntryPath(draft.Member) ?? draft.Member.TargetInput);
-        return _images.LoadMemberFrameAsync(draft.Member, source, width, height, ct: token);
+            (draft.EntryChanges.Any(IsGroupTargetChange) ? member.TargetInput : _session.ManagedEntryPath(member) ?? member.TargetInput);
+        var galleryImage = member.Images.Kind == MemberImageSourceKind.Folder ? draft.Frame?.CanonicalPath : null;
+        return _images.PrepareMemberDisplayFrameAsync(member, source, width, height, galleryImage, series, token);
     }
 
     private SharedMemberEditorDialog CreateGroupDetail(GroupEditorDraft draft, string field, Action<GroupEditorDraft> accept)

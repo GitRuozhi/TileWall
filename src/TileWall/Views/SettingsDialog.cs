@@ -69,8 +69,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly Button _close = new() { HorizontalAlignment = HorizontalAlignment.Right,
         VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 8, 0), AllowFocusOnInteraction = false };
     private readonly Dictionary<string, TextBlock> _labels = [];
-    private readonly ScrollViewer _formHost = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Disabled };
+    private readonly ScrollViewer _formHost = new();
     private readonly StackPanel _anchor = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly ToggleButton[] _anchorButtons = Enumerable.Range(0, 4).Select(_ => new ToggleButton { Width = 32, Height = 32 }).ToArray();
     private readonly ToggleSwitch _fullScreen = new();
@@ -183,11 +182,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         _groupNavigation.ItemClick += (_, args) => NavigateToGroup(args.ClickedItem is ListViewItem item
             ? _groupNavigation.Items.IndexOf(item) : _groupNavigation.SelectedIndex);
         _groupHighlight.RenderTransform = _groupHighlightOffset;
-        var budget = OwnedDialogWindow.ContentBudget(owner);
         const double navigationWidth = 148, columnGap = 16;
-        var pageWidth = Math.Min(740, budget.Width);
-        var compact = pageWidth - navigationWidth - columnGap < 570;
-        var actionsOrientation = compact ? Orientation.Vertical : Orientation.Horizontal;
         foreach (var box in new[] { _theme, _visualStyle, _language, _background })
         {
             box.Width = 180; box.HorizontalAlignment = HorizontalAlignment.Left;
@@ -204,7 +199,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         _secondaryHotKey.GestureRecorded += gesture => BeginApply(s => s with { SecondaryHotKey = gesture.ToConfigString() });
         _hotKey.RecordingFailed += ShowHotKeyRecordingFailure;
         _secondaryHotKey.RecordingFailed += ShowHotKeyRecordingFailure;
-        var appearance = AddGroup("Settings.Appearance", "appearance", compact);
+        var appearance = AddGroup("Settings.Appearance", "appearance");
         AddRow(appearance, "Settings.Language", _language);
         AddRow(appearance, "Settings.Theme", _theme);
         AddRow(appearance, "Settings.VisualStyle", _visualStyle);
@@ -236,7 +231,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         var percent = new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(percent, 1); transparencyRow.Children.Add(percent);
         Grid.SetColumn(_transparency, 2); transparencyRow.Children.Add(_transparency);
-        var invocation = AddGroup("Settings.Invocation", "invocation", compact);
+        var invocation = AddGroup("Settings.Invocation", "invocation");
         Id(_multiDisplaySummon, "multi-display-summon");
         AddRow(invocation, "Settings.MultiDisplaySummon", _multiDisplaySummon);
         var taskbarStartReplacementRow = new StackPanel { Spacing = 8 };
@@ -270,24 +265,24 @@ internal sealed class SettingsDialog : IWallDialogSession
             BeginApply(s => s with { SecondaryHotKey = new WallSettings().SecondaryHotKey });
         };
         AddRow(invocation, "Settings.KeyBehavior", KeyBehaviorTable());
-        var integration = AddGroup("Settings.System", "system", compact);
+        var integration = AddGroup("Settings.System", "system");
         AddRow(integration, "Settings.Topmost", _topmost);
         AddRow(integration, "Settings.StayVisible", _stayVisible);
         AddRow(integration, "Settings.ActivateTaskbar", _activateTaskbar);
         AddRow(integration, "Settings.RunAtLogin", _runAtLogin);
         AddRow(integration, "Settings.ExplorerMenu", _contextMenu);
-        var initializationActions = new StackPanel { Orientation = actionsOrientation, Spacing = 8 };
+        var initializationActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         initializationActions.Children.Add(_reset); initializationActions.Children.Add(_initialize);
         AddRow(integration, "Settings.ShowUnavailableControls", _showUnavailableControls);
         AddRow(integration, "WindowsStartImport.SettingsLabel", _importStart);
         AddRow(integration, "Recycle.Title", _clearRecycle);
-        var general = AddGroup("Settings.Wall", "wall", compact);
+        var general = AddGroup("Settings.Wall", "wall");
         AddRow(general, "Settings.LayoutLocked", _layoutLocked);
         AddRow(general, "Settings.Anchor", _anchor);
         AddRow(general, "Settings.MenuStart", _menuStart);
         AddRow(general, "Settings.FullScreen", _fullScreen);
         AddRow(general, "Settings.ExpandColumns", _expandColumns);
-        var personalization = AddGroup("Settings.Personalization", "personalization", compact);
+        var personalization = AddGroup("Settings.Personalization", "personalization");
         AddRow(personalization, "Settings.Background", backgroundRow);
         AddRow(personalization, "Settings.Transparency", transparencyRow);
         AddRow(personalization, "Settings.ShowGrid", _showGrid);
@@ -302,22 +297,21 @@ internal sealed class SettingsDialog : IWallDialogSession
         Id(_resetInitialIconFit, "reset-initial-icon-fit");
         Id(_initialIconFit, "initial-icon-fit");
         AddRow(personalization, "Settings.InitialIconFit", iconFit);
-        var controlsWidth = pageWidth - navigationWidth - columnGap - 24 - (compact ? 0 : 164);
-        AddRow(personalization, "Settings.MenuVisibility", MenuActionTables(stack: controlsWidth < 350));
+        AddRow(personalization, "Settings.MenuVisibility", MenuActionTables());
         _labels["Settings.MenuVisibility"].VerticalAlignment = VerticalAlignment.Top;
-        var about = AddGroup("Settings.About", "about", compact);
+        var about = AddGroup("Settings.About", "about");
         AddRow(about, "Settings.Product", new TextBlock { Text = "TileWall", VerticalAlignment = VerticalAlignment.Center });
         AddRow(about, "Settings.VersionLabel", _version);
         Id(_autoCheckForUpdates, "auto-check-for-updates");
         AddRow(about, "Settings.AutoCheckForUpdates", _autoCheckForUpdates);
-        var visitLinks = new StackPanel { Orientation = actionsOrientation, Spacing = 8 };
+        var visitLinks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var storeLink = Link("Settings.MicrosoftStore", "https://apps.microsoft.com/detail/9NZZN35FDB0C");
         var sourceLink = Link("Settings.OpenSource", WelcomeWallBuilder.ProjectUrl);
         var developerLink = Link("Settings.Developer", "https://github.com/GitRuozhi");
         Id(storeLink, "visit-store"); Id(sourceLink, "visit-source"); Id(developerLink, "visit-developer");
         visitLinks.Children.Add(storeLink); visitLinks.Children.Add(sourceLink); visitLinks.Children.Add(developerLink);
         AddRow(about, "Settings.Visit", visitLinks);
-        var feedbackLinks = new StackPanel { Orientation = actionsOrientation, Spacing = 8 };
+        var feedbackLinks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var discussionLink = Link("Settings.Discussion", WelcomeWallBuilder.DiscussionsUrl);
         var communityLink = Link("Settings.QQGroup", CommunityGroupUrl,
             "Settings.CommunityOpenFailed");
@@ -325,7 +319,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         feedbackLinks.Children.Add(discussionLink); feedbackLinks.Children.Add(communityLink);
         AddRow(about, "Settings.Feedback", feedbackLinks);
         AddRow(about, "Settings.Initialization", initializationActions);
-        var dataActions = new StackPanel { Orientation = actionsOrientation, Spacing = 8 };
+        var dataActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         dataActions.Children.Add(_openLogs);
         dataActions.Children.Add(_openData);
         dataActions.Children.Add(_resetDataButton);
@@ -338,7 +332,12 @@ internal sealed class SettingsDialog : IWallDialogSession
         _resetDataButton.Click += (_, _) => BeginConfirmedAction(ConfirmedAction.ResetData);
         var aboutCard = _groups[^1].Card;
         // Add the scroll extent below the card, where it leaves the material visible.
-        _formHost.SizeChanged += (_, _) => UpdateEndPadding();
+        _formHost.SizeChanged += (_, args) =>
+        {
+            var orientation = args.NewSize.Width < 550 ? Orientation.Vertical : Orientation.Horizontal;
+            visitLinks.Orientation = feedbackLinks.Orientation = initializationActions.Orientation = dataActions.Orientation = orientation;
+            UpdateEndPadding();
+        };
         aboutCard.SizeChanged += (_, _) => UpdateEndPadding();
         _form.Loaded += (_, _) => UpdateGroupHighlight();
         _groupNavigation.Loaded += (_, _) => UpdateGroupHighlight();
@@ -353,18 +352,22 @@ internal sealed class SettingsDialog : IWallDialogSession
         }
 
         var root = (owner.Content as FrameworkElement)?.XamlRoot;
-        var body = new Grid { Width = pageWidth, Height = Math.Min(590, budget.Height), ColumnSpacing = columnGap };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(navigationWidth) });
+        var body = new Grid { Width = 740, Height = 590, ColumnSpacing = columnGap };
+        var navigationColumn = new ColumnDefinition { Width = new GridLength(navigationWidth) };
+        body.ColumnDefinitions.Add(navigationColumn);
         body.ColumnDefinitions.Add(new ColumnDefinition());
+        body.SizeChanged += (_, args) =>
+        {
+            var width = new GridLength(Math.Min(navigationWidth, args.NewSize.Width * .28));
+            if (!navigationColumn.Width.Equals(width)) navigationColumn.Width = width;
+        };
         var navigationPane = new Grid();
         navigationPane.Children.Add(_groupHighlight);
         navigationPane.Children.Add(_groupNavigation);
         var navigationCard = VisualStyles.Card(navigationPane);
         navigationCard.VerticalAlignment = VerticalAlignment.Top;
         body.Children.Add(navigationCard);
-        _formHost.Content = _form;
-        var formPane = new Grid();
-        formPane.Children.Add(_formHost);
+        var formPane = VisualStyles.WithVisibleVerticalScrollBar(_formHost, _form, minimumContentWidth: 290);
         formPane.Children.Add(new FeedbackHost(_status, _groupStatus));
         formPane.Children.Add(_close);
         Grid.SetColumn(formPane, 1); body.Children.Add(formPane);
@@ -373,8 +376,6 @@ internal sealed class SettingsDialog : IWallDialogSession
         ConfigureActionFeedback(body);
         _status.TransientExpired += RestorePersistentStatus;
         _groupStatus.TransientExpired += RestoreGroupDiagnostic;
-        _dialog.Resources["ContentDialogMaxWidth"] = budget.Width + 48;
-        _dialog.Resources["ContentDialogMaxHeight"] = budget.Height + 180;
         OwnedDialogWindow.EnablePageChrome(_dialog, body);
         _close.Click += (_, _) => RequestDismiss();
         Id(_close, "close");
@@ -1594,14 +1595,9 @@ internal sealed class SettingsDialog : IWallDialogSession
         }
     }
 
-    private Grid AddGroup(string labelKey, string id, bool compact)
+    private StackPanel AddGroup(string labelKey, string id)
     {
-        var group = new Grid { RowSpacing = compact ? 8 : 12, ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Top };
-        if (!compact)
-        {
-            group.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(148) });
-            group.ColumnDefinitions.Add(new ColumnDefinition());
-        }
+        var group = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Top };
         var label = (TextBlock)XamlReader.Load("""
             <TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
@@ -1662,21 +1658,11 @@ internal sealed class SettingsDialog : IWallDialogSession
         finally { _syncingGroupSelection = false; }
     }
 
-    private void AddRow(Grid group, string key, FrameworkElement value)
+    private void AddRow(StackPanel group, string key, FrameworkElement value)
     {
-        var row = group.RowDefinitions.Count;
-        group.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var label = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        _labels.Add(key, label); AutomationProperties.SetLabeledBy(value, label);
-        Grid.SetRow(label, row); group.Children.Add(label);
-        if (group.ColumnDefinitions.Count == 0)
-        {
-            group.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            row++;
-        }
-        else Grid.SetColumn(value, 1);
-        if (value is ToggleSwitch) group.RowDefinitions[row].MinHeight = VisualStyles.ToggleRowMinHeight;
-        Grid.SetRow(value, row); group.Children.Add(value);
+        _labels.Add(key, label);
+        group.Children.Add(VisualStyles.FormRow(label, value, labelWidth: 148, gap: 16, stackBelow: 522));
     }
 
     private static StackPanel HotKeyRow(Button reset, HotKeyRecorder recorder)
@@ -1703,7 +1689,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         return row;
     }
 
-    private Grid MenuActionTables(bool stack)
+    private Grid MenuActionTables()
     {
         var wall = MenuActionTable(WallContextMenu.WallActions, MenuSection.Wall);
         var memberActions = WallContextMenu.MemberActions;
@@ -1712,23 +1698,28 @@ internal sealed class SettingsDialog : IWallDialogSession
                 action.Id is MenuAction.WeatherLocation or MenuAction.WeatherTemperatureUnit)];
         var member = MenuActionTable(memberActions, MenuSection.Member);
         var group = MenuActionTable(WallContextMenu.GroupActions, MenuSection.Group);
-        if (stack)
+        void SetStacked(bool stacked)
         {
+            _menuActionTables.ColumnDefinitions.Clear();
+            _menuActionTables.RowDefinitions.Clear();
             _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(member, 1);
-            _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(group, 2);
+            if (stacked) _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            else
+            {
+                _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
+                _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            Grid.SetColumn(member, stacked ? 0 : 1);
+            Grid.SetRow(member, stacked ? 1 : 0);
+            Grid.SetRow(group, stacked ? 2 : 1);
         }
-        else
+        SetStacked(false);
+        _menuActionTables.SizeChanged += (_, args) =>
         {
-            _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
-            _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(member, 1);
-            _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(group, 1);
-        }
+            var stacked = args.NewSize.Width < 350;
+            if (stacked != (Grid.GetRow(member) == 1)) SetStacked(stacked);
+        };
         _menuActionTables.Children.Add(wall);
         _menuActionTables.Children.Add(member);
         _menuActionTables.Children.Add(group);

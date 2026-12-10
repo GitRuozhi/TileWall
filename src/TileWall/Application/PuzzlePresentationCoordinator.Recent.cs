@@ -9,11 +9,13 @@ namespace TileWall.ApplicationModel;
 
 internal sealed partial class PuzzlePresentationCoordinator
 {
-    private sealed class RecentPresentation(WallMember source, (int Width, int Height) pixels, bool isSeed)
+    private sealed class RecentPresentation(RecentWallItem item, (int Width, int Height) pixels)
     {
-        public WallMember Source = source;
+        public WallMember Source = item.Source;
         public (int Width, int Height) Pixels { get; } = pixels;
-        public bool IsSeed { get; } = isSeed;
+        public (int Width, int Height) Cells { get; } = (item.Bounds.Width, item.Bounds.Height);
+        public bool IsSeed { get; } = item.IsSeed;
+        public Dictionary<double, AutomaticDisplayVariant> AutomaticVariants = [];
         public PuzzleFrame? Frame;
         public PuzzleFrame? PreviousFrame;
         public string? Image;
@@ -33,10 +35,16 @@ internal sealed partial class PuzzlePresentationCoordinator
 
     internal event Action<string, MemberTransition>? RecentFrameChanged;
 
-    internal MemberTransition? RecentTransitionFor(string id) => _recentFrames.GetValueOrDefault(id)?.Transition;
-
-    internal void SetRecentFrameDemand(IReadOnlyList<RecentWallItem> items, double scale)
+    internal MemberTransition? RecentTransitionFor(string id, double scale)
     {
+        if (!_recentFrames.TryGetValue(id, out var recent) || recent.Transition is not { } transition) return null;
+        var frame = AutomaticDisplayVariantFor(recent.AutomaticVariants, scale, transition.NextFrame);
+        return ReferenceEquals(frame, transition.NextFrame) ? transition : transition with { NextFrame = frame };
+    }
+
+    internal void SetRecentFrameDemand(IReadOnlyList<RecentWallItem> items)
+    {
+        var scale = SharedDisplayScale;
         if (_disposed || _stopping || ReferenceEquals(items, _recentItems) && scale == _recentScale) return;
         _recentItems = items;
         _recentScale = scale;
@@ -48,7 +56,7 @@ internal sealed partial class PuzzlePresentationCoordinator
             retained.Add(source.Id);
             if (!_recentFrames.TryGetValue(source.Id, out var previous))
             {
-                _recentFrames.Add(source.Id, new(source, pixels, item.IsSeed));
+                _recentFrames.Add(source.Id, new(item, pixels));
                 continue;
             }
 
@@ -75,17 +83,22 @@ internal sealed partial class PuzzlePresentationCoordinator
             }
 
             previous.Request?.Cancel();
-            var next = new RecentPresentation(source, pixels, item.IsSeed);
+            var next = new RecentPresentation(item, pixels);
             if (sameSource)
             {
                 next.Frame = previous.Frame;
                 next.Transition = new(null, next.Frame, MemberTransitionEffect.None, 1);
                 if (series is null) next.PreparedSeries = previous.PreparedSeries;
             }
+            ClearAutomaticDisplayVariants(previous.AutomaticVariants);
             _recentFrames[source.Id] = next;
         }
         foreach (var id in _recentFrames.Keys.Where(id => !retained.Contains(id)).ToArray())
-            if (_recentFrames.Remove(id, out var removed)) removed.Request?.Cancel();
+            if (_recentFrames.Remove(id, out var removed))
+            {
+                removed.Request?.Cancel();
+                ClearAutomaticDisplayVariants(removed.AutomaticVariants);
+            }
         UpdateAnimationClock();
         QueueCheck(false);
     }
@@ -105,13 +118,16 @@ internal sealed partial class PuzzlePresentationCoordinator
     {
         if (_stopping || !_preparationAllowed) return;
         var source = recent.Source;
+        PuzzleFrame? heldGalleryFrame = null;
         if (source.Images.Kind == MemberImageSourceKind.Folder)
         {
             // Follow the ordinary coordinator's accepted gallery selection and
             // source revision. The projection never runs a carousel of its own.
             var ordinaryFrame = ordinary?.NextFrame ?? ordinary?.Frame;
             var image = recent.IsSeed ? source.Carousel?.CurrentImageId : ordinaryFrame?.CanonicalPath;
-            var version = ordinaryFrame is not null && _frameKeys.TryGetValue(ordinaryFrame, out var key) ? key.SourceVersion : null;
+            if (!recent.IsSeed && ordinaryFrame?.Original is not null) heldGalleryFrame = ordinaryFrame;
+            var version = heldGalleryFrame?.Original?.Sha256 ??
+                (ordinaryFrame is not null && _frameKeys.TryGetValue(ordinaryFrame, out var key) ? key.SourceVersion : null);
             if (!StringComparer.OrdinalIgnoreCase.Equals(recent.Image, image) || recent.SourceVersion != version)
             {
                 recent.Request?.Cancel();
@@ -135,11 +151,18 @@ internal sealed partial class PuzzlePresentationCoordinator
             if (ordinary is null || !ordinary.CurrentPrepared) return;
             recent.PreparedSeries ??= ordinary.PreparedAutomaticSeries;
         }
-        if (!recent.Prepared && recent.Request is null) TrackWork(PrepareRecentFrameAsync(recent));
+        if (!recent.Prepared && recent.Request is null) TrackWork(PrepareRecentFrameAsync(recent, heldGalleryFrame));
         if (recent.Transition is null) PublishRecentFrame(recent);
+        if (recent.Prepared && (_activeDisplayScales.Count > 1 && _visibleMembers.Contains(source.Id) ||
+            recent.AutomaticVariants.Count != 0))
+            RefreshAutomaticDisplayVariants(source, recent.PreparedSeries, recent.Frame, recent.AutomaticVariants,
+                recent.Cells.Width, recent.Cells.Height, () =>
+                {
+                    if (recent.Transition is { } transition) RecentFrameChanged?.Invoke(source.Id, transition);
+                });
     }
 
-    private async Task PrepareRecentFrameAsync(RecentPresentation recent)
+    private async Task PrepareRecentFrameAsync(RecentPresentation recent, PuzzleFrame? heldGalleryFrame)
     {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         recent.Request = request;
@@ -148,8 +171,11 @@ internal sealed partial class PuzzlePresentationCoordinator
             var source = recent.Source;
             var entry = source.Images.Kind == MemberImageSourceKind.Automatic
                 ? ResolveEntryPath?.Invoke(source) ?? source.SourceShortcutPath ?? source.TargetInput : null;
-            var result = await _images.PrepareMemberDisplayFrameAsync(source, entry, recent.Pixels.Width,
-                recent.Pixels.Height, recent.Image, recent.PreparedSeries, request.Token);
+            var result = heldGalleryFrame is null
+                ? await _images.PrepareMemberDisplayFrameAsync(source, entry, recent.Pixels.Width,
+                    recent.Pixels.Height, recent.Image, recent.PreparedSeries, request.Token)
+                : await _images.ReloadHeldOriginalFrameAsync(source, heldGalleryFrame, recent.Pixels.Width,
+                    recent.Pixels.Height, request.Token);
             if (request.IsCancellationRequested || _stopping ||
                 !_recentFrames.TryGetValue(source.Id, out var current) || !ReferenceEquals(current, recent)) return;
             recent.Prepared = true;
@@ -182,7 +208,7 @@ internal sealed partial class PuzzlePresentationCoordinator
         finally
         {
             recent.Request = null;
-            if (request.IsCancellationRequested && _preparationAllowed) QueueCheck(false);
+            if (_preparationAllowed) QueueCheck(false);
         }
     }
 
