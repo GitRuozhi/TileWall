@@ -29,8 +29,8 @@ public sealed class WelcomeWallBuilderTests
     }
 
     [Theory]
-    [InlineData(2, 11)]
-    [InlineData(1, 21)]
+    [InlineData(2, 13)]
+    [InlineData(1, 23)]
     public void CompleteContentUsesOrdinaryLayoutAndNewIdsWithoutChangingSettings(int columns, int rows)
     {
         var settings = new WallSettings { LanguageMode = WallLanguageMode.English, RunAtLogin = true,
@@ -39,11 +39,11 @@ public sealed class WelcomeWallBuilderTests
         var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(columns, rows));
         var proposal = Assert.IsType<WallProposal>(prepared.Layout.Proposal);
         Assert.Equal(10, proposal.Document.Generation);
-        Assert.Same(settings, proposal.Document.Settings);
+        Assert.Equal(settings with { RecentlyAddedGroupInitialized = true }, proposal.Document.Settings);
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
         Assert.True(WallViewportPolicy.Validate(proposal, Budget(columns, rows)).Success);
         Assert.Equal(columns, proposal.Document.Columns);
-        Assert.Equal(6, proposal.Document.Lanes.Sum(lane => lane.Groups.Count));
+        Assert.Equal(7, proposal.Document.Lanes.Sum(lane => lane.Groups.Count));
         Assert.Equal(27, proposal.Document.EnumerateAllMembers().Count());
         var searchGroup = Assert.Single(proposal.Document.Lanes.SelectMany(lane => lane.Groups), group => group.Title == "Search");
         var search = Assert.IsType<SearchMember>(Assert.Single(searchGroup.Members));
@@ -64,8 +64,8 @@ public sealed class WelcomeWallBuilderTests
     }
 
     [Theory]
-    [InlineData(2, 10)]
-    [InlineData(1, 20)]
+    [InlineData(2, 11)]
+    [InlineData(1, 22)]
     public void InsufficientCapacityDoesNotReturnPartialContentOrEntryRemovals(int columns, int rows)
     {
         var before = WallDocument.Empty(1, 8) with
@@ -85,10 +85,10 @@ public sealed class WelcomeWallBuilderTests
     public void ExpansionRetainsItsOrdinaryEmptyTailWithoutChangingTheRequestedSetting()
     {
         var before = WallDocument.Empty(1, 8) with { Settings = new() { ExpandColumns = true } };
-        var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(64, 11));
+        var prepared = WelcomeWallBuilder.Prepare(before, Targets, Text, DataRoot, Gallery, Budget(64, 13));
         var proposal = Assert.IsType<WallProposal>(prepared.Layout.Proposal);
         Assert.True(proposal.Document.Settings.ExpandColumns);
-        Assert.Same(before.Settings, proposal.Document.Settings);
+        Assert.Equal(before.Settings with { RecentlyAddedGroupInitialized = true }, proposal.Document.Settings);
         Assert.Equal(3, proposal.Document.Columns);
         Assert.Empty(proposal.Document.Lanes[^1].Groups);
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
@@ -105,7 +105,7 @@ public sealed class WelcomeWallBuilderTests
         Assert.Equal(13, proposal.Document.Rows);
         Assert.Equal(27, proposal.Document.EnumerateAllMembers().Count());
         Assert.IsType<SearchMember>(Assert.Single(proposal.Document.Lanes[0].Groups[^1].Members));
-        Assert.Same(settings, proposal.Document.Settings);
+        Assert.Equal(settings with { RecentlyAddedGroupInitialized = true }, proposal.Document.Settings);
         Assert.Equal(19, proposal.Document.Settings.WindowedRows);
         Assert.Empty(WallLayoutEngine.ValidateGeometry(proposal.Document));
     }
@@ -113,25 +113,29 @@ public sealed class WelcomeWallBuilderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DefaultGeometryUsesSixGroupsAndIncludesTerminalWhenRegistered(bool terminalRegistered)
+    public void DefaultGeometryUsesSevenGroupsAndIncludesTerminalWhenRegistered(bool terminalRegistered)
     {
         var terminalIdentity = LaunchIdentityService.ForShell(Terminal).Key;
         var entries = new Dictionary<string, WelcomeWallTarget>(Targets.Items, StringComparer.Ordinal);
         if (terminalRegistered) entries.Add(WelcomeWallBuilder.TerminalKey, new(Terminal, terminalIdentity));
         var prepared = WelcomeWallBuilder.Prepare(WallDocument.Empty(2, 19), new(entries), Text, DataRoot, Gallery, Budget());
         var document = Assert.IsType<WallProposal>(prepared.Layout.Proposal).Document;
-        Assert.Equal(new[] { null, "Windows", "Tools", "Search" }, document.Lanes[0].Groups.Select(group => group.Title));
+        Assert.Equal(new[] { null, null, "Windows", "Tools", "Search" }, document.Lanes[0].Groups.Select(group => group.Title));
         Assert.Equal(new[] { "Internet", "Season" }, document.Lanes[1].Groups.Select(group => group.Title));
         var recent = document.Lanes[0].Groups[0];
         Assert.True(recent.IsRecentlyUsed);
         Assert.Equal(2, recent.ReservedRows);
         Assert.Empty(recent.Members);
-        var windows = document.Lanes[0].Groups[1];
+        var added = document.Lanes[0].Groups[1];
+        Assert.Equal(StartGroupKind.RecentlyAdded, added.Kind);
+        Assert.Equal(1, added.ReservedRows);
+        Assert.Empty(added.Members);
+        var windows = document.Lanes[0].Groups[2];
         Assert.Equal(11, windows.Members.Count);
         Assert.DoesNotContain(windows.Members, member => member.LocalBounds.Column is 2 or 3 && member.LocalBounds.Row == 0);
         Assert.Equal(Enumerable.Range(0, 8), windows.Members.Where(member => member.LocalBounds.Row == 2)
             .Select(member => member.LocalBounds.Column));
-        var tools = document.Lanes[0].Groups[2];
+        var tools = document.Lanes[0].Groups[3];
         string[] expectedTools = terminalRegistered ? ["Calculator", "Notepad", "RegistryEditor", "Windows Terminal"] :
             ["Calculator", "Notepad", "RegistryEditor"];
         Assert.Equal(expectedTools, tools.Members.Select(member => member.Visual.Title));
@@ -143,7 +147,7 @@ public sealed class WelcomeWallBuilderTests
             Assert.Equal(Terminal, terminal.TargetInput);
             Assert.Contains(new EntryChange.CreateShellLink(terminal.Id, Terminal, terminalIdentity), prepared.EntryChanges);
         }
-        var search = Assert.IsType<SearchMember>(Assert.Single(document.Lanes[0].Groups[3].Members));
+        var search = Assert.IsType<SearchMember>(Assert.Single(document.Lanes[0].Groups[4].Members));
         Assert.Equal(new GridRect(0, 0, 8, 1), search.LocalBounds);
         Assert.DoesNotContain(prepared.EntryChanges, change => change.MemberId == search.Id);
         var internet = document.Lanes[1].Groups[0];
@@ -222,7 +226,7 @@ public sealed class WelcomeWallBuilderTests
             [guideImage, showcaseImage]));
         Assert.Equal(WallCommitStatus.Committed, result.Status);
         var current = result.CommittedDocument!;
-        Assert.Equal(before.Settings, current.Settings);
+        Assert.Equal(before.Settings with { RecentlyAddedGroupInitialized = true }, current.Settings);
         Assert.Empty(current.InactiveMembers);
         Assert.Equal(27, current.EnumerateAllMembers().Count());
         var puzzle = Assert.Single(current.EnumerateAllMembers().OfType<PuzzleMember>());
@@ -235,7 +239,7 @@ public sealed class WelcomeWallBuilderTests
         var reopened = store.Open();
         Assert.Equal(WallOpenStatus.Loaded, reopened.Status);
         Assert.Equal(current.Generation, reopened.Document!.Generation);
-        Assert.Equal(before.Settings, reopened.Document.Settings);
+        Assert.Equal(current.Settings, reopened.Document.Settings);
         Assert.Empty(reopened.Document.InactiveMembers);
         var guide = Assert.Single(reopened.Document.EnumerateAllMembers(), member => member.TargetInput == WelcomeWallBuilder.ProjectUrl);
         var showcase = Assert.Single(reopened.Document.EnumerateAllMembers(), member => member.TargetInput == WelcomeWallBuilder.DiscussionsUrl);

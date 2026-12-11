@@ -178,7 +178,11 @@ public sealed partial class WallImageService
                     }
                     foreach (var item in planes)
                         result.Add(new IconCandidateSeries($"package:{identity.AppId}:{declaration}:role={role}:theme={item.Key}",
-                            priority, item.Value, item.Key, role));
+                            priority, item.Value, item.Key, role)
+                        {
+                            Followed = target?.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) == true
+                                ? new(FollowedIconKind.Package, target) : null,
+                        });
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
             }

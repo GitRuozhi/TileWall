@@ -60,7 +60,7 @@ public static partial class WallLayoutEngine
     {
         var source = current.Lanes.SelectMany(lane => lane.Groups).FirstOrDefault(group => group.Id == groupId);
         if (source is null) return Reject(WallRejection.ObjectNotFound);
-        if (source.IsRecentlyUsed) return Reject(WallRejection.InvalidAction);
+        if (source.IsAutomatic) return Reject(WallRejection.InvalidAction);
         var previous = source.Members.ToDictionary(member => member.Id, StringComparer.Ordinal);
         if (previous.Count != members.Count || members.DistinctBy(member => member.Id).Count() != members.Count)
             return Reject(WallRejection.InvalidAction);

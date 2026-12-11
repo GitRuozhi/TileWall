@@ -426,6 +426,7 @@
   <x:String x:Key="Editor.AutoTitle">Восстановить автоматическое название</x:String>
   <x:String x:Key="Editor.Initial">По умолчанию</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Автоматическая значок</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Синхронизировать со значком запускаемого EXE-файла</x:String>
   <x:String x:Key="Editor.Picture">Картинка</x:String>
   <x:String x:Key="Editor.Gallery">Альбом</x:String>
   <x:String x:Key="Editor.Blur">Размытие</x:String>
@@ -552,7 +553,7 @@
     <x:String x:Key="MenuStart.Expand">Развернуть группу</x:String>
     <x:String x:Key="MenuStart.Collapse">Свернуть группу</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Безымянная группа {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Нет последних элементов.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Часто используемых элементов пока нет.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Экран не может поместить все содержимое. Ваша схема сохраняется; прокрутите в любом направлении, чтобы достичь ее.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">Экран изменился. Текущие настройки не сохранены. Компоновка будет сохранена через {0} секунд стабильности.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Настройка экрана сохранена ({0} столбцов × {1} строк).</x:String>
@@ -994,9 +995,13 @@
     <x:String x:Key="Clock.Midday">Полдень</x:String>
     <x:String x:Key="Clock.Afternoon">День</x:String>
     <x:String x:Key="Clock.Evening">Вечер</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Недавние</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Удалить группу «Недавние»</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Недавние</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Часто используемые</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Удалить группу «Часто используемые»</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Часто используемые</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Только что</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Удалить группу «Только что»</x:String>
+    <x:String x:Key="Wall.PinToWall">Закрепить на стене</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Этот ярлык уже есть на стене</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Автоматически проверять обновления</x:String>
     <x:String x:Key="Update.Available">Новая версия доступна!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Открыть Microsoft Store</x:String>

@@ -79,6 +79,7 @@ public sealed partial class MainWindow
             wall.Surface.UseCalendarBrowsing(Surface.CalendarBrowsing);
             if (_weather is { } weather) wall.Surface.ResolveWeather = weather.DisplayFor;
             wall.Surface.ReadRecentItems = () => _recentItems;
+            wall.Surface.ReadRecentlyAddedItems = () => _recentlyAddedItems;
             wall.Surface.ResolveEntryPath = _session.ManagedEntryPath;
             wall.Surface.ResolveTargetCommand = _session.TargetCommand;
             wall.Surface.ResolveLocationTarget = member => EntryLauncher.ResolveLocalTarget(_session.ManagedEntryPath(member), _session.LinkFiles);

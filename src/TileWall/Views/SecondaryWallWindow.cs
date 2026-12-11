@@ -280,6 +280,12 @@ internal sealed partial class SecondaryWallWindow : Window
 
     internal void UpdateMenuFrame(string memberId, PuzzleFrame? frame) => _menu.UpdateFrame(memberId, frame);
 
+    internal void RefreshAutomaticGroups()
+    {
+        Surface.RefreshRecentlyUsedItems();
+        _menu.RefreshRecentlyUsed();
+    }
+
     internal void RefreshProductStrings()
     {
         if (_language == ProductStrings.Language) return;

@@ -39,6 +39,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         public bool CurrentPrepared;
         public bool PreparingCurrent;
         public PreparedAutomaticIconSeries? PreparedAutomaticSeries;
+        public PreparedAutomaticIconSeries? RuntimeAutomaticSeries;
         public bool ValidateAutomatic;
         public bool FrameLoadUnavailable;
         public bool Persisting;
@@ -351,6 +352,10 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                      state.Member.SourceShortcutPath != member.SourceShortcutPath);
                 var changed = state.Member.ResourceOrigin != member.ResourceOrigin ||
                     !SameSource(state.Member.Images, member.Images) || automaticEntryChanged;
+                var followedRefresh = !automaticEntryChanged &&
+                    state.Member.Images.FollowedIcon is { } before &&
+                    member.Images.FollowedIcon is { } after && before.Kind == after.Kind &&
+                    string.Equals(before.Source, after.Source, StringComparison.OrdinalIgnoreCase);
                 var qualityChanged = state.Member.ImageDisplay.Mode != member.ImageDisplay.Mode ||
                     state.Member.ImageDisplay.CustomScale != member.ImageDisplay.CustomScale;
                 var sizeChanged = CanRefreshPixelDemand(state) && (state.SourceWidth != width || state.SourceHeight != height);
@@ -399,9 +404,11 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                         state.SourceVersion = null;
                         state.PendingGallery = null;
                         state.PreparedAutomaticSeries = null;
-                        ClearAutomaticDisplayVariants(state.AutomaticVariants);
+                        if (automaticEntryChanged || member.Images.Kind != MemberImageSourceKind.Automatic)
+                            state.RuntimeAutomaticSeries = null;
+                        if (!followedRefresh) ClearAutomaticDisplayVariants(state.AutomaticVariants);
                     }
-                    ResetFrameRequest(state, clearFrame: changed || selectedChanged && !state.Persisting);
+                    ResetFrameRequest(state, clearFrame: changed && !followedRefresh || selectedChanged && !state.Persisting);
                 }
             }
         }
@@ -550,7 +557,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                 state.AutomaticVariants.Count != 0))
             {
                 var bounds = state.Member.LocalBounds;
-                RefreshAutomaticDisplayVariants(state.Member, state.PreparedAutomaticSeries, state.Frame,
+                RefreshAutomaticDisplayVariants(MemberForRuntimeAutomaticSeries(state),
+                    state.RuntimeAutomaticSeries ?? state.PreparedAutomaticSeries, state.Frame,
                     state.AutomaticVariants, bounds.Width, bounds.Height, () => Publish(state));
             }
         }
@@ -841,7 +849,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
             // initialization transaction. Do not enumerate or consume its queue here.
             if (folder && string.IsNullOrWhiteSpace(current))
             { state.CurrentPrepared = true; return; }
-            if (state.Member.Images.Kind == MemberImageSourceKind.Automatic && state.Member.Images.IconSeries is null &&
+            if (state.RuntimeAutomaticSeries is null && state.Member.Images.Kind == MemberImageSourceKind.Automatic && state.Member.Images.IconSeries is null &&
                 state.Member.ResourceOrigin == MemberResourceOrigin.Local && state.PreparedAutomaticSeries is null)
             {
                 var requested = state.Member;
@@ -852,7 +860,10 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                 if (prepared is not null)
                     state.PreparedAutomaticSeries = prepared;
             }
-            var result = state.PreparedAutomaticSeries is { } draftSeries
+            var result = state.RuntimeAutomaticSeries is { } runtimeSeries
+                ? await _images.LoadPreparedAutomaticIconFrameAsync(MemberForRuntimeAutomaticSeries(state), runtimeSeries,
+                    state.SourceWidth, state.SourceHeight, token)
+                : state.PreparedAutomaticSeries is { } draftSeries
                 ? await _images.PrepareMemberDisplayFrameAsync(state.Member, null,
                     state.SourceWidth, state.SourceHeight, null, draftSeries, token)
                 : await RequestFrameAsync(state, folder ? current : null, token);
@@ -880,6 +891,28 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
             }
         }
         finally { EndRequest(state, generation); }
+    }
+
+    private static WallMember MemberForRuntimeAutomaticSeries(State state) =>
+        state.RuntimeAutomaticSeries is { } prepared ? state.Member with
+        {
+            ResourceOrigin = MemberResourceOrigin.Local,
+            Images = state.Member.Images with { IconSeries = prepared.Series },
+        } : state.Member;
+
+    internal void SetSystemRecycleBinIcon(IReadOnlySet<string> memberIds, PreparedAutomaticIconSeries? prepared)
+    {
+        if (_disposed || _stopping) return;
+        foreach (var state in _states.Values)
+        {
+            var next = memberIds.Contains(state.Member.Id) ? prepared : null;
+            if (ReferenceEquals(next, state.RuntimeAutomaticSeries)) continue;
+            state.RuntimeAutomaticSeries = next;
+            state.PreparedAutomaticSeries = null;
+            ClearAutomaticDisplayVariants(state.AutomaticVariants);
+            ResetFrameRequest(state, clearFrame: false);
+        }
+        QueueCheck(false);
     }
 
     private async Task ValidateCurrentAutomaticAsync(State state)

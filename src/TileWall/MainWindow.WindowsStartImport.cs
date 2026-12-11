@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             RequireCurrent();
             var reader = new WindowsStartImportSource(NativeImports);
             operation.Stage("reading");
-            var snapshot = await reader.ReadAsync(ProductStrings.Get("WindowsStartImport.Group"), token);
+            var snapshot = await ReadPreparedWindowsStartAsync(switched: true, token);
             RequireCurrent();
             if (snapshot.TotalCount == 0)
             {
@@ -126,7 +126,8 @@ public sealed partial class MainWindow
                 }
                 var inputs = proposal.Document.EnumerateAllMembers()
                     .Where(member => accepted.ContainsKey(member.Id))
-                    .Select(member => (Member: member, Input: accepted[member.Id].SourcePath, Inference: (TargetImageSourceResult?)null))
+                    .Select(member => (Member: member, Input: (string?)(accepted[member.Id].SourcePath ?? accepted[member.Id].Target),
+                        Inference: (TargetImageSourceResult?)null))
                     .ToArray();
                 operation.Plan(current, proposal, accepted.Count, "Ready",
                     smallTiles: inputs[0].Member.LocalBounds.Width == 1);
@@ -138,7 +139,7 @@ public sealed partial class MainWindow
                 var confirmed = await reader.ConfirmAsync(snapshot, accepted.Values.Select(entry => entry.Key).ToArray(), token);
                 RequireCurrent();
                 timing = WindowsStartImportSource.StartTiming();
-                await RequireTargetSourcesCurrentAsync(prepared.Sources, RequireCurrent, token);
+                await RequireTargetSourcesCurrentAsync(prepared.Sources, prepared.IconObservations, RequireCurrent, token);
                 WindowsStartImportSource.TraceTiming(timing, "confirm-images");
                 RequireCurrent();
 

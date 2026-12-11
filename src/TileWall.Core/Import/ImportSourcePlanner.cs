@@ -63,7 +63,7 @@ public static class ImportSourcePlanner
             row.Source.SourceGroup, row.Source.Identity, row.Error is null, row.Source.RelativeDirectory,
             row.Source.Company, row.Source.SelectionIdentity, row.Source.Policy)).ToArray(), recognizeGroups,
             windowsAppsGroupTitle);
-        var currentGroups = current.Lanes.SelectMany(lane => lane.Groups).Where(group => !group.IsRecentlyUsed).ToArray();
+        var currentGroups = current.Lanes.SelectMany(lane => lane.Groups).Where(group => !group.IsAutomatic).ToArray();
         var destinations = currentGroups.Where(group => !string.IsNullOrWhiteSpace(group.Title))
             .ToDictionary(group => group.Title!.Trim(), StringComparer.OrdinalIgnoreCase);
         var packageDestinations = currentGroups.ToDictionary(group => group.Id, StringComparer.Ordinal);
@@ -246,7 +246,7 @@ public static class ImportSourcePlanner
             var selectedRows = rows.Where(candidate => candidate.GroupKey == projectedGroup.Key).ToArray();
             if (selectedRows.Length == 0) continue;
             var old = projectedGroup.DestinationGroupId is { } destinationId ? existingGroups.GetValueOrDefault(destinationId) : null;
-            if (projectedGroup.DestinationGroupId is not null && (old is null || old.IsRecentlyUsed))
+            if (projectedGroup.DestinationGroupId is not null && (old is null || old.IsAutomatic))
                 return Reject(WallRejection.StaleGeneration, "SOURCE_CHANGED");
             var groupId = old?.Id ?? AllocateId("import-group-", GenerationKey(current.Generation, projectedGroup.Key), usedIds);
             var built = BuildGroup(projectedGroup, selectedRows, defaultSize, old, groupId, usedIds,

@@ -8,6 +8,9 @@ public sealed record LaunchIdentity(string Key, string Target, string Arguments,
 {
     internal string? AppsFolderApplicationId { get; init; }
 
+    internal string? StableAppsFolderLaunchKey => AppsFolderApplicationId is { } id
+        ? LaunchIdentityService.Key("apps-folder", id.ToUpperInvariant(), Arguments, WorkingDirectory.ToUpperInvariant()) : null;
+
     internal string ComparisonTarget(IReadOnlySet<string>? registeredApplications)
     {
         if (AppsFolderApplicationId is { } id && registeredApplications?.Contains(id) == true)

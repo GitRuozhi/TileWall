@@ -428,6 +428,7 @@
     <x:String x:Key="Editor.AutoTitle">恢复自动标题</x:String>
     <x:String x:Key="Editor.Initial">初始</x:String>
     <x:String x:Key="Editor.AutomaticIcon">自动图标</x:String>
+    <x:String x:Key="Editor.FollowExecutableIcon">跟随启动程序的 EXE 图标</x:String>
     <x:String x:Key="Editor.Picture">图片</x:String>
     <x:String x:Key="Editor.Gallery">相册</x:String>
     <x:String x:Key="Editor.Blur">毛玻璃</x:String>
@@ -554,7 +555,7 @@
     <x:String x:Key="MenuStart.Expand">展开分组</x:String>
     <x:String x:Key="MenuStart.Collapse">收起分组</x:String>
     <x:String x:Key="MenuStart.Unnamed">- 未命名组{0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">还没有最近常用项。</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">还没有常用项。</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">当前屏幕容纳不下全部内容，已保留原布局，可向两个方向滚动。</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">屏幕已变化，当前调整尚未保存。稳定{0}秒后保存布局。</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">已适应屏幕变化，布局已保存（{0}栏 × {1}行）。</x:String>
@@ -991,9 +992,13 @@
     <x:String x:Key="Clock.Midday">中午</x:String>
     <x:String x:Key="Clock.Afternoon">下午</x:String>
     <x:String x:Key="Clock.Evening">晚上</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">最近常用</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">移除最近常用组</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">最近常用</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">常用</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">移除常用组</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">常用</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">刚刚</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">移除刚刚组</x:String>
+    <x:String x:Key="Wall.PinToWall">固定到墙面</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">墙面已有此启动入口</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">自动检查更新</x:String>
     <x:String x:Key="Update.Available">发现新版本！</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">打开 Microsoft Store</x:String>

@@ -25,7 +25,7 @@ public static class WallBatchPlanner
         var errors = WallLayoutEngine.ValidateGeometry(current, metrics);
         if (errors.Count > 0) return Reject(WallRejection.InvalidDocument, string.Join("; ", errors));
         if (targetGroupId is not null && current.Lanes.SelectMany(lane => lane.Groups).Any(group =>
-                group.IsRecentlyUsed && string.Equals(group.Id, targetGroupId, StringComparison.OrdinalIgnoreCase)))
+                group.IsAutomatic && string.Equals(group.Id, targetGroupId, StringComparison.OrdinalIgnoreCase)))
             return Reject(WallRejection.InvalidAction);
 
         var result = Plan(current, workWidthDip);

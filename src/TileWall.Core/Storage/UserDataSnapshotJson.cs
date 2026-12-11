@@ -91,7 +91,7 @@ internal static class UserDataSnapshotJson
     // Older schemas retain their original field contract, including their optional forward fields.
     private static readonly string[] Format6PreferenceNames = ["showUnavailableControls", "defaultTileSize", "defaultIconFitPercent",
         "hiddenWallMenuActions", "hiddenMemberMenuActions", "defaultTileBackground", "defaultTileBackgroundColor",
-        "autoCheckForUpdates", "backgroundColor", "interceptSystemStartMenu"];
+        "autoCheckForUpdates", "backgroundColor", "interceptSystemStartMenu", "recentlyAddedGroupInitialized"];
     private static readonly JsonSerializerOptions V1Options = CreateHistoricalOptions(1);
     private static readonly JsonSerializerOptions V2Options = CreateHistoricalOptions(2);
     private static readonly JsonSerializerOptions V3Options = CreateHistoricalOptions(3);
@@ -281,6 +281,9 @@ internal static class UserDataSnapshotJson
             if (wall.RecentSeeds is not { Count: <= WallDocument.RecentSeedLimit } ||
                 wall.RecentSeeds.Any(seed => seed is not { Source.Entry: not null }))
                 throw new InvalidDataException("Invalid recently added sources.");
+            if ((wall.SchemaVersion < 3 || manifest.SchemaVersion < 6) && wall.Lanes.Any(lane =>
+                lane?.Groups?.Any(group => group is { Kind: StartGroupKind.RecentlyAdded }) == true))
+                throw new UnsupportedSnapshotStructureException("The recently added group requires root format 6 and active-wall format 3; data remains untouched.");
             if (wall.Lanes.Any(lane => lane?.Groups?.Any(group => group is not null && !Enum.IsDefined(group.Kind)) == true))
                 throw new UnsupportedSnapshotStructureException("The wall contains a newer group type; data remains untouched.");
             if (manifest.SchemaVersion < 6 && settings.Value.ExtensionData is { } extensions &&

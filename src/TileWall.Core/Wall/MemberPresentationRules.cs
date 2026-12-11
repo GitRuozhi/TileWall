@@ -39,6 +39,7 @@ public static class MemberPresentationRules
             Images = original.Images with
             {
                 IconSeries = replacement.Images.IconSeries,
+                FollowedIcon = replacement.Images.FollowedIcon,
                 ExtensionData = replacement.Images.ExtensionData,
             },
         }) == replacement;
@@ -99,6 +100,9 @@ public static class MemberPresentationRules
             images.Kind == MemberImageSourceKind.Single && images.Media is null) && string.IsNullOrWhiteSpace(images.Path))
             return "IMAGE_SOURCE_PATH";
         if (images.Media is not null && images.Kind != MemberImageSourceKind.Single) return "IMAGE_SOURCE_MEDIA";
+        if (images.FollowedIcon is { } followed &&
+            (images.Kind != MemberImageSourceKind.Automatic || member.ResourceOrigin != MemberResourceOrigin.Local ||
+            images.IconSeries is null || !followed.IsValid())) return "FOLLOWED_ICON_SOURCE";
         if (!Enum.IsDefined(member.ResourceOrigin)) return "RESOURCE_ORIGIN";
         if (images.Kind == MemberImageSourceKind.None && (images.Path is not null || images.Media is not null || images.ManagedGallery is not null || member.Carousel is not null))
             return "EMPTY_IMAGE_SOURCE";

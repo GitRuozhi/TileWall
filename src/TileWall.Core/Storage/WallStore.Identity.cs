@@ -31,18 +31,21 @@ public sealed partial class WallStore
             .Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
 
     private sealed record EntryFact(LaunchIdentity Identity, string? Command);
-    private sealed record ActiveLaunchFacts(FrozenDictionary<string, string> Commands, FrozenDictionary<string, string> Identities)
+    private sealed record ActiveLaunchFacts(FrozenDictionary<string, string> Commands, FrozenDictionary<string, string> Identities,
+        FrozenDictionary<string, string> AppsFolderKeys)
     {
-        internal static readonly ActiveLaunchFacts Empty = new(FrozenDictionary<string, string>.Empty, FrozenDictionary<string, string>.Empty);
+        internal static readonly ActiveLaunchFacts Empty = new(FrozenDictionary<string, string>.Empty,
+            FrozenDictionary<string, string>.Empty, FrozenDictionary<string, string>.Empty);
     }
 
     private void ObserveIdentity(ManagedEntryKind kind, string path, byte[] bytes, string hash)
     {
         var key = IdentityFactKey(kind, hash);
         if (_identityFacts.ContainsKey(key)) return;
+        ReadOnlyMemory<byte> idList = default;
         var fields = kind == ManagedEntryKind.Lnk && bytes.Length is > 0 and <= EntryObservation.MaximumBytes
-            ? _links.Read(path) : null;
-        var identity = EntryObservation.Observe(_identities, kind, path, bytes, fields);
+            ? _links.ReadWithIdList(path, out idList) : null;
+        var identity = EntryObservation.Observe(_identities, kind, path, bytes, fields, idList);
         var command = identity.Arguments.Length > 0 && fields?.TargetPath is { } rawPath
             ? LaunchCommandText.ForFile(identity with { Target = rawPath }) ?? LaunchCommandText.ForFile(identity)
             : null;
@@ -63,6 +66,7 @@ public sealed partial class WallStore
     {
         var commands = new Dictionary<string, string>(StringComparer.Ordinal);
         var activityIdentities = new Dictionary<string, string>(StringComparer.Ordinal);
+        var appsFolderKeys = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
         {
             var identities = validateIdentities ? new HashSet<string>(StringComparer.Ordinal) : null;
@@ -70,7 +74,8 @@ public sealed partial class WallStore
         }
         var seedIdentities = validateIdentities ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var seed in document.RecentSeeds) Add(seed.Source, seedIdentities, "DUPLICATE_RECENT_SEED_LAUNCH");
-        return new(commands.ToFrozenDictionary(StringComparer.Ordinal), activityIdentities.ToFrozenDictionary(StringComparer.Ordinal));
+        return new(commands.ToFrozenDictionary(StringComparer.Ordinal), activityIdentities.ToFrozenDictionary(StringComparer.Ordinal),
+            appsFolderKeys.ToFrozenDictionary(StringComparer.Ordinal));
 
         void Add(WallMember member, HashSet<string>? identities, string duplicateError)
         {
@@ -83,6 +88,7 @@ public sealed partial class WallStore
             }
             if (identities?.Add(fact.Identity.Key) == false) throw new InvalidDataException(duplicateError);
             if (fact.Command is { } command) commands[member.Id] = command;
+            if (fact.Identity.StableAppsFolderLaunchKey is { } app) appsFolderKeys[member.Id] = app;
             if (RecentUsageRules.IsEligibleSource(member) && !fact.Identity.Key.StartsWith("opaque-url:", StringComparison.Ordinal))
                 activityIdentities.Add(member.Id, fact.Identity.Key);
         }

@@ -28,7 +28,10 @@ public sealed record MoveGroupAction(long ExpectedGeneration, string GroupId, in
     internal bool RequireFreeSpace { get; init; }
 }
 public sealed record AddRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId, int LaneIndex = 0,
-    int GroupInsertIndex = 0) : WallAction(ExpectedGeneration);
+    int GroupInsertIndex = 0) : WallAction(ExpectedGeneration)
+{
+    internal StartGroupKind Kind { get; init; } = StartGroupKind.RecentlyUsed;
+}
 public sealed record RemoveRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId) : WallAction(ExpectedGeneration);
 public sealed record RemoveMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
 public sealed record UnpinMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
@@ -199,6 +202,8 @@ public static partial class WallLayoutEngine
                 ? source with { Groups = groups.ToArray() }
                 : new WallLane { Groups = groups.ToArray() }).ToArray(),
             InactiveMembers = inactive.ToArray(),
+            Settings = action is AddRecentlyUsedGroupAction { Kind: StartGroupKind.RecentlyAdded }
+                ? current.Settings with { RecentlyAddedGroupInitialized = true } : current.Settings,
         };
         errors = Validate(proposed);
         if (errors.Count > 0)
@@ -368,7 +373,7 @@ public static partial class WallLayoutEngine
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var hasSearch = false;
-        var hasRecentlyUsed = false;
+        var automaticGroups = new HashSet<StartGroupKind>();
         foreach (var lane in document.Lanes)
         {
             if (lane?.Groups is null) { errors.Add("LANE_NULL"); continue; }
@@ -377,13 +382,13 @@ public static partial class WallLayoutEngine
                 if (group is null) { errors.Add("GROUP_NULL"); continue; }
                 CheckId(group.Id, ids, errors);
                 if (!Enum.IsDefined(group.Kind)) errors.Add("GROUP_KIND");
-                if (group.IsRecentlyUsed)
+                if (group.IsAutomatic)
                 {
-                    if (hasRecentlyUsed) errors.Add("RECENTLY_USED_GROUP_DUPLICATE");
-                    hasRecentlyUsed = true;
-                    if (group.ReservedRows != RecentUsageRules.GroupRows || group.Members is not { Count: 0 } ||
+                    var category = group.IsRecentlyUsed ? "RECENTLY_USED_GROUP" : "RECENTLY_ADDED_GROUP";
+                    if (!automaticGroups.Add(group.Kind)) errors.Add(category + "_DUPLICATE");
+                    if (group.ReservedRows != group.AutomaticRows || group.Members is not { Count: 0 } ||
                         group.Title is not null || group.ImportSource is not null || group.UserClaimed)
-                        errors.Add("RECENTLY_USED_GROUP_STRUCTURE");
+                        errors.Add(category + "_STRUCTURE");
                 }
                 if (!string.IsNullOrWhiteSpace(group.Title) && !names.Add(group.Title.Trim())) errors.Add("DUPLICATE_GROUP_NAME");
                 if (MemberPresentationRules.ValidateImportSource(group.ImportSource) is { } groupImportError)
@@ -764,7 +769,7 @@ public static partial class WallLayoutEngine
         var groupLocation = FindGroup(lanes, targetGroupId);
         if (groupLocation is null) return WallRejection.ObjectNotFound;
         var (targetLane, targetIndex) = groupLocation.Value;
-        if (lanes[targetLane][targetIndex].IsRecentlyUsed) return WallRejection.InvalidAction;
+        if (lanes[targetLane][targetIndex].IsAutomatic) return WallRejection.InvalidAction;
         var group = lanes[targetLane][targetIndex];
         var currentBudget = MaxMemberRowsForGroup(lanes[targetLane], targetIndex, currentRows, metrics);
         var expandedBudget = MaxMemberRowsForGroup(lanes[targetLane], targetIndex, MaxRows, metrics);
@@ -886,7 +891,9 @@ public static partial class WallLayoutEngine
     private static WallRejection AddRecentlyUsedGroup(List<List<StartGroup>> lanes,
         IReadOnlyList<WallMember> inactive, AddRecentlyUsedGroupAction action, int laneLimit)
     {
-        if (lanes.SelectMany(lane => lane).Any(group => group.IsRecentlyUsed) ||
+        if (action.Kind is not (StartGroupKind.RecentlyUsed or StartGroupKind.RecentlyAdded))
+            return WallRejection.InvalidAction;
+        if (lanes.SelectMany(lane => lane).Any(group => group.Kind == action.Kind) ||
             FindGroup(lanes, action.GroupId) is not null || FindMember(lanes, action.GroupId) is not null ||
             inactive.Any(member => string.Equals(member.Id, action.GroupId, StringComparison.OrdinalIgnoreCase)))
             return WallRejection.DuplicateId;
@@ -896,10 +903,8 @@ public static partial class WallLayoutEngine
         var target = lanes[action.LaneIndex];
         if (action.GroupInsertIndex < 0 || action.GroupInsertIndex > target.Count)
             return WallRejection.InvalidAction;
-        target.Insert(action.GroupInsertIndex, new()
-        {
-            Id = action.GroupId, Kind = StartGroupKind.RecentlyUsed, ReservedRows = RecentUsageRules.GroupRows, Members = [],
-        });
+        var marker = new StartGroup { Id = action.GroupId, Kind = action.Kind, Members = [] };
+        target.Insert(action.GroupInsertIndex, marker with { ReservedRows = marker.AutomaticRows });
         return WallRejection.None;
     }
 
@@ -908,7 +913,7 @@ public static partial class WallLayoutEngine
         var location = FindGroup(lanes, id);
         if (location is null) return WallRejection.ObjectNotFound;
         var (lane, group) = location.Value;
-        if (!lanes[lane][group].IsRecentlyUsed) return WallRejection.InvalidAction;
+        if (!lanes[lane][group].IsAutomatic) return WallRejection.InvalidAction;
         lanes[lane].RemoveAt(group);
         return WallRejection.None;
     }
@@ -932,7 +937,7 @@ public static partial class WallLayoutEngine
         if (location is null) return WallRejection.ObjectNotFound;
         var (lane, group) = location.Value;
         var current = lanes[lane][group];
-        if (current.IsRecentlyUsed) return WallRejection.InvalidAction;
+        if (current.IsAutomatic) return WallRejection.InvalidAction;
         title = title?.Trim();
         if (!string.IsNullOrEmpty(title) && lanes.SelectMany(items => items).Any(item =>
             !string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase) &&
@@ -994,7 +999,7 @@ public static partial class WallLayoutEngine
 
     internal static StartGroup CompactGroupFully(StartGroup group)
     {
-        if (group.IsRecentlyUsed) return group;
+        if (group.IsAutomatic) return group;
         var occupied = new bool[EffectiveGroupRows(group)];
         foreach (var member in group.Members)
             for (var row = member.LocalBounds.Row; row < member.LocalBounds.Bottom; row++) occupied[row] = true;
@@ -1006,7 +1011,7 @@ public static partial class WallLayoutEngine
 
     internal static int MinimumGroupRows(StartGroup group)
     {
-        if (group.IsRecentlyUsed) return RecentUsageRules.GroupRows;
+        if (group.IsAutomatic) return group.AutomaticRows;
         var occupied = new bool[EffectiveGroupRows(group)];
         foreach (var member in group.Members)
             for (var row = member.LocalBounds.Row; row < member.LocalBounds.Bottom; row++) occupied[row] = true;
@@ -1032,7 +1037,7 @@ public static partial class WallLayoutEngine
             for (var g = lane.Count - 1; g >= 0 && requiredHeight > availableHeight; g--)
             {
                 var group = lane[g];
-                if (group.IsRecentlyUsed) continue;
+                if (group.IsAutomatic) continue;
                 var occupied = new bool[EffectiveGroupRows(group)];
                 foreach (var member in group.Members)
                     for (var row = member.LocalBounds.Row; row < member.LocalBounds.Bottom; row++)

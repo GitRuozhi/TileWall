@@ -101,6 +101,7 @@ public sealed partial class MainWindow
         if (query.Length != 0)
         {
             _searchIndex ??= document.EnumerateAllMembers().Concat(document.RecentSeeds.Select(seed => seed.Source))
+                .Concat(_recentlyAddedItems.Select(item => item.Source))
                 .Where(member => member is not SearchMember)
                 .ToDictionary(member => member.Id, member =>
                     new WallSearchText(member is TileMember or PuzzleMember ? MemberPresentationRules.ResolveTitle(member)
@@ -122,16 +123,17 @@ public sealed partial class MainWindow
     {
         foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
         {
-            var member = group.IsRecentlyUsed
-                ? _recentItems.OrderBy(item => item.Bounds.Row).ThenBy(item => item.Bounds.Column)
+            var member = group.IsAutomatic
+                ? (group.IsRecentlyUsed ? _recentItems : _recentlyAddedItems).OrderBy(item => item.Bounds.Row).ThenBy(item => item.Bounds.Column)
                     .Select(item => item.Source).FirstOrDefault(CanOpenMatch)
                 : MemberLayoutOrder.Order(group.Members).FirstOrDefault(CanOpenMatch);
-            if (member is not null) return new(member.Id, group.IsRecentlyUsed);
+            if (member is not null) return new(member.Id, group.IsAutomatic);
         }
         return null;
 
         bool CanOpenMatch(WallMember member) => !nonMatches.Contains(member.Id) &&
-            (member is WeatherMember || member is TileMember or PuzzleMember && _session.ManagedEntryPath(member) is not null);
+            (member is WeatherMember || member is TileMember or PuzzleMember &&
+                (_session.ManagedEntryPath(member) is not null || _recentlyAddedEntries.ContainsKey(member.Id)));
     }
 
     private void ApplySearchToSurface(WallSurface surface)

@@ -128,6 +128,7 @@ internal sealed class ImportDialog : IWallDialogSession
     private ImportSourceProjection? _previewProjection;
     private string _previewFilter = "";
     private bool _previewRecentlyUsedGroup;
+    private bool _previewRecentlyAddedGroup;
     private int _previewTileSize;
     private double _previewHeight, _previewScale;
     private XamlRoot? _previewRoot;
@@ -705,19 +706,25 @@ internal sealed class ImportDialog : IWallDialogSession
         var height = _preview.ViewportHeight; var query = FilterQuery;
         var showRecentlyUsedGroup = query.Length == 0 && (_sourceData?.Package?.Content.HasRecentlyUsedGroup == true ||
             Mode == ImportPageMode.Export && _context?.Document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed)) == true);
+        var showRecentlyAddedGroup = query.Length == 0 && (_sourceData?.Package?.Content.HasRecentlyAddedGroup == true ||
+            Mode == ImportPageMode.Export && _context?.Document.Lanes.Any(lane => lane.Groups.Any(group => group.Kind == StartGroupKind.RecentlyAdded)) == true);
         if (!force && ReferenceEquals(_previewProjection, _projection) && _previewTileSize == _tileSize &&
-            _previewHeight == height && _previewFilter == query && _previewRecentlyUsedGroup == showRecentlyUsedGroup)
+            _previewHeight == height && _previewFilter == query && _previewRecentlyUsedGroup == showRecentlyUsedGroup &&
+            _previewRecentlyAddedGroup == showRecentlyAddedGroup)
         {
             RefreshRealizedMetadata(); return;
         }
         _previewProjection = _projection; _previewTileSize = _tileSize; _previewHeight = height; _previewFilter = query;
         _previewRecentlyUsedGroup = showRecentlyUsedGroup;
+        _previewRecentlyAddedGroup = showRecentlyAddedGroup;
         var previewProjection = CreateFilteredPreviewProjection(_projection);
         var preview = ImportSourcePlanner.BuildSourcePreview(previewProjection, new GridSize(_tileSize, _tileSize), _metrics,
             singleColumn: true);
         if (preview.ErrorCode is { } error) _error = ErrorText(error);
-        var lanes = showRecentlyUsedGroup ? WallSurface.AppendRecentlyUsedPreviewGroup(preview.Lanes) : preview.Lanes;
-        var geometry = showRecentlyUsedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics) : preview.Geometry;
+        var lanes = preview.Lanes;
+        if (showRecentlyUsedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyUsed);
+        if (showRecentlyAddedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyAdded);
+        var geometry = showRecentlyUsedGroup || showRecentlyAddedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics) : preview.Geometry;
         var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var members = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);
         var items = new List<PreviewItem>(); _candidateByKey.Clear();
@@ -844,11 +851,11 @@ internal sealed class ImportDialog : IWallDialogSession
         _preparedElements[host] = (_renderEpoch, index, item);
         if (item.Group is { } group)
         {
-            if (group.IsRecentlyUsed)
+            if (group.IsAutomatic)
             {
                 var label = WallGroupVisualFactory.Label(WallSurface.GroupTitle(group), item.Bounds.Width);
                 label.Padding = new Thickness(5, 0, 0, 0);
-                AutomationProperties.SetAutomationId(label, "import-preview-recently-used-group");
+                AutomationProperties.SetAutomationId(label, group.IsRecentlyUsed ? "import-preview-recently-used-group" : "import-preview-recently-added-group");
                 host.Children.Add(label);
                 return;
             }

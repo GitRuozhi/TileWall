@@ -117,9 +117,9 @@ internal sealed class StartMenuImportProjection
         {
             LaneIndex = laneIndex, ReservedRows = group.ReservedRows, MemberCount = group.Members.Count,
             LeadingEmptyGroups = groups.Take(order).Reverse().TakeWhile(item => item.Members.Count == 0)
-                .Reverse().Where(item => !item.IsRecentlyUsed && item.ReservedRows is > 0).ToArray(),
+                .Reverse().Where(item => !item.IsAutomatic && item.ReservedRows is > 0).ToArray(),
             TrailingEmptyGroups = following.All(item => item.Members.Count == 0)
-                ? following.Where(item => !item.IsRecentlyUsed && item.ReservedRows is > 0).ToArray() : [],
+                ? following.Where(item => !item.IsAutomatic && item.ReservedRows is > 0).ToArray() : [],
         };
     }
 

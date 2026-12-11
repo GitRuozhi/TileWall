@@ -426,6 +426,7 @@
   <x:String x:Key="Editor.AutoTitle">자동 제목 복원</x:String>
   <x:String x:Key="Editor.Initial">기본값</x:String>
   <x:String x:Key="Editor.AutomaticIcon">자동 아이콘</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">실행에 사용하는 EXE 아이콘 따라가기</x:String>
   <x:String x:Key="Editor.Picture">그림</x:String>
   <x:String x:Key="Editor.Gallery">앨범</x:String>
   <x:String x:Key="Editor.Blur">흐림</x:String>
@@ -552,7 +553,7 @@
   <x:String x:Key="MenuStart.Expand">그룹 펼치기</x:String>
   <x:String x:Key="MenuStart.Collapse">그룹 접기</x:String>
   <x:String x:Key="MenuStart.Unnamed">- 이름 없는 그룹 {0:00} -</x:String>
-  <x:String x:Key="MenuStart.RecentEmpty">최근 사용한 항목이 아직 없습니다.</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">자주 사용하는 항목이 아직 없습니다.</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">화면에 모든 내용을 표시할 수 없습니다. 배치는 유지됩니다. 원하는 방향으로 스크롤하여 내용을 확인하세요.</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">화면이 변경되었습니다. 현재 조정은 저장되지 않았습니다. {0}초 동안 안정된 후 레이아웃을 저장합니다.</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">화면 변경에 맞춘 레이아웃을 저장했습니다({0}열 × {1}행).</x:String>
@@ -994,9 +995,13 @@
     <x:String x:Key="Clock.Midday">정오</x:String>
     <x:String x:Key="Clock.Afternoon">오후</x:String>
     <x:String x:Key="Clock.Evening">저녁</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">최근 사용 항목</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">최근 사용 항목 그룹 제거</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">최근 사용 항목</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">자주 사용</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">자주 사용 그룹 제거</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">자주 사용</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">방금</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">방금 그룹 제거</x:String>
+    <x:String x:Key="Wall.PinToWall">벽에 고정</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">이 실행 항목은 이미 벽에 있습니다</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">업데이트 자동 확인</x:String>
     <x:String x:Key="Update.Available">새 버전이 있습니다!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store 열기</x:String>

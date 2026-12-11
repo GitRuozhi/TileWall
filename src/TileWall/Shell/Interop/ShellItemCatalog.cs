@@ -655,9 +655,17 @@ internal static class ShellItemCatalog
         // Some registered instance handlers expose properties or icons only from
         // an STA. Retry this one call, without moving scans or persistence
         // onto an apartment service or retaining COM objects across threads.
-        T result = unavailable;
-        ExceptionDispatchInfo? failure = null;
         trace?.Mark("linked-target.sta-retry");
+        try { return InStaApartment(work, trace); }
+        catch (Exception ex) when (ex.HResult == NoInterface) { return unavailable; }
+        finally { IconStaSlots.Release(); }
+    }
+
+    internal static T InStaApartment<T>(Func<T> work, SourceReadTrace? trace = null)
+    {
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return work();
+        T result = default!;
+        ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>
         {
             var initialized = CoInitializeEx(IntPtr.Zero, 2); // COINIT_APARTMENTTHREADED
@@ -667,18 +675,11 @@ internal static class ShellItemCatalog
                 using (trace?.Measure("linked-target.sta-work")) result = work();
             }
             catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
-            finally
-            {
-                if (initialized >= 0) CoUninitialize();
-                IconStaSlots.Release();
-            }
-        }) { IsBackground = true, Name = "TileWall icon STA retry" };
-        try { thread.SetApartmentState(ApartmentState.STA); thread.Start(); }
-        catch { IconStaSlots.Release(); throw; }
-        // The slot count bounds concurrency, not time. The owning source or
-        // image request still drains this native call through completion.
+            finally { if (initialized >= 0) CoUninitialize(); }
+        }) { IsBackground = true, Name = "TileWall Shell STA" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
         using (trace?.Measure("linked-target.sta-join")) thread.Join();
-        if (failure?.SourceException.HResult == NoInterface) return unavailable;
         failure?.Throw();
         return result;
     }

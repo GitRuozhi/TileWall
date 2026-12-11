@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace TileWall.Graphics;
 
@@ -10,7 +11,7 @@ public sealed partial class PeIconResourceReader
 {
     // Resource loading lets Windows resolve the actual .mun/.mui association.
     // It never runs the module, invents a companion filename, or resizes a frame.
-    private sealed record WindowsResources(IReadOnlyList<PeIconGroup> Groups, string Stamp);
+    private sealed record WindowsResources(IReadOnlyList<PeIconGroup> Groups, string Stamp, IReadOnlyList<string> Files);
     private readonly record struct ResourceMapping(nuint Start, nuint Length, string Path);
 
     /// <summary>Fresh physical resource/locale facts, including Windows-resolved backing files.</summary>
@@ -51,6 +52,10 @@ public sealed partial class PeIconResourceReader
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { return new(PeIconReadStatus.InvalidResource, null, ex.GetType().Name); }
     }
+
+    internal static IReadOnlyList<string> ResourceBackingFiles(string path) =>
+        Path.GetExtension(path).Equals(".ico", StringComparison.OrdinalIgnoreCase) || !OperatingSystem.IsWindows()
+            ? [path] : ReadWindowsResourceDirectory(path, includeFrames: false).Files;
 
     private static WindowsResources ReadWindowsResourceDirectory(string path, bool includeFrames)
     {
@@ -151,11 +156,11 @@ public sealed partial class PeIconResourceReader
             foreach (var pair in files)
                 if (pair.Value != ResourceFileStamp(pair.Key)) throw new IOException("Resource backing file changed.");
             return new(groups, "windows-resource-v1|" + CultureInfo.CurrentUICulture.Name + "|" + status + "|" +
-                string.Join("|", identities) + "|" + string.Join("|", files.Values));
+                string.Join("|", identities) + "|" + string.Join("|", files.Values), files.Keys.ToArray());
         }
     }
 
-    private static string ResourceFileStamp(string path)
+    internal static string ResourceFileStamp(string path)
     {
         if (!Path.IsPathFullyQualified(path)) throw new IOException("Resource path is not absolute.");
         var full = Path.GetFullPath(path);
@@ -169,8 +174,26 @@ public sealed partial class PeIconResourceReader
         }
         var info = new FileInfo(full);
         if (!info.Exists) throw new IOException("Resource file is missing.");
-        return $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        if (!OperatingSystem.IsWindows()) return $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        using var handle = File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (!GetFileInformationByHandle(handle, out var facts) ||
+            (facts.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new IOException("Cannot identify the resource file.");
+        return $"{full}|{facts.Volume:x}:{facts.FileIndexHigh:x}:{facts.FileIndexLow:x}|" +
+            $"{facts.SizeHigh:x}:{facts.SizeLow:x}|{facts.LastWriteHigh:x}:{facts.LastWriteLow:x}";
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ResourceFileInformation
+    {
+        public FileAttributes Attributes;
+        public uint CreatedLow, CreatedHigh, AccessLow, AccessHigh, LastWriteLow, LastWriteHigh;
+        public uint Volume, SizeHigh, SizeLow, Links, FileIndexHigh, FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ResourceFileInformation facts);
 
     private static string MappedResourcePath(IntPtr address, StringBuilder path,
         Dictionary<string, string> mappedFiles, List<ResourceMapping> mappings,

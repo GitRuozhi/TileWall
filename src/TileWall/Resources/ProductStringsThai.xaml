@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">เรียกคืนหัวเรื่องอัตโนมัติ</x:String>
   <x:String x:Key="Editor.Initial">ค่าปริยาย</x:String>
   <x:String x:Key="Editor.AutomaticIcon">แสดงไอคอนอัตโนมัติ</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">ใช้ไอคอนตามไฟล์ EXE ที่ใช้เปิดโปรแกรม</x:String>
   <x:String x:Key="Editor.Picture">ภาพ</x:String>
   <x:String x:Key="Editor.Gallery">อัลบั้ม</x:String>
   <x:String x:Key="Editor.Blur">ความคลุมเครือ</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">ขยายกลุ่ม</x:String>
     <x:String x:Key="MenuStart.Collapse">ปรับแต่งกลุ่ม</x:String>
     <x:String x:Key="MenuStart.Unnamed">- กลุ่มที่ไม่มีชื่อ {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">ยังไม่มีการเลือกรายการล่าสุด</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">ยังไม่มีรายการที่ใช้บ่อย</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">จอภาพไม่สามารถรองรับเนื้อหาทั้งหมดได้ รูปแบบการจัดวางของคุณจะถูกเก็บไว้ คลิกไปทางใดทางหนึ่งเพื่อเข้าถึงมัน</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">หน้าจอมีการเปลี่ยนแปลง การปรับแต่งปัจจุบันยังไม่ได้บันทึกไว้ รูปแบบจะถูกบันทึกไว้หลังจาก {0} วินาทีของการทำงานที่เสถียร</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">บันทึกการปรับแต่งหน้าจอ ({0} คอลัมน์ × {1} แถว)</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">เที่ยง</x:String>
     <x:String x:Key="Clock.Afternoon">บ่าย</x:String>
     <x:String x:Key="Clock.Evening">เย็น</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">ใช้เมื่อเร็ว ๆ นี้</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">ลบกลุ่มที่ใช้เมื่อเร็ว ๆ นี้</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">ใช้เมื่อเร็ว ๆ นี้</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">ใช้บ่อย</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">ลบกลุ่มที่ใช้บ่อย</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">ใช้บ่อย</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">เมื่อสักครู่</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">ลบกลุ่มเมื่อสักครู่</x:String>
+    <x:String x:Key="Wall.PinToWall">ปักหมุดบนผนัง</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">ทางลัดนี้อยู่บนผนังแล้ว</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">ตรวจสอบการปรับปรุงอัตโนมัติ</x:String>
     <x:String x:Key="Update.Available">เวอร์ชั่นใหม่มีอยู่แล้ว!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">เปิด Microsoft Store</x:String>

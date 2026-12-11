@@ -43,6 +43,8 @@ internal static class WallPackageJson
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "reservedRows"));
             if (version < 6 && typeInfo.Type == typeof(WallPackageContent))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "hasRecentlyUsedGroup"));
+            if (typeInfo.Type == typeof(WallPackageContent))
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "hasRecentlyAddedGroup"));
             if (version < 5 && typeInfo.Type == typeof(WallPackageImageSource))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "iconSeries"));
             if (typeInfo.Type == typeof(WallPackageMember))

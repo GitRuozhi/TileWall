@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Ripristinare il titolo automatico</x:String>
   <x:String x:Key="Editor.Initial">Predefinito</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Icona automatica</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Segui l’icona dell’EXE di avvio</x:String>
   <x:String x:Key="Editor.Picture">Immagine</x:String>
   <x:String x:Key="Editor.Gallery">Album</x:String>
   <x:String x:Key="Editor.Blur">Sfocatura</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Espandi il gruppo</x:String>
     <x:String x:Key="MenuStart.Collapse">Comprimi gruppo</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Gruppo senza nome {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Nessun articolo recente.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Non ci sono ancora elementi usati spesso.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Non tutto il contenuto entra nello schermo. Il layout è stato conservato. Usa lo scorrimento per accedere agli elementi fuori schermo.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">La schermata è cambiata. La regolazione corrente non è stata salvata. Il layout verrà salvato dopo {0} secondi di stabilità.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Regolazione dello schermo salvata ({0} colonne × {1} righe).</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Mezzogiorno</x:String>
     <x:String x:Key="Clock.Afternoon">Pomeriggio</x:String>
     <x:String x:Key="Clock.Evening">Sera</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Usati di recente</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Rimuovi il gruppo «Usati di recente»</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Usati di recente</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Usati spesso</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Rimuovi il gruppo «Usati spesso»</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Usati spesso</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Appena adesso</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Rimuovi il gruppo «Appena adesso»</x:String>
+    <x:String x:Key="Wall.PinToWall">Fissa alla parete</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Questo collegamento è già sulla parete</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Controlla automaticamente gli aggiornamenti</x:String>
     <x:String x:Key="Update.Available">Nuova versione disponibile!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Apri Microsoft Store</x:String>

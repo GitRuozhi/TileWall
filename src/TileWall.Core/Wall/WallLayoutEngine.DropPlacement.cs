@@ -17,7 +17,7 @@ public static partial class WallLayoutEngine
             if (FindGroup(lanes, targetId) is not { } target) return WallRejection.ObjectNotFound;
             targetLane = target.Lane;
             var group = lanes[target.Lane][target.Group];
-            if (group.IsRecentlyUsed) return WallRejection.InvalidAction;
+            if (group.IsAutomatic) return WallRejection.InvalidAction;
             if (group.Members.Any(other => !ReferenceEquals(other, member) &&
                 other.LocalBounds.Intersects(action.TargetBounds))) return WallRejection.NoSpace;
 

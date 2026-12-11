@@ -1,5 +1,6 @@
 using TileWall.Core.Entries;
 using TileWall.Core.Import;
+using TileWall.Core.Shell;
 using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
@@ -22,7 +23,7 @@ public sealed partial class MainWindow
             if (FindEditedGroup(id) is not { Members.Count: > 0 } group) return;
             var generation = Document.Generation;
             var dialog = new GroupEditorDialog(DialogOwner, group, Settings, _metrics, _puzzles.FrameFor,
-                CreateGroupDetail, LoadGroupPreviewFrameAsync,
+                CreateGroupDetail, LoadGroupPreviewFrameAsync, PrepareGroupAutomaticForegroundAsync,
                 (drafts, sync) => SaveGroupAsync(id, generation, drafts, sync));
             ActiveDialog = dialog;
             await dialog.ShowAsync();
@@ -40,13 +41,42 @@ public sealed partial class MainWindow
                 token, member.ImageDisplay);
         if (draft.Frame is { Original: not null } held && member.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder)
             return _images.ReloadHeldOriginalFrameAsync(member, held, width, height, token);
-        PreparedAutomaticIconSeries? series = null;
-        if (member.Images.IconSeries is { } saved && saved.Frames.All(frame => draft.Assets.Any(asset => asset.Reference == frame.Media)))
-            series = new(saved, draft.Assets);
-        var source = draft.EntryChanges.OfType<EntryChange.CopyShortcut>().FirstOrDefault()?.SourcePath ??
-            (draft.EntryChanges.Any(IsGroupTargetChange) ? member.TargetInput : _session.ManagedEntryPath(member) ?? member.TargetInput);
         var galleryImage = member.Images.Kind == MemberImageSourceKind.Folder ? draft.Frame?.CanonicalPath : null;
-        return _images.PrepareMemberDisplayFrameAsync(member, source, width, height, galleryImage, series, token);
+        return _images.PrepareMemberDisplayFrameAsync(member, GroupPreviewSource(draft), width, height, galleryImage,
+            PreparedGroupIconSeries(draft), token);
+    }
+
+    private string? GroupPreviewSource(GroupEditorDraft draft) =>
+        draft.EntryChanges.OfType<EntryChange.CopyShortcut>().FirstOrDefault()?.SourcePath ??
+        (draft.EntryChanges.Any(IsGroupTargetChange) ? draft.Member.TargetInput :
+            _session.ManagedEntryPath(draft.Member) ?? draft.Member.TargetInput);
+
+    private static PreparedAutomaticIconSeries? PreparedGroupIconSeries(GroupEditorDraft draft) =>
+        draft.Member.Images.IconSeries is { } series && series.Frames.All(frame =>
+            draft.Assets.Any(asset => asset.Reference == frame.Media)) ? new(series, draft.Assets) : null;
+
+    private async Task<GroupEditorDraft> PrepareGroupAutomaticForegroundAsync(GroupEditorDraft draft, int width, int height,
+        CancellationToken token)
+    {
+        var member = MemberPresentationRules.ApplyImageSource(draft.Member with { ResourceOrigin = MemberResourceOrigin.Local },
+            new MemberImageSource(), applyDefaults: false);
+        var switched = draft with { Member = member, Frame = null, Assets = [] };
+        try
+        {
+            if (await _images.PrepareAutomaticIconSeriesAsync(member, GroupPreviewSource(switched), width, height, token,
+                    measureEdgeFit: true) is { } prepared)
+                return switched with
+                {
+                    Member = WallImageService.ApplyPreparedAutomaticIcon(member, prepared, width, height),
+                    Assets = prepared.Assets,
+                };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+            System.Runtime.InteropServices.COMException)
+        {
+            AppLog.Warn("AutomaticIconCapture", $"member={member.Id} {ex.Message}");
+        }
+        return switched;
     }
 
     private SharedMemberEditorDialog CreateGroupDetail(GroupEditorDraft draft, string field, Action<GroupEditorDraft> accept)
@@ -90,7 +120,8 @@ public sealed partial class MainWindow
                 accept(new(replacement with { Entry = string.IsNullOrEmpty(replacement.TargetInput) ? null : original.Entry },
                     dialog!.DraftFrame, pending, assets, expectedHash ?? (changedTarget ? null : draft.ExpectedEntryHash)));
                 return null;
-            }, Settings.VisualStyle, initialFrame: draft.Frame, managedEntry: pendingTarget ? null : observed,
+            }, Settings.VisualStyle, initialFrame: draft.Frame, initialAutomaticSeries: PreparedGroupIconSeries(draft),
+            managedEntry: pendingTarget ? null : observed,
             showUnavailableControls: Settings.ShowUnavailableControls, detailField: field,
             initialSourceAsset: asset, originalArguments: arguments);
         return dialog;

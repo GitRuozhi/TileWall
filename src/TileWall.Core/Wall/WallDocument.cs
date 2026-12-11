@@ -73,6 +73,10 @@ public sealed record StartGroup
     public StartGroupKind Kind { get; init; }
     [JsonIgnore]
     public bool IsRecentlyUsed => Kind == StartGroupKind.RecentlyUsed;
+    [JsonIgnore]
+    public bool IsAutomatic => Kind is StartGroupKind.RecentlyUsed or StartGroupKind.RecentlyAdded;
+    [JsonIgnore]
+    internal int AutomaticRows => Kind == StartGroupKind.RecentlyUsed ? RecentUsageRules.GroupRows : 1;
     public required IReadOnlyList<WallMember> Members { get; init; }
     /// <summary>Retains the group footprint after locked moves, including an empty source group.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -81,7 +85,7 @@ public sealed record StartGroup
     public bool UserClaimed { get; init; }
 }
 
-public enum StartGroupKind { Standard, RecentlyUsed }
+public enum StartGroupKind { Standard, RecentlyUsed, RecentlyAdded }
 
 public enum AnchorCorner { BottomLeft, BottomRight, TopLeft, TopRight }
 public enum WallLanguageMode
@@ -108,6 +112,8 @@ public sealed record WallSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool LayoutLocked { get; init; }
     public bool MenuStart { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecentlyAddedGroupInitialized { get; init; }
     public int? WindowedColumns { get; init; }
     public int? WindowedRows { get; init; }
     /// <summary>Visible window client width, including the fixed sidebar and optional menu.</summary>
@@ -235,6 +241,8 @@ public sealed record MemberImageSource
     public ManagedGalleryReference? ManagedGallery { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomaticIconSeries? IconSeries { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FollowedIconSource? FollowedIcon { get; init; }
 }
 
 /// <summary>Queue position is persisted only when the asynchronously prepared image is adopted.</summary>

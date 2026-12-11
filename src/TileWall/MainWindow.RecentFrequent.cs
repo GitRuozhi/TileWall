@@ -20,7 +20,7 @@ public sealed partial class MainWindow
             Surface.UpdateRecentFrame(id, Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
             foreach (var wall in _secondaryWalls.Values)
                 if (wall.IsVisible) wall.Surface.UpdateRecentFrame(id, wall.Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
-            if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id))
+            if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id) || _recentlyAddedEntries.ContainsKey(id))
                 UpdateMenuFrames(id, transition.NextFrame, transition.Progress);
         };
     }
@@ -29,7 +29,8 @@ public sealed partial class MainWindow
     {
         _recentItems = document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed))
             ? _session.GetRecentItems(_clock.UtcNow) : [];
-        _puzzles.SetRecentFrameDemand(_recentItems);
+        _puzzles.SetRecentFrameDemand(document.Lanes.SelectMany(lane => lane.Groups)
+            .Any(group => group.Kind == StartGroupKind.RecentlyAdded) ? [.. _recentItems, .. _recentlyAddedItems] : _recentItems);
     }
 
     private void RefreshAcceptedRecentUsage()
@@ -41,6 +42,8 @@ public sealed partial class MainWindow
         if (_searchNonMatches is not null) RefreshSearch(document);
         _menuStart.RefreshRecentlyUsed();
         OnSecondaryCommit(document);
+        foreach (var wall in _secondaryWalls.Values)
+            if (wall.IsVisible) wall.RefreshAutomaticGroups();
         UpdateVisibleWallFrames();
         if (AppWindow.IsVisible && PresentationBounds != ScreenPresentationBounds &&
             _presentationVerticalOverflow != Surface.HasContentBelow(_scrollRegion.Height + .01))
@@ -122,13 +125,14 @@ public sealed partial class MainWindow
         catch (Exception ex) when (_session.ViewBlocked) { AppLog.Warn("RecentUsage", ex.Message); }
     }
 
-    private Task AddRecentlyUsedGroupAsync(int lane, SecondaryWallWindow? origin) => QueueUserMutationAsync(() =>
+    private Task AddRecentlyUsedGroupAsync(int lane, SecondaryWallWindow? origin,
+        StartGroupKind kind = StartGroupKind.RecentlyUsed) => QueueUserMutationAsync(() =>
     {
         var current = Document;
         lane = Math.Clamp(WallViewportPolicy.MapCreationLane(current, lane), 0,
             Math.Min(63, Settings.FullScreen || Settings.ExpandColumns ? 63 : current.Columns));
         var insertion = lane < current.Lanes.Count ? current.Lanes[lane].Groups.Count : 0;
-        var error = Apply(new AddRecentlyUsedGroupAction(current.Generation, $"group-{Guid.NewGuid():N}", lane, insertion));
+        var error = Apply(new AddRecentlyUsedGroupAction(current.Generation, $"group-{Guid.NewGuid():N}", lane, insertion) { Kind = kind });
         if (error is not null) ReportWallStatus(error, origin);
         return Task.CompletedTask;
     });

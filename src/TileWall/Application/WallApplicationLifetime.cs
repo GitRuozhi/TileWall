@@ -88,6 +88,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _window.TrustedWallOpened += () =>
         {
             if (!_started) return;
+            _window.ScheduleImportPreparation(_host);
             _ = QueueExplorerMenuSynchronization();
             ScheduleUpdateCheck();
         };
@@ -184,7 +185,6 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             await _window.InitializeSessionAsync(_showWhenStarted || !hasCommand && !intent.Background && intent.Add is null);
             if (_exitPending || _tearingDown) return;
             QueueTaskbarEnvironmentRefresh();
-            _window.ScheduleStartMenuStartupRefresh();
             ProductStrings.ApplyLanguage(_window.Settings.LanguageMode);
             _window.RefreshAppearance();
             _window.RefreshProductStrings();
@@ -227,6 +227,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             UpdateTray();
             ScheduleUpdateCheck();
             _window.StartRecentUsageCleanup();
+            _window.ScheduleImportPreparation(_host);
             if (intent.Background || intent.Add is not null) ScheduleHiddenMemoryCollection();
         }
         catch (OperationCanceledException) when (_exitPending) { }

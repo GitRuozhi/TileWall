@@ -47,7 +47,8 @@ internal static class WallContextMenu
                 WeatherSource(WeatherProvider.VisualCrossing),
                 WeatherSource(WeatherProvider.UApiPro),
                 WeatherSource(WeatherProvider.Dwd),
-                new(MenuAction.NewRecentlyUsedGroup, "WallContextMenu.AddRecentlyUsedGroup.Text", ActionIcon.Tiles)],
+                new(MenuAction.NewRecentlyUsedGroup, "WallContextMenu.AddRecentlyUsedGroup.Text", ActionIcon.Tiles),
+                new(MenuAction.NewRecentlyAddedGroup, "Wall.RecentlyAddedGroup.Title", ActionIcon.Tiles)],
         },
         new(MenuAction.Import, "Wall.Import", ActionIcon.Share),
         new(MenuAction.Settings, "Wall.Settings", ActionIcon.Settings),
@@ -73,6 +74,7 @@ internal static class WallContextMenu
         new(MenuAction.Location, "Wall.Location", ActionIcon.Browse),
         TileSizeAction(MemberSizeRules.TilePresets),
         new(MenuAction.Edit, "Wall.Edit", ActionIcon.Edit),
+        new(MenuAction.PinToWall, "Wall.PinToWall", ActionIcon.Add),
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
 
@@ -132,6 +134,7 @@ internal static class WallContextMenu
         new(MenuAction.EditGroup, "Batch.Edit", ActionIcon.Edit),
         new(MenuAction.UnpinGroup, "Batch.UnpinAll", ActionIcon.Delete),
         new(MenuAction.RemoveRecentlyUsedGroup, "WallContextMenu.RemoveRecentlyUsedGroup.Text", ActionIcon.Delete),
+        new(MenuAction.RemoveRecentlyAddedGroup, "WallContextMenu.RemoveRecentlyAddedGroup.Text", ActionIcon.Delete),
     ];
 
     internal static void AddItems(IList<MenuFlyoutItemBase> items, IReadOnlyList<WallMenuItemDefinition> definitions,

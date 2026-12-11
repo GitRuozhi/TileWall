@@ -13,6 +13,8 @@ public sealed record RecentWallItem(WallMember Source, GridRect Bounds)
 {
     public bool IsMedium => Bounds.Width == 2;
     internal bool IsSeed { get; init; }
+    internal bool IsRecentlyAdded { get; init; }
+    internal string? SourceRevision { get; init; }
 }
 
 public static class RecentUsageRules

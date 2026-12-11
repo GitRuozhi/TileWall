@@ -27,6 +27,7 @@ public sealed record WallOpenResult(WallOpenStatus Status, WallDocument? Documen
     public string? ManifestSha256 { get; init; }
     internal FrozenDictionary<string, string> LaunchCommands { get; init; } = FrozenDictionary<string, string>.Empty;
     internal FrozenDictionary<string, string> LaunchIdentities { get; init; } = FrozenDictionary<string, string>.Empty;
+    internal FrozenDictionary<string, string> AppsFolderLaunchKeys { get; init; } = FrozenDictionary<string, string>.Empty;
 }
 
 public abstract record EntryChange(string MemberId)
@@ -72,6 +73,7 @@ public sealed record WallCommitResult(WallCommitStatus Status, WallDocument? Com
     public string? ManifestSha256 { get; init; }
     internal FrozenDictionary<string, string> LaunchCommands { get; init; } = FrozenDictionary<string, string>.Empty;
     internal FrozenDictionary<string, string> LaunchIdentities { get; init; } = FrozenDictionary<string, string>.Empty;
+    internal FrozenDictionary<string, string> AppsFolderLaunchKeys { get; init; } = FrozenDictionary<string, string>.Empty;
 }
 
 public sealed record WallPlanResult(WallCommitRequest? Request, IReadOnlyList<string> Diagnostics);

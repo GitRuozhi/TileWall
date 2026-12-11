@@ -426,6 +426,7 @@
   <x:String x:Key="Editor.AutoTitle">自動タイトルに戻す</x:String>
   <x:String x:Key="Editor.Initial">既定</x:String>
   <x:String x:Key="Editor.AutomaticIcon">自動アイコン</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">起動用 EXE のアイコンに連動</x:String>
   <x:String x:Key="Editor.Picture">画像</x:String>
   <x:String x:Key="Editor.Gallery">アルバム</x:String>
   <x:String x:Key="Editor.Blur">ぼかし</x:String>
@@ -552,7 +553,7 @@
   <x:String x:Key="MenuStart.Expand">グループを展開</x:String>
   <x:String x:Key="MenuStart.Collapse">グループを折りたたむ</x:String>
   <x:String x:Key="MenuStart.Unnamed">- 名前のないグループ {0:00} -</x:String>
-  <x:String x:Key="MenuStart.RecentEmpty">最近使った項目はまだありません。</x:String>
+  <x:String x:Key="MenuStart.RecentEmpty">よく使う項目はまだありません。</x:String>
   <x:String x:Key="Wall.EnvironmentScroll">画面にすべての内容が収まりません。レイアウトは保持されています。縦横にスクロールして表示できます。</x:String>
   <x:String x:Key="Wall.EnvironmentWaiting">画面が変わりました。現在の調整は未保存です。{0} 秒間安定するとレイアウトを保存します。</x:String>
   <x:String x:Key="Wall.EnvironmentSaved">画面に合わせたレイアウトを保存しました（{0} 列 × {1} 行）。</x:String>
@@ -994,9 +995,13 @@
     <x:String x:Key="Clock.Midday">正午</x:String>
     <x:String x:Key="Clock.Afternoon">午後</x:String>
     <x:String x:Key="Clock.Evening">夜</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">最近使った項目</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">最近使った項目のグループを削除</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">最近使った項目</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">よく使う項目</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">よく使う項目のグループを削除</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">よく使う項目</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">たった今</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">「たった今」グループを削除</x:String>
+    <x:String x:Key="Wall.PinToWall">壁にピン留め</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">この起動項目は既に壁にあります</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">更新プログラムを自動で確認する</x:String>
     <x:String x:Key="Update.Available">新しいバージョンが見つかりました！</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store を開く</x:String>

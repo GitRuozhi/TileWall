@@ -31,9 +31,13 @@ public sealed partial class MainWindow
         if (original.Generation != snapshot.Generation) throw new ImportSourceChangedException("The export source changed.");
 
         var projection = snapshot.Content.ToDocument();
-        var lanes = snapshot.Content.HasRecentlyUsedGroup
-            ? WallSurface.AppendRecentlyUsedPreviewGroup(projection.Lanes) : projection.Lanes;
-        var geometry = snapshot.Content.HasRecentlyUsedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics)
+        var lanes = projection.Lanes;
+        if (snapshot.Content.HasRecentlyUsedGroup)
+            lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyUsed);
+        if (snapshot.Content.HasRecentlyAddedGroup)
+            lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyAdded);
+        var geometry = snapshot.Content.HasRecentlyUsedGroup || snapshot.Content.HasRecentlyAddedGroup
+            ? WallLayoutEngine.MeasureSource(lanes, _metrics)
             : WallLayoutEngine.Measure(projection, _metrics);
         var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var projectedMembers = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);

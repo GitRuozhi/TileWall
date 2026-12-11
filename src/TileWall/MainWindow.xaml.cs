@@ -110,6 +110,7 @@ public sealed partial class MainWindow : Window
         InitializePersistence();
         _session.RecentUsageChanged += RefreshAcceptedRecentUsage;
         Surface.ReadRecentItems = () => _recentItems;
+        Surface.ReadRecentlyAddedItems = () => _recentlyAddedItems;
         ConnectRecentWallFrames();
         Surface.ResolveEntryPath = _session.ManagedEntryPath;
         Surface.ResolveTargetCommand = _session.TargetCommand;
@@ -994,6 +995,11 @@ public sealed partial class MainWindow : Window
             TraceInput("LaunchBlocked by modal/view/suppression/active press");
             return;
         }
+        if (!elevated && _recentlyAddedEntries.TryGetValue(id, out var recent))
+        {
+            _ = LaunchRecentlyAddedAsync(id, recent, reportFailure ?? Status);
+            return;
+        }
         var member = FindMember(id) ?? _session.FindRecentSeedSource(id);
         if (member is null) { TraceInput("LaunchBlocked missing member"); return; }
         if (member is WeatherMember)
@@ -1314,7 +1320,7 @@ public sealed partial class MainWindow : Window
         if (action.TargetGroupId is { } targetId && _gestureGroups.TryGetValue(targetId, out var destination) &&
             !destination.Members.Any(other => other.Id == member.Id))
         {
-            if (destination.IsRecentlyUsed) return InvalidDrop("Wall.OutsideGroup");
+            if (destination.IsAutomatic) return InvalidDrop("Wall.OutsideGroup");
             var desired = GestureLaunchIdentity(member);
             if (desired is not null && destination.Members.Any(other => other.Id != member.Id && GestureLaunchIdentity(other) == desired))
                 return InvalidDrop("Wall.DropDuplicate");

@@ -34,6 +34,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
     private readonly Func<GroupEditorDraft, string, Action<GroupEditorDraft>, SharedMemberEditorDialog> _createDetail;
     private readonly Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> _loadPreviewFrame;
+    private readonly Func<GroupEditorDraft, int, int, CancellationToken, Task<GroupEditorDraft>> _prepareAutomaticForeground;
     private readonly CancellationTokenSource _previewLifetime = new();
     private readonly Func<IReadOnlyList<GroupEditorDraft>, bool, Task<string?>> _save;
     private readonly ContentDialog _dialog;
@@ -61,6 +62,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     internal GroupEditorDialog(Window owner, StartGroup group, WallSettings settings, WallMetrics metrics,
         Func<string, PuzzleFrame?> frame, Func<GroupEditorDraft, string, Action<GroupEditorDraft>, SharedMemberEditorDialog> createDetail,
         Func<GroupEditorDraft, int, int, CancellationToken, Task<PuzzleFrameResult>> loadPreviewFrame,
+        Func<GroupEditorDraft, int, int, CancellationToken, Task<GroupEditorDraft>> prepareAutomaticForeground,
         Func<IReadOnlyList<GroupEditorDraft>, bool, Task<string?>> save)
     {
         _group = group;
@@ -70,6 +72,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
             member => new GroupEditorDraft(member, frame(member.Id), [], [], null), StringComparer.Ordinal);
         _createDetail = createDetail;
         _loadPreviewFrame = loadPreviewFrame;
+        _prepareAutomaticForeground = prepareAutomaticForeground;
         _save = save;
         var previewScroll = new ScrollViewer
         {
@@ -305,7 +308,13 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         await Task.WhenAll(details.Select(pair => pair.Value.CloseEmbeddedAsync()));
     }
 
-    private void RunDetailTransition(Action apply)
+    private void RunDetailTransition(Action apply) => QueueDetailTransition(() =>
+    {
+        apply();
+        return Task.CompletedTask;
+    });
+
+    private void QueueDetailTransition(Func<Task> apply)
     {
         if (_committing || _exit.IsActive) return;
         OwnedDialogWindow.ReleaseTextFocus(_dialog);
@@ -315,29 +324,29 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     private bool CommitInputs() => _commitInputs.ToArray().All(commit => commit());
 
-    private async Task SettleDetailsAsync(Action apply)
+    private async Task SettleDetailsAsync(Func<Task> apply)
     {
         _committing = true;
         _saveButton.IsEnabled = _cancelButton.IsEnabled = _cards.IsHitTestVisible = _preview.IsHitTestVisible = false;
         try
         {
             await WaitForDetailsAsync();
-            if (SaveDetails() is not null) { RefreshCards(); return; }
+            if (SaveDetails() is not null) return;
             await CloseDetailsAsync();
-            apply();
-            RefreshCards();
+            if (!_closing) await apply();
         }
         catch (Exception ex) { ShowError(string.Format(T("Wall.EditFailed"), ex.Message)); }
         finally
         {
             _committing = false;
             _saveButton.IsEnabled = _cancelButton.IsEnabled = _cards.IsHitTestVisible = _preview.IsHitTestVisible = true;
+            RefreshCards();
         }
     }
 
     private void RefreshCards()
     {
-        if (_closing) return;
+        if (_closing || _committing) return;
         foreach (var host in _detailHosts) host.Content = null;
         _detailHosts.Clear();
         _detailTitles.Clear();
@@ -581,26 +590,39 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         selector.SetItemEnabled((int)MemberImageSourceKind.Folder, false);
         var values = members.Select(member => member.Images.Kind).Distinct().ToArray();
         selector.SelectedIndex = values.Length == 1 && values[0] != MemberImageSourceKind.None ? (int)values[0] : -1;
-        selector.SelectionChanged += (_, _) => RunDetailTransition(() =>
-        {
-            EditDrafts(() =>
-            {
-                foreach (var id in ids)
-                {
-                    var draft = _drafts[id];
-                    if (draft.Member.Images.Kind == MemberImageSourceKind.Automatic) continue;
-                    var updated = draft with
-                    {
-                        Member = MemberPresentationRules.ApplyImageSource(draft.Member with
-                            { ResourceOrigin = MemberResourceOrigin.Local }, new MemberImageSource(), applyDefaults: false),
-                        Frame = null, Assets = [],
-                    };
-                    _drafts[id] = updated;
-                }
-            });
-            RefreshPreview();
-        });
+        selector.SelectionChanged += (_, _) => QueueDetailTransition(() => ApplyAutomaticForegroundAsync(ids));
         return WithMixedBadge(selector, values.Length > 1);
+    }
+
+    private async Task ApplyAutomaticForegroundAsync(string[] ids)
+    {
+        var candidates = ids.Select(id => _drafts[id])
+            .Where(draft => draft.Member.Images.Kind != MemberImageSourceKind.Automatic).ToArray();
+        if (candidates.Length == 0) return;
+
+        var token = _previewLifetime.Token;
+        var switched = new List<GroupEditorDraft>(candidates.Length);
+        _status.Show(T("Puzzle.ReadingSource"), kind: FeedbackKind.Waiting);
+        try
+        {
+            foreach (var draft in candidates)
+            {
+                var demand = GetPreviewDemand(draft, draft.Member, detail: null);
+                switched.Add(await _prepareAutomaticForeground(draft, demand.Width, demand.Height, token));
+                if (token.IsCancellationRequested || _closing) return;
+            }
+        }
+        finally { _status.Clear(); }
+
+        EditDrafts(() =>
+        {
+            foreach (var draft in switched)
+            {
+                RetirePreviewRequest(draft.Member.Id);
+                _drafts[draft.Member.Id] = draft;
+            }
+        });
+        RefreshPreview();
     }
 
     private FrameworkElement OpacityControl(string[] ids)
@@ -732,6 +754,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     private void Resize(string[] ids, GridSize size)
     {
+        if (_committing) return;
         var sizes = ids.Where(id => _drafts[id].Member.LocalBounds.Size != size)
             .ToDictionary(id => id, _ => size, StringComparer.Ordinal);
         if (sizes.Count == 0) return;
@@ -752,6 +775,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     private void Update(string[] ids, Func<WallMember, WallMember> change, bool refreshCards = true)
     {
+        if (_committing) return;
         EditDrafts(() =>
         {
             foreach (var id in ids)

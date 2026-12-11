@@ -21,7 +21,7 @@ public readonly record struct TrayNotification(uint Message, IntPtr WParam, IntP
 /// 不调用 ShowWindow（隐藏顶层窗仍收广播；message-only 窗收不到 TaskbarCreated，故不用 HWND_MESSAGE）。
 /// 全部事件在创建线程（UI 线程）触发，路由器无需跨线程封送。
 /// </summary>
-public sealed class ShellMessageHost : IDisposable
+public sealed partial class ShellMessageHost : IDisposable
 {
     public const string WindowClassName = "TileWall_ShellHost_Class";
 
@@ -111,6 +111,8 @@ public sealed class ShellMessageHost : IDisposable
     {
         if (_instance is { } self && hwnd == self.Hwnd)
         {
+            if (self.DispatchShellItemChange(msg, wParam, lParam)) return IntPtr.Zero;
+
             if (msg == Win32Api.WmHotkey)
             {
                 var hotKeyId = wParam.ToInt64();
@@ -230,6 +232,7 @@ public sealed class ShellMessageHost : IDisposable
         }
 
         _disposed = true;
+        DisposeShellWatches();
         if (Hwnd != IntPtr.Zero)
         {
             _ = Win32Api.DestroyWindow(Hwnd);

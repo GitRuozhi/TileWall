@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Tự động khôi phục tiêu đề</x:String>
   <x:String x:Key="Editor.Initial">Mặc định</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Biểu tượng tự động</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Theo biểu tượng của tệp EXE khởi chạy</x:String>
   <x:String x:Key="Editor.Picture">Hình ảnh</x:String>
   <x:String x:Key="Editor.Gallery">Tập</x:String>
   <x:String x:Key="Editor.Blur">Mờ</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Mở rộng nhóm</x:String>
     <x:String x:Key="MenuStart.Collapse">Thu gọn nhóm</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Nhóm không tên {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Chưa có mục gần đây.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Chưa có mục thường dùng.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Màn hình không thể chứa tất cả nội dung. Bảng sắp xếp của bạn được bảo tồn; cuộn theo bất kỳ hướng nào để đến nó.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">Màn hình đã thay đổi. Việc điều chỉnh hiện tại chưa được lưu. Bảng sắp xếp sẽ được lưu sau {0} giây ổn định.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Điều chỉnh màn hình đã được lưu ({0} cột × {1} hàng).</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Buổi trưa</x:String>
     <x:String x:Key="Clock.Afternoon">Chào buổi chiều.</x:String>
     <x:String x:Key="Clock.Evening">Chào buổi tối.</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Dùng gần đây</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Xóa nhóm “Dùng gần đây”</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Dùng gần đây</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Thường dùng</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Xóa nhóm “Thường dùng”</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Thường dùng</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Vừa xong</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Xóa nhóm “Vừa xong”</x:String>
+    <x:String x:Key="Wall.PinToWall">Ghim lên tường</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Lối tắt này đã có trên tường</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Tự động kiểm tra cập nhật</x:String>
     <x:String x:Key="Update.Available">Đã có phiên bản mới!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Mở Microsoft Store</x:String>

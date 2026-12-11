@@ -9,6 +9,8 @@ public sealed partial class MainWindow
         var busy = AppWindow.IsVisible || _modal || LayoutMutationBlocked || _windowClosing || ShutdownStarted ||
             _appearanceWork.Any(task => !task.IsCompleted) || _puzzles.HasPendingPresentationWork ||
             _reclamationWorker is { IsCompleted: false } ||
+            _importPreparationWork is { IsCompleted: false } || _importIconWork is { IsCompleted: false } ||
+            _windowsStartPreparation is { IsCompleted: false } ||
             _nativeRefreshes.Values.Any(task => !task.IsCompleted) || _nativeCacheReads.Values.Any(task => !task.IsCompleted);
         return (busy || images.Busy || start.Busy, Math.Max(images.LastActivity, start.LastActivity));
     }

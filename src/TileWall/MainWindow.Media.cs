@@ -81,16 +81,17 @@ public sealed partial class MainWindow
                     ? member.TargetInput : _session.ManagedEntryPath(member) ?? member.SourceShortcutPath ?? member.TargetInput);
             try
             {
-                if (await _images.PrepareAutomaticIconSeriesAsync(member, entry, width, height) is not { } prepared) continue;
-                if (useWelcomeIconDefaults && !previous.ContainsKey(member.Id) && member.ImageDisplay == new MemberImageDisplay())
+                var initializeDisplay = useWelcomeIconDefaults && !previous.ContainsKey(member.Id) &&
+                    member.ImageDisplay == new MemberImageDisplay();
+                if (await _images.PrepareAutomaticIconSeriesAsync(member, entry, width, height,
+                        measureEdgeFit: initializeDisplay) is not { } prepared) continue;
+                if (initializeDisplay)
                 {
-                    // Only the authored welcome proposal opts in. This is the same
-                    // successful preparation, not a retry or a rule for user-created IDs.
-                    var initialized = MemberPresentationRules.ApplyAutomaticImageDefaults(member, prepared.Series, width, height);
+                    var initialized = WallImageService.ApplyPreparedAutomaticIcon(member, prepared, width, height);
                     images[member.Id] = initialized.Images;
                     welcomeDisplays[member.Id] = initialized.ImageDisplay;
                 }
-                else images[member.Id] = member.Images with { IconSeries = prepared.Series };
+                else images[member.Id] = member.Images with { IconSeries = prepared.Series, FollowedIcon = prepared.FollowedIcon };
                 foreach (var asset in prepared.Assets) assets.TryAdd(asset.Reference.Sha256, asset);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
@@ -121,7 +122,8 @@ public sealed partial class MainWindow
         var assets = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
-            if (!binding.StillCurrent() || !members.TryGetValue(binding.Member.Id, out var current) ||
+            if (!binding.StillCurrent() || binding.Prepared.SourceStillCurrent?.Invoke() == false ||
+                !members.TryGetValue(binding.Member.Id, out var current) ||
                 !PuzzlePresentationCoordinator.CanBindPreparedAutomaticSeries(binding.Member, current)) continue;
             accepted.Add(current.Id, binding.Prepared);
             foreach (var asset in binding.Prepared.Assets)
@@ -133,7 +135,8 @@ public sealed partial class MainWindow
         }
         if (accepted.Count == 0) return (true, null);
         WallMember Map(WallMember member) => accepted.TryGetValue(member.Id, out var prepared)
-            ? member with { Images = member.Images with { IconSeries = prepared.Series } } : member;
+            ? member with { Images = member.Images with
+                { IconSeries = prepared.Series, FollowedIcon = prepared.FollowedIcon } } : member;
         var next = document with
         {
             Generation = checked(document.Generation + 1),

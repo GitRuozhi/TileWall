@@ -26,9 +26,10 @@ public sealed partial class MainWindow
         _persistencePending && !_backgroundPersistencePending && !_interactivePersistencePending;
     private bool PersistenceWriteBlocked => _persistencePending || _persistenceAdmissionClosed || _openingWall;
     private bool LayoutMutationBlocked => PersistenceWriteBlocked || _userMutationReservations != 0;
-    private bool CanAcceptBackgroundWrite => !PersistenceWriteBlocked && _userMutationReservations == 0 &&
+    private bool CanAcceptBackgroundWrite => CanAcceptFollowedIconWrite && AppWindow.IsVisible;
+    private bool CanAcceptFollowedIconWrite => !PersistenceWriteBlocked && _userMutationReservations == 0 &&
         !_modal && !_resizing && !WallPointerGestureActive && !WallTitleEditActive &&
-        !_viewBlocked && _hasDocument && !_windowClosing && !ShutdownStarted && AppWindow.IsVisible;
+        !_viewBlocked && _hasDocument && !_windowClosing && !ShutdownStarted;
     internal bool PersistenceBusy => PersistenceInteractionBlocked;
     internal void TraceExit(string stage) => TraceInput("Exit " + stage);
     internal bool PersistenceMutationBlocked =>
@@ -79,7 +80,8 @@ public sealed partial class MainWindow
         IReadOnlyDictionary<string, string>? expectedEntrySha256 = null,
         IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool background = false,
         bool useWelcomeIconDefaults = false, bool allowInteraction = false, bool layoutDrop = false,
-        ImportOperation? importOperation = null, bool initializeRecentSeeds = false, bool prepareFormalMedia = true)
+        ImportOperation? importOperation = null, bool initializeRecentSeeds = false, bool prepareFormalMedia = true,
+        bool followedIconRefresh = false)
     {
         Task<string?> Reject(string error, string reason)
         {
@@ -87,7 +89,9 @@ public sealed partial class MainWindow
             settle?.Invoke(error);
             return Task.FromResult<string?>(error);
         }
-        if (PersistenceWriteBlocked || background && !CanAcceptBackgroundWrite) return Reject(ProductStrings.Get("Wall.SettingsSaving"), "Admission");
+        if (PersistenceWriteBlocked || background && !(followedIconRefresh
+            ? CanAcceptFollowedIconWrite : CanAcceptBackgroundWrite))
+            return Reject(ProductStrings.Get("Wall.SettingsSaving"), "Admission");
         if (_viewBlocked) return Reject(ProductStrings.Get("Wall.ViewBlocked"), "ViewBlocked");
         var fit = WallViewportPolicy.Validate(proposal, RecoverableViewportBudget(proposal.Document.Settings), _metrics);
         if (fit.Proposal is null) return Reject(ViewportFailure(fit), fit.Rejection.ToString());
@@ -123,7 +127,8 @@ public sealed partial class MainWindow
             var media = prepareMedia
                 ? await PrepareFormalMediaAsync(proposal, changes, Scale, useWelcomeIconDefaults)
                 : (Proposal: proposal, Assets: Array.Empty<PreparedMediaAsset>());
-            var assets = prepareMedia ? AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia) : null;
+            var assets = prepareMedia || preparedMedia is { Count: > 0 }
+                ? AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia) : null;
             result = await _session.CommitAsync(media.Proposal, changes, assets, expectedEntrySha256, managedGalleries,
                 deferResourceReclamation: layoutDrop, initializeRecentSeeds: initializeRecentSeeds);
             if (layoutDrop && result.Committed && !result.NeedsCleanup) _reclamationRequested = true;
@@ -302,6 +307,7 @@ public sealed partial class MainWindow
         await WaitForUserMutationsAsync();
         await DrainPersistenceAsync();
         TraceInput("Shutdown drain-presentations");
+        await StopFollowedIconsAsync();
         await _puzzles.ShutdownAsync();
         await ShutdownMenuStartAsync();
         TraceInput("Shutdown stop-start-menu");

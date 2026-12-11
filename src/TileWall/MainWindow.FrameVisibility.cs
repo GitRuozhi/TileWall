@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         }
         _puzzles.SetDisplayScales(displayScales);
         _puzzles.SetVisibleMembers(visible, animationVisible);
+        ObserveWallIconVisibility(visible);
     }
 
     private void ConnectAnimatedWallFrames()

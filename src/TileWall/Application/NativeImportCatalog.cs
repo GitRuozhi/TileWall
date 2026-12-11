@@ -64,6 +64,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
     private readonly Dictionary<ImportPageSourceKind, int> _skipped = [];
     private readonly Dictionary<ImportPageSourceKind, string> _scopes = [];
     private readonly Dictionary<ImportPageSourceKind, bool> _refreshing = [];
+    private readonly Dictionary<ImportPageSourceKind, bool> _complete = [];
     private readonly Dictionary<ImportPageSourceKind, int> _refreshRequests = [];
     private readonly Dictionary<ImportPageSourceKind, string?> _errors = [];
     private const int CacheVersion = 4, SystemCatalogVersion = 4, AppsCatalogVersion = 6, OtherNativeCatalogVersion = 2;
@@ -77,6 +78,16 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
 
     internal IReadOnlyList<NativeImportEntry> Snapshot(ImportPageSourceKind kind)
     { lock (_sync) return _snapshots.GetValueOrDefault(kind) ?? []; }
+
+    internal (IReadOnlyList<NativeImportEntry> Entries, bool Complete) ObservedApplications()
+    {
+        lock (_sync)
+        {
+            const ImportPageSourceKind kind = ImportPageSourceKind.InstalledApplications;
+            return (_snapshots.GetValueOrDefault(kind) ?? [], _complete.GetValueOrDefault(kind) &&
+                !_refreshing.GetValueOrDefault(kind));
+        }
+    }
 
     internal Task<IReadOnlyList<NativeImportEntry>> CachedAsync(ImportPageSourceKind kind, CancellationToken token) =>
         Task.Run(() => { token.ThrowIfCancellationRequested(); var entries = Cached(kind); token.ThrowIfCancellationRequested(); return entries; }, token);
@@ -99,7 +110,13 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
                 value.Entries.Select(entry => entry.Key).Distinct(StringComparer.Ordinal).Count() == value.Entries.Count)
             {
                 var stale = value.Entries.Select(entry => entry with { Stale = true }).ToArray();
-                lock (_sync) { _snapshots[kind] = stale; _scopes[kind] = scope; }
+                lock (_sync)
+                {
+                    if (_snapshots.TryGetValue(kind, out var current) && _scopes.GetValueOrDefault(kind) == scope) return current;
+                    _snapshots[kind] = stale;
+                    _scopes[kind] = scope;
+                    _complete[kind] = false;
+                }
                 return stale;
             }
         }
@@ -185,6 +202,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
                     notify = !ReferenceEquals(_snapshots.GetValueOrDefault(kind), entries) || _refreshing.GetValueOrDefault(kind) != refreshing ||
                         _skipped.GetValueOrDefault(kind) != skipped || _errors.GetValueOrDefault(kind) != error;
                     _snapshots[kind] = entries; _scopes[kind] = scope;
+                    _complete[kind] = complete && skipped == 0 && error is null;
                     _skipped[kind] = skipped; _refreshing[kind] = refreshing; _errors[kind] = error;
                 }
                 if (notify) changed?.Invoke();

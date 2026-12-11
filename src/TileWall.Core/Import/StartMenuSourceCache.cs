@@ -15,6 +15,7 @@ public sealed record StartMenuCachedSource
     public int? UrlIconIndex { get; init; }
     public string? Company { get; init; }
     public string? FileVersion { get; init; }
+    public bool MsiAdvertised { get; init; }
     public IReadOnlyList<StartMenuDependencyStamp> Dependencies { get; init; } = [];
     public string? IconKey { get; init; }
     public ImportTargetAvailability TargetAvailability { get; init; }

@@ -44,9 +44,9 @@ public static class StartMenuImportPlanner
         if (errors.Count != 0) return Reject(WallRejection.InvalidDocument, string.Join("; ", errors));
         var groups = importedGroups.Where(group => group is not null && group.Members is not null && (group.Members.Count > 0 || group.ReservedRows is > 0)).ToArray();
         if (groups.Length != importedGroups.Count || groups.Length == 0) return Reject(WallRejection.InvalidAction);
-        var automatic = current.Lanes.SelectMany(lane => lane.Groups).FirstOrDefault(group => group.IsRecentlyUsed);
-        if (groups.Any(group => group.IsRecentlyUsed ||
-                automatic is not null && string.Equals(group.Id, automatic.Id, StringComparison.OrdinalIgnoreCase)))
+        var automatic = current.Lanes.SelectMany(lane => lane.Groups).Where(group => group.IsAutomatic)
+            .Select(group => group.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (groups.Any(group => group.IsAutomatic || automatic.Contains(group.Id)))
             return Reject(WallRejection.InvalidAction);
         if (groups.Select(group => group.Id).Distinct(StringComparer.Ordinal).Count() != groups.Length)
             return Reject(WallRejection.DuplicateId);

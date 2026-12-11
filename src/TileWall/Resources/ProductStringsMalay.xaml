@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Pulihkan tajuk automatik</x:String>
   <x:String x:Key="Editor.Initial">Lalai</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Ikon automatik</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Ikut ikon fail EXE yang digunakan untuk melancarkan aplikasi</x:String>
   <x:String x:Key="Editor.Picture">Gambar</x:String>
   <x:String x:Key="Editor.Gallery">Album</x:String>
   <x:String x:Key="Editor.Blur">Kabur</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Kembang kumpulan</x:String>
     <x:String x:Key="MenuStart.Collapse">Kumpul kumpulan</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Kumpulan tanpa nama {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Tiada item baru-baru ini.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Belum ada item yang kerap digunakan.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Skrin tidak boleh memuatkan semua kandungan. Bentangan anda dijaga; tatal ke mana-mana arah untuk mencapainya.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">Skrin telah berubah. Pelarasan semasa tidak disimpan. Bentangan akan disimpan selepas {0} saat stabiliti.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Laras skrin disimpan ({0} lajur × {1} baris).</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Tengah hari</x:String>
     <x:String x:Key="Clock.Afternoon">Petang</x:String>
     <x:String x:Key="Clock.Evening">Malam</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Digunakan baru-baru ini</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Buang kumpulan yang baru digunakan</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Digunakan baru-baru ini</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Kerap digunakan</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Buang kumpulan “Kerap digunakan”</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Kerap digunakan</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Baru sahaja</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Buang kumpulan “Baru sahaja”</x:String>
+    <x:String x:Key="Wall.PinToWall">Semat pada dinding</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Pintasan ini sudah ada pada dinding</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Semak secara automatik untuk kemas kini</x:String>
     <x:String x:Key="Update.Available">Versi baru tersedia!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Buka Microsoft Store</x:String>

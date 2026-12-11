@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Otomatik başlığı geri al</x:String>
   <x:String x:Key="Editor.Initial">Öntanımlı</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Otomatik simge</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Başlatılan EXE dosyasının simgesini takip et</x:String>
   <x:String x:Key="Editor.Picture">Resim</x:String>
   <x:String x:Key="Editor.Gallery">Albüm</x:String>
   <x:String x:Key="Editor.Blur">Bulut</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Grup genişle</x:String>
     <x:String x:Key="MenuStart.Collapse">Grubu daralt</x:String>
     <x:String x:Key="MenuStart.Unnamed">- İsimsiz grup {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Daha yeni bir şey yok.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Henüz sık kullanılan öğe yok.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Ekrana tüm içerik sığmıyor. Düzeniniz korundu. Ekran dışındaki öğelere ulaşmak için kaydırın.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">Ekran değişti. Mevcut ayarlamalar kaydedilmedi. Yapı {0} saniyelik bir istikrardan sonra kaydedilecek.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Ekran ayarlaması kaydedildi ({0} sütun × {1} satır).</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Öğle vakti.</x:String>
     <x:String x:Key="Clock.Afternoon">- İyi akşamlar.</x:String>
     <x:String x:Key="Clock.Evening">Akşam</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Son kullanılanlar</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Son kullanılanlar grubunu kaldır</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Son kullanılanlar</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Sık kullanılanlar</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Sık kullanılanlar grubunu kaldır</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Sık kullanılanlar</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Az önce</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Az önce grubunu kaldır</x:String>
+    <x:String x:Key="Wall.PinToWall">Duvara sabitle</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Bu başlatma kısayolu zaten duvarda</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Güncellemeler için otomatik olarak bak</x:String>
     <x:String x:Key="Update.Available">Yeni sürüm mevcut!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Microsoft Store'u Aç</x:String>

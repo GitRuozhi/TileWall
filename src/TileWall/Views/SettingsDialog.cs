@@ -531,7 +531,9 @@ internal sealed class SettingsDialog : IWallDialogSession
         _reset.Click += (_, _) =>
         {
             if (_refreshing || _busy) return;
-            CancelHotKeyRecordings(); _pending = ApplyAsync(new WallSettings(), restoreDefaults: true);
+            CancelHotKeyRecordings();
+            _pending = ApplyAsync(new WallSettings
+                { RecentlyAddedGroupInitialized = _state.Settings.RecentlyAddedGroupInitialized }, restoreDefaults: true);
         };
         _contextMenu.Toggled += (_, _) =>
         {

@@ -73,6 +73,7 @@ public static class WallJson
         if (document.SchemaVersion == 4 && document.EnumerateOwnedMembers().Any(member => member.Images.IconSeries is not null))
             throw new JsonException("Automatic icon series require the current wall schema.");
         if (document.SchemaVersion < 6 && (!document.Settings.ActivateTaskbar || document.Settings.LayoutLocked ||
+            document.Settings.RecentlyAddedGroupInitialized ||
             document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.ReservedRows is not null)))
             throw new JsonException("Taskbar activation and reserved layout geometry require the current wall schema.");
         if (document.SchemaVersion < 6 && document.EnumerateOwnedMembers().Any(member => member is CalendarMember))

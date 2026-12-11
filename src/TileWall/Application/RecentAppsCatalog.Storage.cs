@@ -1,0 +1,110 @@
+using System.Text.Json;
+using TileWall.Core.Configuration;
+using TileWall.Core.Shell;
+using TileWall.Core.Storage;
+
+namespace TileWall.ApplicationModel;
+
+internal sealed partial class RecentAppsCatalog
+{
+    private const int CacheVersion = 2;
+    private const int MaximumRecordCount = 50000;
+    private const int MaximumFileBytes = 16 * 1024 * 1024;
+
+    private Snapshot ReadSnapshot()
+    {
+        try
+        {
+            var paths = new WallStoragePaths(new LocalFileStore(), _dataRoot);
+            var path = paths.Under("Cache", "RecentApps", "index.json");
+            paths.Guard(path);
+            if (!File.Exists(path)) return EmptySnapshot();
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length is < 1 or > MaximumFileBytes) return EmptySnapshot();
+            var saved = JsonSerializer.Deserialize<Snapshot>(stream);
+            paths.Guard(path);
+            if (saved is { Version: 1 or CacheVersion, Packages.Length: <= MaximumRecordCount, Desktop.Length: <= MaximumRecordCount } &&
+                saved.Packages.All(item => item is not null && ValidRequiredText(item.AppId) && ValidRequiredText(item.Family) &&
+                    ValidRequiredText(item.FullName) && ParseVersion(item.Version) is not null) &&
+                saved.Desktop.All(item => item is { Registration: { } registration } &&
+                    RegistrationRoots.Contains(registration.Root) && ValidRequiredText(registration.Subkey) &&
+                    ValidRequiredText(registration.DisplayName)) &&
+                saved.Packages.Select(item => item.AppId).Distinct(IdentityComparer).Count() == saved.Packages.Length &&
+                saved.Desktop.Select(item => item.Registration.Key).Distinct(IdentityComparer).Count() == saved.Desktop.Length)
+            {
+                if (saved.Version == CacheVersion) return saved;
+                // In v1 RecentAt was a discovery timestamp. Keep the install identities and
+                // versions, and let Windows history re-establish the recent events.
+                return saved with
+                {
+                    Packages = saved.Packages.Select(item => item with { RecentAt = null }).ToArray(),
+                    Desktop = saved.Desktop.Select(item => item with { RecentAt = null }).ToArray(),
+                };
+            }
+        }
+        catch (Exception ex) when (SourceReadFailure(ex) || ex is JsonException)
+        { AppLog.Warn("RecentApps", $"Install snapshot rebuild required: {ex.GetType().Name}"); }
+        return EmptySnapshot();
+    }
+
+    private bool TrySaveSnapshot(Snapshot snapshot)
+    {
+        string? temporary = null;
+        try
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot);
+            if (bytes.Length > MaximumFileBytes) return false;
+            var paths = new WallStoragePaths(new LocalFileStore(), _dataRoot);
+            var path = paths.Under("Cache", "RecentApps", "index.json");
+            paths.Guard(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            paths.Guard(path);
+            temporary = paths.Under("Cache", "RecentApps", Guid.NewGuid().ToString("N") + ".tmp");
+            paths.Guard(temporary);
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+            paths.Guard(temporary);
+            paths.Guard(path);
+            File.Move(temporary, path, overwrite: true);
+            temporary = null;
+            return true;
+        }
+        catch (Exception ex) when (SourceReadFailure(ex))
+        { AppLog.Warn("RecentApps", $"Install snapshot write deferred: {ex.GetType().Name}"); }
+        finally
+        {
+            if (temporary is not null)
+                try
+                {
+                    new WallStoragePaths(new LocalFileStore(), _dataRoot).Guard(temporary);
+                    File.Delete(temporary);
+                }
+                catch (Exception ex) when (SourceReadFailure(ex)) { }
+        }
+        return false;
+    }
+
+    private static bool ValidRequiredText(string? value) => value is { Length: > 0 and <= 32768 } && !value.Contains('\0');
+
+    private static Snapshot DropExpired(Snapshot snapshot, DateTimeOffset now)
+    {
+        var cutoff = now - Retention;
+        var desktop = snapshot.Desktop.Select(item => item.RecentAt <= cutoff || item.RecentAt > now
+            ? item with { RecentAt = null } : item).ToArray();
+        var packages = snapshot.Packages.Select(item => item.RecentAt <= cutoff || item.RecentAt > now
+            ? item with { RecentAt = null } : item).ToArray();
+        return snapshot with { Desktop = desktop, Packages = packages };
+    }
+
+    private static bool SameSnapshot(Snapshot? left, Snapshot right) => left is not null &&
+        left.Version == right.Version && left.PackagesReady == right.PackagesReady && left.DesktopReady == right.DesktopReady &&
+        left.Packages.SequenceEqual(right.Packages) && left.Desktop.SequenceEqual(right.Desktop);
+
+    private static Snapshot EmptySnapshot() => new(CacheVersion, false, false, [], []);
+
+    private sealed record Snapshot(int Version, bool PackagesReady, bool DesktopReady,
+        PackageObservation[] Packages, DesktopObservation[] Desktop);
+}

@@ -84,7 +84,7 @@ public sealed partial class WallStore
                     var launchFacts = CheckActiveEntries(document!);
                     TryReclaimUnreferencedResources();
                     return OpenResult(WallOpenStatus.Loaded, document) with
-                    { ManifestSha256 = manifestSha256, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
+                    { ManifestSha256 = manifestSha256, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
                 }
                 if (!UserDataManifest.IsSupportedFormatVersion(previous.Schema) || !TryReadDocument(_paths.Previous, out var prior, out _))
                     return OpenResult(WallOpenStatus.CorruptBlocked, null, $"Invalid primary: {error}");
@@ -139,16 +139,16 @@ public sealed partial class WallStore
             _files.Move(temp, _paths.Config, overwrite: false);
             try { _files.DeleteDirectory(stage); }
             catch (Exception cleanup) when (IsStorageError(cleanup))
-            { return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; staging cleanup remains: " + cleanup.Message) with { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities }; }
+            { return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; staging cleanup remains: " + cleanup.Message) with { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys }; }
             return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes)) with
-            { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
+            { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
         }
         catch (Exception ex) when (IsStorageError(ex))
         {
             // A replace implementation may report failure after having installed the new manifest.
             if (snapshot is not null && TryConfigHash() == Hash(snapshot.ManifestBytes))
                 return OpenResult(WallOpenStatus.Loaded, ReadSnapshotDocument(snapshot.ManifestBytes), "Initialized; cleanup remains: " + ex.Message) with
-                { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
+                { ManifestSha256 = Hash(snapshot.ManifestBytes), LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
             try
             {
                 if (_files.Exists(_paths.Config)) return OpenResult(WallOpenStatus.RecoveryBlocked, null, ex.Message, OpenBlockReason(ex, WallOpenBlockReason.RecoveryMaterials));
@@ -202,7 +202,7 @@ public sealed partial class WallStore
                         ? null : old.GetValueOrDefault(changed.MemberId)?.Entry;
             var sanitizedCandidate = ReplaceEntries(candidate, provisional);
             var errors = Validate(sanitizedCandidate).ToList();
-            if (errors.Count == 0 && ChangesRecentlyUsedGroupKind(current, sanitizedCandidate))
+            if (errors.Count == 0 && ChangesAutomaticGroupKind(current, sanitizedCandidate))
                 errors.Add("RECENTLY_USED_GROUP_STRUCTURE");
             if (current.Generation == long.MaxValue || candidate.Generation != current.Generation + 1)
                 errors.Add("GENERATION");
@@ -615,13 +615,13 @@ public sealed partial class WallStore
         if (installed.Error is not null)
             return FinishFailedInstall(installed, commitId, stageDir, materialDir, journal, timings,
                 () => CommitResult(WallCommitStatus.CommittedNeedsCleanup, committedDocument, installed.Error.Message) with
-                { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities });
+                { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys });
         WallCommitStatus cleanupStatus;
         using (timings?.Measure("store.transactionCleanup"))
             cleanupStatus = CleanupAfterCommit(journal, deferResourceReclamation, timings);
         return CommitResult(cleanupStatus, committedDocument,
             cleanupStatus == WallCommitStatus.CommittedNeedsCleanup ? "Committed; cleanup needs attention." : null) with
-        { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities };
+        { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts!.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
     }
 
     private readonly record struct InstallTransactionResult(bool IntentPublished, bool Committed, bool Blocked, Exception? Error);
@@ -1370,12 +1370,12 @@ public sealed partial class WallStore
             var cleanup = CleanupAfterCommit(journal);
             return OpenResult(WallOpenStatus.RecoveredPrevious, committedDocument,
                 cleanup == WallCommitStatus.CommittedNeedsCleanup ? "Recovered; cleanup remains." : null) with
-            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
+            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
         }
         if (installed.Committed)
             return OpenResult(WallOpenStatus.RecoveredPrevious, committedDocument,
                 $"Recovered; cleanup remains: {installed.Error.Message}") with
-            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities };
+            { ManifestSha256 = journal.NewHash, LaunchCommands = launchFacts.Commands, LaunchIdentities = launchFacts.Identities, AppsFolderLaunchKeys = launchFacts.AppsFolderKeys };
         if (!installed.Blocked)
         {
             try
@@ -1658,18 +1658,15 @@ public sealed partial class WallStore
         document.InactiveMembers.All(m => m is not null) && document.Lanes.All(l => l?.Groups is not null &&
             l.Groups.All(g => g?.Members is not null && g.Members.All(m => m is not null)));
 
-    private static bool ChangesRecentlyUsedGroupKind(WallDocument current, WallDocument candidate)
+    private static bool ChangesAutomaticGroupKind(WallDocument current, WallDocument candidate)
     {
         var before = current.Lanes.SelectMany(lane => lane.Groups);
         var after = candidate.Lanes.SelectMany(lane => lane.Groups);
         return ChangesKind(before, after) || ChangesKind(after, before);
 
-        static bool ChangesKind(IEnumerable<StartGroup> one, IEnumerable<StartGroup> other)
-        {
-            var marker = one.FirstOrDefault(group => group.IsRecentlyUsed);
-            return marker is not null && other.Any(group => !group.IsRecentlyUsed &&
-                string.Equals(group.Id, marker.Id, StringComparison.OrdinalIgnoreCase));
-        }
+        static bool ChangesKind(IEnumerable<StartGroup> one, IEnumerable<StartGroup> other) => one
+            .Where(group => group.IsAutomatic).Any(marker => other.Any(group => group.Kind != marker.Kind &&
+                string.Equals(group.Id, marker.Id, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static Dictionary<string, WallMember> Members(WallDocument document) =>

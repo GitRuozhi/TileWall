@@ -98,6 +98,8 @@ public sealed partial class WallSurface : Canvas
 
     public WallGeometry? Geometry { get; private set; }
     public event Action<string>? MemberInvoked;
+    internal event Action<string>? MemberPinRequested;
+    internal Func<WallMember, bool?>? CanPinMember { get; set; }
     public event Action<string>? MemberEditRequested;
     public event Action<string>? MemberRemoveRequested;
     public event Action<string>? MemberAdminRequested;
@@ -497,7 +499,7 @@ public sealed partial class WallSurface : Canvas
             node = VisualTreeHelper.GetParent(node))
             if (node is TextBox) return;
         var hit = Hit(e.GetPosition(this));
-        if (hit.MemberId is not null || !hit.GroupHandle || hit.GroupId is null || hit.GroupId == _recentGroupId) return;
+        if (hit.MemberId is not null || !hit.GroupHandle || hit.GroupId is null || IsAutomaticGroup(hit.GroupId)) return;
         BeginGroupTitleEdit(hit.GroupId);
         e.Handled = true;
     }
@@ -902,7 +904,7 @@ public sealed partial class WallSurface : Canvas
         }
         var position = e.GetPosition(this);
         var hit = Hit(position);
-        var ordinaryGroupId = hit.GroupId == _recentGroupId ? null : hit.GroupId;
+        var ordinaryGroupId = IsAutomaticGroup(hit.GroupId) ? null : hit.GroupId;
         var lane = _document is null ? 0 : Math.Max(0,
             (int)Math.Floor((position.X - _metrics.Margin) /
                 (_metrics.LaneWidth + _metrics.ColumnGap)));
@@ -921,6 +923,8 @@ public sealed partial class WallSurface : Canvas
                     _searchId is null, "Search.Duplicate"),
                 MenuAction.NewRecentlyUsedGroup when _recentGroupId is null =>
                     new(() => NewRecentlyUsedGroupRequested?.Invoke(lane)),
+                MenuAction.NewRecentlyAddedGroup when _recentlyAddedGroupId is null =>
+                    new(() => NewRecentlyAddedGroupRequested?.Invoke(lane)),
                 MenuAction.Import => new(() => ImportRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.Settings => new(() => SettingsRequested?.Invoke(), LogClick: true),
                 _ => null,
@@ -951,9 +955,9 @@ public sealed partial class WallSurface : Canvas
             CornerRadius = WallCorners,
             Tag = $"title:{group.Id}",
         };
-        AutomationProperties.SetName(title, group.IsRecentlyUsed ? GroupTitle(group) :
+        AutomationProperties.SetName(title, group.IsAutomatic ? GroupTitle(group) :
             string.IsNullOrEmpty(group.Title) ? ProductStrings.Get("Wall.EditUntitledGroup") : string.Format(ProductStrings.Get("Wall.EditGroup"), group.Title));
-        if (!group.IsRecentlyUsed) ConnectTitleRenameInput(title, group.Id);
+        if (!group.IsAutomatic) ConnectTitleRenameInput(title, group.Id);
         MenuFlyout? groupMenu = null;
         title.ContextRequested += (sender, args) =>
         {
@@ -964,10 +968,13 @@ public sealed partial class WallSurface : Canvas
                 settings?.HiddenGroupMenuActions ?? MenuAction.None, settings?.ShowUnavailableControls == true,
                 item => item.Id switch
                 {
-                    MenuAction.RenameGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => BeginGroupTitleEdit(group.Id))),
-                    MenuAction.EditGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => GroupEditRequested?.Invoke(group.Id)), group.Members.Count > 0),
-                    MenuAction.UnpinGroup when !group.IsRecentlyUsed => new(() => RunAfterMenu(() => GroupUnpinRequested?.Invoke(group.Id)), group.Members.Count > 0),
+                    MenuAction.RenameGroup when !group.IsAutomatic => new(() => RunAfterMenu(() => BeginGroupTitleEdit(group.Id))),
+                    MenuAction.EditGroup when !group.IsAutomatic => new(() => RunAfterMenu(() => GroupEditRequested?.Invoke(group.Id)), group.Members.Count > 0),
+                    MenuAction.UnpinGroup when !group.IsAutomatic => new(() => RunAfterMenu(() => GroupUnpinRequested?.Invoke(group.Id)), group.Members.Count > 0),
                     MenuAction.RemoveRecentlyUsedGroup when group.IsRecentlyUsed =>
+                        new(() => RunAfterMenu(() => RemoveRecentlyUsedGroupRequested?.Invoke(group.Id)),
+                            settings?.LayoutLocked != true, settings?.LayoutLocked == true ? "Wall.LayoutLocked" : null),
+                    MenuAction.RemoveRecentlyAddedGroup when group.Kind == StartGroupKind.RecentlyAdded =>
                         new(() => RunAfterMenu(() => RemoveRecentlyUsedGroupRequested?.Invoke(group.Id)),
                             settings?.LayoutLocked != true, settings?.LayoutLocked == true ? "Wall.LayoutLocked" : null),
                     _ => null,
@@ -1000,7 +1007,7 @@ public sealed partial class WallSurface : Canvas
         title.PointerCanceled += (_, _) => { hovering = false; focused = false; UpdateGroupFeedback(); };
         title.PointerCaptureLost += (_, _) => { hovering = false; focused = false; UpdateGroupFeedback(); };
         grid.Children.Add(title);
-        if (group.IsRecentlyUsed) return grid;
+        if (group.IsAutomatic) return grid;
         var editor = new TextBox
         {
             Text = group.Title ?? string.Empty,
@@ -1152,7 +1159,8 @@ public sealed partial class WallSurface : Canvas
         {
             args.Handled = true;
             if (canOpen?.Invoke() == false) return;
-            var recent = recentlyUsed ? ReadRecentItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) : null;
+            var recent = recentlyUsed ? ReadRecentItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) ??
+                ReadRecentlyAddedItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) : null;
             if (recentlyUsed && recent is null) return;
             // Project before showing so an empty menu stays closed.
             var menu = CreateMemberContextMenu(recent?.Source ?? member, recent);
@@ -1191,7 +1199,9 @@ public sealed partial class WallSurface : Canvas
 
         WallMenuCommand? ResolveCommand(WallMenuItemDefinition item)
         {
-            if (recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
+            if (item.Id == MenuAction.PinToWall && CanPinMember?.Invoke(member) is { } canPin)
+                return new(() => MemberPinRequested?.Invoke(id), canPin, canPin ? null : "Wall.AlreadyPinned");
+            if (recent?.IsRecentlyAdded == true || recent?.IsSeed == true && item.Id is not (MenuAction.Admin or MenuAction.Location)) return null;
             if (item.Size is { } size)
                 return member is TileMember or SearchMember or ClockMember or CalendarMember or WeatherMember
                     ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;

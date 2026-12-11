@@ -102,7 +102,7 @@ public sealed partial class WallImageService
     private async Task<Prepared> PrepareAutomaticSharedAsync(string? source, int width, int height,
         AutomaticSourceSnapshot snapshot, CancellationToken token)
     {
-        var key = ManagedImageCache.Key($"automatic-v9|{snapshot.Stamp}|{width}x{height}|BGRA8-premultiplied");
+        var key = AutomaticPixelKey(snapshot.Stamp, width, height);
         if (snapshot.CacheAllowed && TryGetCached(key, out var cached)) return cached;
         if (!snapshot.CacheAllowed)
             return await StartUnsharedAutomaticAsync(source, width, height, snapshot, key, token).ConfigureAwait(false);

@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Restore automatic title</x:String>
   <x:String x:Key="Editor.Initial">Default</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Automatic icon</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Follow the launch executable's icon</x:String>
   <x:String x:Key="Editor.Picture">Picture</x:String>
   <x:String x:Key="Editor.Gallery">Album</x:String>
   <x:String x:Key="Editor.Blur">Blur</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Expand group</x:String>
     <x:String x:Key="MenuStart.Collapse">Collapse group</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Unnamed group {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">No recent items yet.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">No frequently used items yet.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">The screen cannot fit all content. Your layout is preserved; scroll in either direction to reach it.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">The screen has changed. The current adjustment is unsaved. The layout will be saved after {0} seconds of stability.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Screen adjustment saved ({0} columns × {1} rows).</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Midday</x:String>
     <x:String x:Key="Clock.Afternoon">Afternoon</x:String>
     <x:String x:Key="Clock.Evening">Evening</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Recently used</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Remove recently used group</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Recently used</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Frequently used</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Remove frequently used group</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Frequently used</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Just now</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Remove the Just now group</x:String>
+    <x:String x:Key="Wall.PinToWall">Pin to wall</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">This launch entry is already on the wall</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Automatically check for updates</x:String>
     <x:String x:Key="Update.Available">New version available!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Open Microsoft Store</x:String>

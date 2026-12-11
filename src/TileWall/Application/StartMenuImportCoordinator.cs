@@ -19,8 +19,9 @@ internal sealed class StartMenuImportCoordinator
     private readonly ILnkFileService _links;
     private readonly CancellationTokenSource _lifetime = new();
     private StartMenuCatalogSnapshot _snapshot = new();
-    private Task? _initialize, _refresh, _startup, _stop;
-    private bool _stopping, _startupScheduled, _refreshAgain, _refreshActive;
+    private Task? _initialize, _refresh, _stop;
+    private TaskCompletionSource? _factsReady, _nextFactsReady;
+    private bool _stopping, _refreshAgain, _refreshActive;
     private long _refreshEpoch;
     private long _lastActivity;
 
@@ -29,7 +30,7 @@ internal sealed class StartMenuImportCoordinator
         get
         {
             lock (_sync)
-                return (_startup is { IsCompleted: false } || _refresh is { IsCompleted: false } ||
+                return (_refresh is { IsCompleted: false } ||
                     _initialize is { IsCompleted: false }, _lastActivity);
         }
     }
@@ -43,29 +44,11 @@ internal sealed class StartMenuImportCoordinator
     }
 
     public event Action? Changed;
+    public Func<CancellationToken, Task>? YieldBackgroundAsync { get; set; }
     public Func<StartMenuCachedSource, string, CancellationToken, Task<string?>>? IconPrepare { get; set; }
     public StartMenuCatalogSnapshot Snapshot { get { lock (_sync) return _snapshot; } }
 
     public string IconsDirectory(StartMenuCandidate candidate) => Path.Combine(_dataRoot, "Cache", "Images", "Icons", "Packages");
-
-    public void ScheduleStartupRefresh()
-    {
-        lock (_sync)
-        {
-            if (_stopping || _startupScheduled) return;
-            _startupScheduled = true;
-            _startup = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(45), _lifetime.Token).ConfigureAwait(false);
-                    await RequestRefreshAsync().ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { }
-                finally { lock (_sync) _lastActivity = Stopwatch.GetTimestamp(); }
-            });
-        }
-    }
 
     public Task ReadCachedAsync()
     {
@@ -81,6 +64,17 @@ internal sealed class StartMenuImportCoordinator
     }
 
     /// <summary>The returned task belongs to the primary session. A page cancels only its own WaitAsync/subscription.</summary>
+    public Task RequestFactsAsync(bool afterCurrent = false)
+    {
+        lock (_sync)
+        {
+            var full = RequestRefreshAsync(afterCurrent);
+            if (afterCurrent && _refreshAgain && !_stopping)
+                return (_nextFactsReady ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            return _factsReady?.Task ?? full;
+        }
+    }
+
     public Task RequestRefreshAsync(bool afterCurrent = false)
     {
         lock (_sync)
@@ -92,26 +86,37 @@ internal sealed class StartMenuImportCoordinator
                 return running;
             }
             _refreshActive = true;
+            var factsReady = _factsReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var epoch = ++_refreshEpoch;
             return _refresh = Task.Run(async () =>
             {
                 try
                 {
-                    do
+                    while (true)
                     {
-                        await RefreshAsync().ConfigureAwait(false);
+                        await RefreshAsync(factsReady).ConfigureAwait(false);
+                        factsReady.TrySetResult();
                         lock (_sync)
                         {
                             if (_stopping || !_refreshAgain) { _refreshActive = false; return; }
                             _refreshAgain = false;
+                            factsReady = _factsReady = _nextFactsReady ?? new(TaskCreationOptions.RunContinuationsAsynchronously);
+                            _nextFactsReady = null;
                         }
-                    } while (true);
+                    }
                 }
                 finally
                 {
+                    factsReady.TrySetResult();
                     lock (_sync)
                     {
-                        if (_refreshEpoch == epoch) _refreshActive = false;
+                        if (_refreshEpoch == epoch)
+                        {
+                            _refreshActive = false;
+                            _refreshAgain = false;
+                            _nextFactsReady?.TrySetResult();
+                            _nextFactsReady = null;
+                        }
                         _lastActivity = Stopwatch.GetTimestamp();
                     }
                 }
@@ -134,7 +139,7 @@ internal sealed class StartMenuImportCoordinator
             if (_stop is not null) return _stop;
             _stopping = true;
             _lifetime.Cancel();
-            var pending = new[] { _initialize, _refresh, _startup }.OfType<Task>().ToArray();
+            var pending = new[] { _initialize, _refresh }.OfType<Task>().ToArray();
             return _stop = DrainAsync(pending);
         }
     }
@@ -225,7 +230,7 @@ internal sealed class StartMenuImportCoordinator
                 Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase);
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(TaskCompletionSource factsReady)
     {
         var token = _lifetime.Token;
         var elapsed = Stopwatch.StartNew();
@@ -269,6 +274,9 @@ internal sealed class StartMenuImportCoordinator
                         source = sameContent ? cached! with { Candidate = candidate, Stale = false, SourceSha256 = bytes.Sha256 } :
                             await StartMenuImportPreparation.PrepareSourceAsync(_executor, candidate, bytes.Bytes,
                                 bytes.Sha256, _identities, _links, token).ConfigureAwait(false);
+                        // SLDF_HAS_DARWINID in the Shell link header identifies Installer shortcuts.
+                        source = source with { MsiAdvertised = candidate.Kind == EntryKind.Lnk && bytes.Bytes.Length >= 24 &&
+                            (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes.Bytes.AsSpan(20, 4)) & 0x1000) != 0 };
                         var before = DependencyStamps(source);
                         var dependenciesChanged = !sameContent || !before.SequenceEqual(source.Dependencies);
                         if (dependenciesChanged)
@@ -319,7 +327,7 @@ internal sealed class StartMenuImportCoordinator
                 }
                 token.ThrowIfCancellationRequested();
                 observed.Add(source);
-                if (source.Identity is not null && source.ErrorCode is null && source.IconKey is null)
+                if (source.Identity is not null && source.ErrorCode is null && !HasPreparedIcon(source))
                     icons.Add((observed.Count - 1, source));
                 if (observed.Count == 1 || progress.ElapsedMilliseconds >= 150)
                 {
@@ -333,12 +341,15 @@ internal sealed class StartMenuImportCoordinator
             var factsReadyMs = elapsed.Elapsed.TotalMilliseconds;
             Publish(facts);
             TryWriteIndex(facts);
+            factsReady.TrySetResult();
             // The whole candidate list is already usable. Native icon preparation may complete progressively.
             if (IconPrepare is { } prepareIcon)
             {
                 foreach (var (index, source) in icons)
                 {
                     token.ThrowIfCancellationRequested();
+                    lock (_sync) { if (_refreshAgain) break; }
+                    if (YieldBackgroundAsync is { } yieldBackground) await yieldBackground(token).ConfigureAwait(false);
                     try
                     {
                         var directory = IconsDirectory(source.Candidate);
@@ -370,6 +381,9 @@ internal sealed class StartMenuImportCoordinator
             Publish(Snapshot with { Refreshing = false, IconPreparing = false, ErrorCode = "RefreshFailed" });
         }
     }
+
+    private bool HasPreparedIcon(StartMenuCachedSource source) => StartMenuSourceCache.IsHash(source.IconKey) &&
+        File.Exists(Path.Combine(IconsDirectory(source.Candidate), source.IconKey!, "manifest.json"));
 
     private void PublishProgress(StartMenuCatalogSnapshot previous, StartMenuScanResult scan, List<StartMenuCachedSource> observed,
         bool iconPreparing = false) => Publish(StartMenuSourceCache.Merge(previous, iconPreparing ? scan : scan with

@@ -68,6 +68,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private readonly NumberBox _transparencyInput = CreateTransparencyInput();
     private readonly Slider _transparency = CreateTransparencySlider();
     private readonly Button _autoTitle = new(), _targetBrowse = new(), _targetConfirm = new(), _titleConfirm = new(), _undo = new(), _redo = new();
+    private readonly ToggleButton _followExecutableIcon = new();
     private readonly ToggleButton _draw = new(), _erase = new();
     private readonly List<(ToggleButton Button, string Key, string Glyph)> _actions = [];
     private readonly List<(ToggleButton Button, string Key, int Width, int Height)> _puzzlePresetActions = [];
@@ -92,6 +93,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private TaskCompletionSource? _targetFeedbackFrame;
     private bool _confirmingTarget, _preparingTargetPicker;
     private bool _displayExplicit;
+    private bool _automaticFitRequested;
     private MemberImageDisplay? _displayBeforeDefaultFit;
     private bool _sourceMissing;
     internal bool IsEmptyCreation => _isNew &&
@@ -198,7 +200,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _explicitImageSource = original.Images.Kind != MemberImageSourceKind.Automatic &&
             !FollowsTargetImageSource(original, _originalInput);
         _draft = original with { TargetInput = _originalInput,
-            Images = initialAutomaticSeries is { } prepared ? original.Images with { IconSeries = prepared.Series } : original.Images };
+            Images = initialAutomaticSeries is { } prepared ? original.Images with
+                { IconSeries = prepared.Series, FollowedIcon = prepared.FollowedIcon } : original.Images };
         if (original is PuzzleMember puzzle) _layout = new(puzzle.LocalBounds.Size, puzzle.Partitions);
         if (original is PuzzleMember)
         {
@@ -223,7 +226,11 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         var sourceValue = new Grid { ColumnSpacing = 8 };
         sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sourceValue.Children.Add(_source); Grid.SetColumn(_sourcePath, 1); sourceValue.Children.Add(_sourcePath);
+        Grid.SetColumn(_followExecutableIcon, 2); sourceValue.Children.Add(_followExecutableIcon);
+        Id(_followExecutableIcon, "follow-executable-icon");
+        _followExecutableIcon.Click += (_, _) => RunFieldInput(SelectExecutableIconAsync());
         _sourcePath.VerticalAlignment = VerticalAlignment.Center;
         var right = Form();
         if (detailField is null)
@@ -423,7 +430,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _transparencyInput.ValueChanged += (_, e) => { if (!_refreshing && !double.IsNaN(e.NewValue)) SetTransparency(e.NewValue); };
         _transparency.ValueChanged += (_, e) => { if (!_refreshing) SetTransparency(e.NewValue); };
         _interval.SelectionChanged += (_, _) => { if (!_refreshing && _interval.SelectedIndex >= 0) { _draft = _draft with { RotationInterval = _intervals[_interval.SelectedIndex] }; Changed(); } };
-        _preview.DisplayChanged += display => { _displayExplicit = true; _ratioDirty = false; _draft = _draft with { ImageDisplay = display }; Changed(); RefreshPreview(); EnsurePreviewQuality(); };
+        _preview.DisplayChanged += display => { _displayExplicit = true; _automaticFitRequested = false; _ratioDirty = false; _draft = _draft with { ImageDisplay = display }; Changed(); RefreshPreview(); EnsurePreviewQuality(); };
         _preview.GestureCompleted += EnsurePreviewQuality;
         _dialog.Closing += (_, e) =>
         {
@@ -653,6 +660,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         ActionIcon.SetIcon(_undo, T("Layout.Undo"), ActionIcon.Undo); ActionIcon.SetIcon(_redo, T("Layout.Redo"), ActionIcon.Redo);
         ActionIcon.SetIcon(_draw, T("Layout.Draw"), ActionIcon.Draw); ActionIcon.SetIcon(_erase, T("Layout.Erase"), ActionIcon.Erase);
         SetForegroundNames(_source);
+        ActionIcon.SetIcon(_followExecutableIcon, T("Editor.FollowExecutableIcon"), ActionIcon.Link);
         _backgroundPicker.RefreshStrings();
         var componentType = T("Editor.TypeComponent");
         _memberType.SetItems(new[] { T("Editor.TypeTile"), T("Editor.TypePuzzle"), componentType.Split(['(', '（'])[0].TrimEnd() },
@@ -685,6 +693,11 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (!_targetDirty) _target.Text = LaunchCommandText.Format(_draft.TargetInput, _targetArguments);
         _width.Value = _draft.LocalBounds.Width; _height.Value = _draft.LocalBounds.Height;
         _source.SelectedIndex = _draft.Images.Kind == MemberImageSourceKind.None ? -1 : (int)_draft.Images.Kind;
+        _followExecutableIcon.IsChecked = _draft.Images.FollowedIcon?.Kind == FollowedIconKind.Executable;
+        _followExecutableIcon.IsEnabled = !_targetDirty && !_confirmingTarget && !_pickerBusy && !_saving &&
+            ExecutableIconTarget() is not null;
+        _followExecutableIcon.Visibility = _showUnavailableControls || _followExecutableIcon.IsEnabled
+            ? Visibility.Visible : Visibility.Collapsed;
         if (!_sourceDirty) _sourcePath.Text = _draft.Images.Path ?? string.Empty;
         _sourcePath.Foreground = _sourceMissing ? new SolidColorBrush(Microsoft.UI.Colors.OrangeRed) : null;
         ActionIcon.SetTip(_sourcePath, string.IsNullOrWhiteSpace(_sourcePath.Text) ? null : _sourcePath.Text);
@@ -844,7 +857,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
 
     private bool ApplyDefaultIconFit()
     {
-        if (!UsesInitialIconFit || _draft.Images.IconSeries is not { } series) return false;
+        if (!UsesInitialIconFit || _draft.Images.IconSeries is not { } series ||
+            _preparedAutomaticSeries?.EdgeFitScale is not null) return false;
         if (_defaultIconFitPercent != 100) _displayBeforeDefaultFit ??= _draft.ImageDisplay;
         var (width, height) = InitialIconSize();
         var previous = _draft;
@@ -1002,6 +1016,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     {
         if (!_ratioDirty) return true;
         _displayExplicit = true;
+        _automaticFitRequested = false;
         if (!int.TryParse(_imageRatio.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var percent) || percent is < 1 or > 10000)
         { ShowError(T("Editor.IntegerRatio")); return false; }
         _preview.FinishGesture(notifyCompleted: false); _ratioDirty = false;
@@ -1024,6 +1039,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private void SetDisplayMode(ImageDisplayMode mode)
     {
         _displayExplicit = true;
+        _automaticFitRequested = false;
         _preview.FinishGesture(notifyCompleted: false);
         _ratioDirty = false;
         _draft = _draft with { ImageDisplay = ChangeImageMode(_draft, _frame, PreviewRasterizationScale, mode) };
@@ -1079,6 +1095,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (kind == MemberImageSourceKind.Automatic)
         {
             MarkExplicitImageSource();
+            _automaticFitRequested = true;
             _sourceDirty = false;
             _draft = ApplyDraftImageSource(new MemberImageSource(), applyDefaults: true);
             _previewPath = null; Changed(); RefreshFields(); GallerySourceChanged?.Invoke(); await ReloadCandidatesAsync();
@@ -1114,6 +1131,53 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             completion.TrySetResult();
             if (!_closed && !_previewClosing) RefreshFields();
         }
+    }
+
+    private string? ExecutableIconTarget()
+    {
+        var target = FileLinkTarget(_selectedLink) ?? (!_targetWasConfirmed ? FileLinkTarget(_originalLink) : null)
+            ?? _draft.TargetInput;
+        return target is not null && Path.IsPathFullyQualified(target) &&
+            Path.GetExtension(target).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? target : null;
+    }
+
+    private async Task SelectExecutableIconAsync()
+    {
+        if (_closed || _previewClosing || _targetDirty || ExecutableIconTarget() is not { } executable)
+        { RefreshFields(); return; }
+        var request = BeginRequest(readSource: true);
+        var revision = _sourceRevision;
+        try
+        {
+            var following = _draft.Images.FollowedIcon?.Kind != FollowedIconKind.Executable;
+            var source = new MemberImageSource
+            {
+                FollowedIcon = following ? new(FollowedIconKind.Executable, executable) : null,
+            };
+            var candidate = _draft with { Images = source, ResourceOrigin = MemberResourceOrigin.Local };
+            var metrics = new WallMetrics();
+            var width = Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(candidate.LocalBounds.Width) * PreviewRasterizationScale));
+            var height = Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(candidate.LocalBounds.Height) * PreviewRasterizationScale));
+            var prepared = await _images.PrepareAutomaticIconSeriesAsync(candidate, PreviewTarget(), width, height, request.Token);
+            if (!Active(request.Generation) || revision != _sourceRevision) return;
+            if (prepared is null || prepared.SourceStillCurrent?.Invoke() == false)
+            { ShowError(T("Puzzle.UnavailableImage")); RefreshFields(); return; }
+            MarkExplicitImageSource();
+            _sourceRevision = ++_inputRevision;
+            _sourceDirty = false;
+            _previewPath = null;
+            _draft = WallImageService.ApplyPreparedAutomaticIcon(
+                _draft with { Images = source, Carousel = null }, prepared, width, height, applyDefaults: false);
+            _preparedAutomaticSeries = prepared;
+            Changed(); RefreshFields(); GallerySourceChanged?.Invoke();
+            await ReloadCandidatesAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
+        {
+            if (Active(request.Generation)) { ShowError(T("Puzzle.UnavailableImage")); RefreshFields(); }
+        }
+        finally { EndSourceRead(request.Generation); }
     }
 
     private async Task ReloadCandidatesAsync(PuzzleCandidateResult? cached = null)
@@ -1215,14 +1279,17 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                 int? initialFitPercent = UsesInitialIconFit ? _defaultIconFitPercent : null;
                 var (iconWidth, iconHeight) = initialFitPercent is not null ? InitialIconSize() : (width, height);
                 var prepared = await _images.PrepareAutomaticIconSeriesAsync(requestedMember, target, iconWidth, iconHeight,
-                    request.Token, initialFitPercent: initialFitPercent);
+                    request.Token, initialFitPercent: initialFitPercent,
+                    measureEdgeFit: _automaticFitRequested || _isNew && !_displayExplicit);
                 if (!Active(request.Generation) || sourceRevision != _sourceRevision) return;
                 if (prepared is not null)
                 {
-                    _draft = MemberPresentationRules.ApplyAutomaticImageDefaults(_draft, prepared.Series, width, height,
-                        applyDefaults: _isNew && !_displayExplicit && !UsesInitialIconFit);
+                    if (UsesInitialIconFit && (prepared.EdgeFitScale is not null || _defaultIconFitPercent != 100))
+                        _displayBeforeDefaultFit ??= _draft.ImageDisplay;
+                    _draft = WallImageService.ApplyPreparedAutomaticIcon(_draft, prepared, iconWidth, iconHeight,
+                        applyDefaults: _automaticFitRequested || _isNew && !_displayExplicit, fitPercent: initialFitPercent ?? 100);
+                    _automaticFitRequested = false;
                     _preparedAutomaticSeries = prepared with { Series = _draft.Images.IconSeries! };
-                    ApplyDefaultIconFit();
                     SelectDraftIconFrame();
                     requestedMember = _draft;
                 }
@@ -1376,6 +1443,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             return DeferSave();
         }
         if (!_pending.IsCompleted) return DeferSave();
+        if (_preparedAutomaticSeries?.SourceStillCurrent?.Invoke() == false)
+            return SetPreviewError(T("Puzzle.UnavailableImage"));
         if (_draft.Images.Kind == MemberImageSourceKind.Automatic && _draft.Images.IconSeries is { } selectedSeries &&
             (_preparedAutomaticSeries is not null || !AutomaticIconSeriesRules.SameSelectedFrame(_original.Images.IconSeries, selectedSeries)) &&
             (_frame is null || !AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, selectedSeries)))
@@ -1946,10 +2015,12 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _selectedLink = selectedLink;
         _targetArguments = arguments;
         _targetWasConfirmed = true;
+        _automaticFitRequested = false;
         _preparedAutomaticSeries = null;
         _draft = _draft with { TargetInput = target, SourceShortcutPath = shortcutPath, TargetDisplayName = displayName,
             ResourceOrigin = MemberResourceOrigin.Local,
-            Images = _draft.Images.Kind == MemberImageSourceKind.Automatic ? _draft.Images with { IconSeries = null } : _draft.Images,
+            Images = _draft.Images.Kind == MemberImageSourceKind.Automatic
+                ? _draft.Images with { IconSeries = null, FollowedIcon = null } : _draft.Images,
             Visual = preserveNewerTitle ? _draft.Visual : _draft.Visual with { TitleMode = MemberTitleMode.Automatic, Title = null } };
         Changed(); RefreshFields(); GallerySourceChanged?.Invoke();
         _pending = ApplyTargetSourceAsync(target);
@@ -2121,6 +2192,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private void MarkExplicitImageSource()
     {
         _foregroundActivated = true;
+        _automaticFitRequested = false;
         _draft = _draft with { ResourceOrigin = MemberResourceOrigin.Local };
         _explicitImageSource = true;
         _recognitionAppearanceRevision = _appearanceRevision;

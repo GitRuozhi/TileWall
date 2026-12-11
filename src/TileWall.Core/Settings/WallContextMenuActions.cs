@@ -1,7 +1,7 @@
 namespace TileWall.Core.Settings;
 
 [Flags]
-public enum WallContextMenuActions : uint
+public enum WallContextMenuActions : ulong
 {
     None = 0,
     // These values are stored in the local settings snapshot. Keep assigned bits stable.
@@ -37,4 +37,7 @@ public enum WallContextMenuActions : uint
     NewWeather = 1u << 29,
     WeatherLocation = 1u << 30,
     WeatherTemperatureUnit = 1u << 31,
+    PinToWall = 1ul << 32,
+    NewRecentlyAddedGroup = 1ul << 33,
+    RemoveRecentlyAddedGroup = 1ul << 34,
 }

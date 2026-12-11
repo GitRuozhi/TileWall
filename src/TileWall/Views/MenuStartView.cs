@@ -8,6 +8,7 @@ using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Resources;
+using TileWall.Views.Feedback;
 
 namespace TileWall.Views;
 
@@ -100,8 +101,8 @@ internal sealed class MenuStartView
         var unnamedIndex = 0;
         foreach (var group in groups)
         {
-            var isRecent = group.IsRecentlyUsed;
-            var entries = isRecent ? ReadRecentEntries() :
+            var isRecent = group.IsAutomatic;
+            var entries = isRecent ? ReadRecentEntries(group.Kind) :
                 MemberLayoutOrder.Order(group.Members).Where(member => member.Entry is not null || member is SearchMember).ToArray();
             if (!isRecent && entries.Length == 0) continue;
             var unnamedNumber = !isRecent && string.IsNullOrWhiteSpace(group.Title) ? ++unnamedIndex : 0;
@@ -145,7 +146,7 @@ internal sealed class MenuStartView
             var entryPanel = new StackPanel { Spacing = 0 };
             panel.Children.Add(entryPanel);
             var registeredIcons = new List<(string Id, PuzzleCanvasView Icon)>();
-            var emptyLabel = isRecent ? new TextBlock
+            var emptyLabel = group.IsRecentlyUsed ? new TextBlock
             {
                 Text = ProductStrings.Get("MenuStart.RecentEmpty"),
                 Margin = new Thickness(28, 6, 12, 6),
@@ -199,7 +200,7 @@ internal sealed class MenuStartView
                     }
                     else
                     {
-                        var frame = _surface.ResolveMenuFrame?.Invoke(member.Id);
+                        var frame = FrameFor(member.Id);
                         var icon = WallMemberVisualFactory.CreateMenuIcon(member, frame, _scale());
                         content.Children.Add(icon);
                         if (!_menuIcons.TryGetValue(member.Id, out var rows))
@@ -229,9 +230,15 @@ internal sealed class MenuStartView
                     {
                         _surface.AttachMemberContextMenu(row, member, recentlyUsed: isRecent, canOpen: isRecent ? _canInteract : null);
                         row.Click += (_, _) => { if (_canInteract()) _launch(member.Id); };
-                        AutomationProperties.SetAutomationId(row, (isRecent ? "menu-recently-used-member-" : "menu-member-") + member.Id);
+                        AutomationProperties.SetAutomationId(row, (group.Kind switch
+                        {
+                            StartGroupKind.RecentlyUsed => "menu-recently-used-member-",
+                            StartGroupKind.RecentlyAdded => "menu-recently-added-member-",
+                            _ => "menu-member-",
+                        }) + member.Id);
                         AutomationProperties.SetName(row, label.Text);
-                        WallMemberVisualFactory.SetTargetTooltip(row, member,
+                        if (group.Kind == StartGroupKind.RecentlyAdded) HoverTip.Set(row, label.Text, hoverRegion: Element);
+                        else WallMemberVisualFactory.SetTargetTooltip(row, member,
                             command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element, isTile: false);
                     }
                     entryPanel.Children.Add(row);
@@ -239,9 +246,9 @@ internal sealed class MenuStartView
             }
             updateExpansions.Add(UpdateExpansion);
             UpdateExpansion();
-            if (isRecent) _refreshRecentGroup = () =>
+            if (isRecent) _refreshRecentGroup += () =>
             {
-                var updated = ReadRecentEntries();
+                var updated = ReadRecentEntries(group.Kind);
                 if (entries.SequenceEqual(updated)) return;
                 entries = updated;
                 if (displayedExpanded != true) return;
@@ -261,7 +268,11 @@ internal sealed class MenuStartView
             });
     }
 
-    private WallMember[] ReadRecentEntries() => _surface.ReadRecentItems?.Invoke().Select(item => item.Source).ToArray() ?? [];
+    private WallMember[] ReadRecentEntries(StartGroupKind kind) =>
+        _surface.ReadAutomaticItems(kind).Select(item => item.Source).ToArray();
+
+    private PuzzleFrame? FrameFor(string id) => _surface.ResolveMenuFrame?.Invoke(id) ??
+        _surface.ResolveRecentTransition?.Invoke(id)?.NextFrame;
 
     internal void RefreshRecentlyUsed() => _refreshRecentGroup?.Invoke();
 
@@ -302,7 +313,7 @@ internal sealed class MenuStartView
         var edge = ImagePixelEdge();
         if (_imageEdge == edge) return;
         _imageEdge = edge;
-        foreach (var id in _menuIcons.Keys) UpdateFrame(id, _surface.ResolveMenuFrame?.Invoke(id));
+        foreach (var id in _menuIcons.Keys) UpdateFrame(id, FrameFor(id));
     }
 
     internal void UpdateFrame(string memberId, PuzzleFrame? frame)

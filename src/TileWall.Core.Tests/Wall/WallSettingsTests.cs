@@ -176,7 +176,7 @@ public sealed class WallSettingsTests
 
     [Theory]
     [InlineData(WallContextMenuActions.None, WallContextMenuActions.None)]
-    [InlineData(WallContextMenuActions.Settings, WallContextMenuActions.Edit | (WallContextMenuActions)0x80000000u)]
+    [InlineData(WallContextMenuActions.Settings, WallContextMenuActions.Edit | WallContextMenuActions.PinToWall | (WallContextMenuActions)0x80000000u)]
     [InlineData(WallContextMenuActions.Settings | WallContextMenuActions.MenuHidden, WallContextMenuActions.SizeSmall)]
     public void ContextMenuPreferencesRoundTripInTheLocalSnapshot(WallContextMenuActions hiddenWall,
         WallContextMenuActions hiddenMember)

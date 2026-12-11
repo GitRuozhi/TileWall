@@ -3,4 +3,9 @@ using TileWall.Core.Wall;
 namespace TileWall.Core.Storage;
 
 /// <summary>Draft native icon bytes join the ordinary media transaction only on confirmation.</summary>
-public sealed record PreparedAutomaticIconSeries(AutomaticIconSeries Series, IReadOnlyList<PreparedMediaAsset> Assets);
+public sealed record PreparedAutomaticIconSeries(AutomaticIconSeries Series, IReadOnlyList<PreparedMediaAsset> Assets)
+{
+    public double? EdgeFitScale { get; init; }
+    public FollowedIconSource? FollowedIcon { get; init; }
+    public Func<bool>? SourceStillCurrent { get; init; }
+}

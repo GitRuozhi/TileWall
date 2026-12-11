@@ -12,15 +12,21 @@ namespace TileWall.Graphics;
 public sealed partial class WallImageService
 {
     private sealed record IconCandidateSeries(string Identity, int Priority, IReadOnlyList<Prepared> Frames,
-        int Theme = 0, int Role = 0, bool CheckComposition = true);
+        int Theme = 0, int Role = 0, bool CheckComposition = true)
+    {
+        public FollowedIconSource? Followed { get; init; }
+    }
 
     /// <summary>Freeze one selected image and every usable native resolution. No formal writes.</summary>
     public Task<PreparedAutomaticIconSeries?> PrepareAutomaticIconSeriesAsync(WallMember member, string? entryOrTarget,
-        int width, int height, CancellationToken ct = default, int? initialFitPercent = null) => StartImageRequest<PreparedAutomaticIconSeries?>(token =>
+        int width, int height, CancellationToken ct = default, int? initialFitPercent = null,
+        bool measureEdgeFit = false) => StartImageRequest<PreparedAutomaticIconSeries?>(token =>
         Task.Run(async () =>
         {
             if (member.ResourceOrigin == MemberResourceOrigin.Package || member.Images.Kind != MemberImageSourceKind.Automatic ||
                 member.Images.IconSeries is not null) return null;
+            if (member.Images.FollowedIcon is { } followed)
+                return await PrepareFollowedIconAsync(member, followed, width, height, token).ConfigureAwait(false);
             // Source selection uses the scaled canvas as its acquisition hint. The
             // actual display demand is resolved from each admitted frame's aspect ratio.
             var fitScale = (initialFitPercent ?? 100) / 100d;
@@ -43,21 +49,67 @@ public sealed partial class WallImageService
                 if (before != AutomaticSourceStamp(entryOrTarget, target) || target != VerifiedPackageIconTarget(entryOrTarget, member))
                     throw new IOException("Icon source changed while preparing its series.");
             if (selected is null) return null;
-            var assets = new List<PreparedMediaAsset>();
-            var frames = new List<AutomaticIconFrame>();
-            foreach (var frame in selected.Frames)
+            var follow = VerifySelectedFollowedSource(member, entryOrTarget, selected.Followed);
+            var prepared = await FreezeAutomaticIconSeriesAsync(member, selected, requestedWidth, requestedHeight, token)
+                .ConfigureAwait(false);
+            if (follow is not null && (before != AutomaticSourceStamp(entryOrTarget, target) ||
+                target != VerifiedPackageIconTarget(entryOrTarget, member) || !IsFollowObservationCurrent(follow)))
+                throw new IOException("Icon source changed while preparing its series.");
+            var largest = selected.Frames[^1];
+            return prepared with
             {
-                token.ThrowIfCancellationRequested();
-                PreparedMediaAsset asset;
-                using (trace?.Measure("encode", frame.Width + "x" + frame.Height))
-                    asset = await EncodeIconFrameAsync(frame, token).ConfigureAwait(false);
-                assets.Add(asset); frames.Add(new(asset.Reference, frame.Width, frame.Height));
-            }
-            var series = new AutomaticIconSeries(selected.Identity, frames.AsReadOnly(), 0,
-                member.LocalBounds.Width, member.LocalBounds.Height);
-            series = series with { SelectedFrame = AutomaticIconSeriesRules.SelectFrame(series, requestedWidth, requestedHeight) };
-            return new PreparedAutomaticIconSeries(series, assets.AsReadOnly());
+                FollowedIcon = follow,
+                SourceStillCurrent = follow is null ? null : () => IsFollowObservationCurrent(follow),
+                EdgeFitScale = measureEdgeFit && initialFitPercent is null or 100
+                    ? MeasureAutomaticIconScale(largest, width, height) : null,
+            };
         }, token), ct, null);
+
+    private static async Task<PreparedAutomaticIconSeries> FreezeAutomaticIconSeriesAsync(WallMember member,
+        IconCandidateSeries selected, int width, int height, CancellationToken token)
+    {
+        var assets = new List<PreparedMediaAsset>();
+        var frames = new List<AutomaticIconFrame>();
+        foreach (var frame in selected.Frames)
+        {
+            token.ThrowIfCancellationRequested();
+            var asset = await EncodeIconFrameAsync(frame, token).ConfigureAwait(false);
+            assets.Add(asset);
+            frames.Add(new(asset.Reference, frame.Width, frame.Height));
+        }
+        var series = new AutomaticIconSeries(selected.Identity, frames.AsReadOnly(), 0,
+            member.LocalBounds.Width, member.LocalBounds.Height);
+        series = series with { SelectedFrame = AutomaticIconSeriesRules.SelectFrame(series, width, height) };
+        return new(series, assets.AsReadOnly());
+    }
+
+    private static double? MeasureAutomaticIconScale(Prepared frame, int width, int height)
+    {
+        if (IconCompositionRules.MeasureEdgeFit(frame.Pixels!, frame.Width, frame.Height) is not { } edge) return null;
+        var fill = MemberImageGeometry.Calculate(width, height, frame.Width, frame.Height, 1, new MemberImageDisplay()).Scale;
+        var limit = edge.TargetCoverage * Math.Min(width / (frame.Width * edge.WidthFraction),
+            height / (frame.Height * edge.HeightFraction)) / fill;
+        var steps = Math.Floor(Math.Min(limit, MemberImageGeometry.MaximumCustomScale) * 10);
+        return steps >= 11 ? steps / 10 : null;
+    }
+
+    internal static WallMember ApplyPreparedAutomaticIcon(WallMember member, PreparedAutomaticIconSeries prepared,
+        int width, int height, bool applyDefaults = true, int fitPercent = 100)
+    {
+        member = member with { Images = member.Images with { FollowedIcon = prepared.FollowedIcon } };
+        if (applyDefaults && fitPercent == 100 && prepared.EdgeFitScale is { } scale)
+        {
+            // Use the measured frame's geometry. The display resolver still chooses
+            // the smallest native frame covering the effective size on each screen.
+            var series = prepared.Series with { SelectedFrame = prepared.Series.Frames.Count - 1 };
+            return member with
+            {
+                Images = member.Images with { IconSeries = series },
+                ImageDisplay = new MemberImageDisplay { Mode = ImageDisplayMode.Custom, CustomScale = scale },
+            };
+        }
+        return MemberPresentationRules.ApplyAutomaticImageDefaults(member, prepared.Series, width, height, applyDefaults, fitPercent);
+    }
 
     public Task<PuzzleFrameResult> LoadPreparedAutomaticIconFrameAsync(WallMember member,
         PreparedAutomaticIconSeries prepared, int width, int height, CancellationToken ct = default) =>
@@ -408,9 +460,12 @@ public sealed partial class WallImageService
                 var frames = package.Frames;
                 if (group is not null && frames.Count != 0 &&
                     dependency == NativeIconDependency(path, index is null ? null : path, index))
-                    result.Add(new("resource:" + path + ":" + group.ResourceId + ":" + group.ResourceName + ":" + group.LanguageId,
+                    result.Add(new IconCandidateSeries("resource:" + path + ":" + group.ResourceId + ":" + group.ResourceName + ":" + group.LanguageId,
                         priority, frames.OrderByDescending(frame => frame.Native.BitsPerPixel).Select(frame => frame.Decoded with
-                        { CacheAllowed = cacheAllowed, MemoryCacheAllowed = cacheAllowed }).ToArray()));
+                        { CacheAllowed = cacheAllowed, MemoryCacheAllowed = cacheAllowed }).ToArray())
+                    {
+                        Followed = cacheAllowed ? new(FollowedIconKind.Resource, path) { Resource = path, ResourceIndex = index } : null,
+                    });
             });
         }
         async Task Attempt(Func<Task> action)

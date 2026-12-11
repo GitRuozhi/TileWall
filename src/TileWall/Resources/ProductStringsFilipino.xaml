@@ -422,6 +422,7 @@
   <x:String x:Key="Editor.AutoTitle">Ibalik ang awtomatikong pamagat</x:String>
   <x:String x:Key="Editor.Initial">Pangkalahatang</x:String>
   <x:String x:Key="Editor.AutomaticIcon">Awtomatikong icon</x:String>
+  <x:String x:Key="Editor.FollowExecutableIcon">Sundan ang icon ng EXE na ginagamit sa paglunsad</x:String>
   <x:String x:Key="Editor.Picture">Larawan</x:String>
   <x:String x:Key="Editor.Gallery">Album</x:String>
   <x:String x:Key="Editor.Blur">Pag-urong</x:String>
@@ -548,7 +549,7 @@
     <x:String x:Key="MenuStart.Expand">Mag-expand ng grupo</x:String>
     <x:String x:Key="MenuStart.Collapse">I-collapse ang grupo</x:String>
     <x:String x:Key="MenuStart.Unnamed">- Ang grupong walang pangalan {0:00} -</x:String>
-    <x:String x:Key="MenuStart.RecentEmpty">Walang kamakailang mga item pa.</x:String>
+    <x:String x:Key="MenuStart.RecentEmpty">Wala pang madalas gamitin na item.</x:String>
     <x:String x:Key="Wall.EnvironmentScroll">Hindi maaaring magkasya ang screen sa lahat ng nilalaman. Ang iyong layout ay pinapanatili; mag-scroll sa alinman sa direksyon upang maabot ito.</x:String>
     <x:String x:Key="Wall.EnvironmentWaiting">Ang screen ay nagbago. Ang kasalukuyang pag-aayos ay hindi nai-save. Ang layout ay i-save pagkatapos ng {0} segundo ng katatagan.</x:String>
     <x:String x:Key="Wall.EnvironmentSaved">Screen pag-aayos na nai-save ({0} Mga haligi × {1} Ang Rotten (lit.</x:String>
@@ -990,9 +991,13 @@
     <x:String x:Key="Clock.Midday">Tanghali</x:String>
     <x:String x:Key="Clock.Afternoon">Hapon</x:String>
     <x:String x:Key="Clock.Evening">Gabi</x:String>
-    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Kamakailan-lamang na ginamit</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Alisin ang kamakailan-lamang na ginamit grupo</x:String>
-    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Kamakailan-lamang na ginamit</x:String>
+    <x:String x:Key="Wall.RecentlyUsedGroup.Title">Madalas gamitin</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Alisin ang grupong Madalas gamitin</x:String>
+    <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Madalas gamitin</x:String>
+    <x:String x:Key="Wall.RecentlyAddedGroup.Title">Kadarating lang</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Alisin ang grupong Kadarating lang</x:String>
+    <x:String x:Key="Wall.PinToWall">I-pin sa pader</x:String>
+    <x:String x:Key="Wall.AlreadyPinned">Nasa pader na ang shortcut na ito</x:String>
     <x:String x:Key="Settings.AutoCheckForUpdates">Awtomatikong suriin para sa mga update</x:String>
     <x:String x:Key="Update.Available">May bagong bersyon!</x:String>
     <x:String x:Key="Update.OpenMicrosoftStore">Buksan ang Microsoft Store</x:String>

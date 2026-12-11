@@ -71,6 +71,7 @@ internal static class WelcomeWallBuilder
         {
             Id = NewId(), Kind = StartGroupKind.RecentlyUsed, ReservedRows = RecentUsageRules.GroupRows, Members = [],
         };
+        var recentlyAdded = new StartGroup { Id = NewId(), Kind = StartGroupKind.RecentlyAdded, ReservedRows = 1, Members = [] };
         var windows = new StartGroup
         {
             Id = NewId(), Title = "Windows",
@@ -118,14 +119,16 @@ internal static class WelcomeWallBuilder
         var seed = before with
         {
             Columns = 2, Rows = 256, InactiveMembers = [],
-            Lanes = [new WallLane { Groups = [recentlyUsed, windows, tools, search] }, new WallLane { Groups = [internet, season] }],
+            Lanes = [new WallLane { Groups = [recentlyUsed, recentlyAdded, windows, tools, search] },
+                new WallLane { Groups = [internet, season] }],
         };
+        var settings = before.Settings with { RecentlyAddedGroupInitialized = true };
         var columns = Math.Min(2, budget.MaxColumns);
         // Replace content layout and empty tail rows, preserving saved window preferences.
         var rows = Math.Min(13, budget.MaxRows);
-        var layout = WallViewportPolicy.TryResize(seed, columns, rows, before.Settings, budget, metrics);
+        var layout = WallViewportPolicy.TryResize(seed, columns, rows, settings, budget, metrics);
         if (!layout.Success && rows < budget.MaxRows)
-            layout = WallViewportPolicy.TryResize(seed, columns, budget.MaxRows, before.Settings, budget, metrics);
+            layout = WallViewportPolicy.TryResize(seed, columns, budget.MaxRows, settings, budget, metrics);
         if (layout.Proposal is { } proposal)
             layout = layout with { Proposal = proposal with { ClearRecycleBin = true } };
         return (layout, layout.Success ? changes.ToArray() : []);

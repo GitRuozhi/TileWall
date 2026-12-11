@@ -15,6 +15,7 @@ internal sealed partial class PuzzlePresentationCoordinator
         public (int Width, int Height) Pixels { get; } = pixels;
         public (int Width, int Height) Cells { get; } = (item.Bounds.Width, item.Bounds.Height);
         public bool IsSeed { get; } = item.IsSeed;
+        public string? SourceRevision { get; } = item.SourceRevision;
         public Dictionary<double, AutomaticDisplayVariant> AutomaticVariants = [];
         public PuzzleFrame? Frame;
         public PuzzleFrame? PreviousFrame;
@@ -63,12 +64,13 @@ internal sealed partial class PuzzlePresentationCoordinator
             var previousSeries = previous.Source.Images.IconSeries;
             var series = source.Images.IconSeries;
             if (series is not null) previousSeries ??= previous.PreparedSeries?.Series;
-            var sameSource = previous.IsSeed == item.IsSeed &&
+            var sameBinding = previous.IsSeed == item.IsSeed &&
                 previous.Source.ResourceOrigin == source.ResourceOrigin &&
                 SameSource(previous.Source.Images with { IconSeries = previousSeries }, source.Images) &&
                 (source.Images.Kind != MemberImageSourceKind.Automatic ||
                     previous.Source.TargetInput == source.TargetInput && previous.Source.Entry == source.Entry &&
                     previous.Source.SourceShortcutPath == source.SourceShortcutPath);
+            var sameSource = sameBinding && previous.SourceRevision == item.SourceRevision;
             if (sameSource && previous.Pixels == pixels &&
                 previous.Source.ImageDisplay.Mode == source.ImageDisplay.Mode &&
                 previous.Source.ImageDisplay.CustomScale == source.ImageDisplay.CustomScale &&
@@ -84,11 +86,11 @@ internal sealed partial class PuzzlePresentationCoordinator
 
             previous.Request?.Cancel();
             var next = new RecentPresentation(item, pixels);
-            if (sameSource)
+            if (sameBinding)
             {
                 next.Frame = previous.Frame;
                 next.Transition = new(null, next.Frame, MemberTransitionEffect.None, 1);
-                if (series is null) next.PreparedSeries = previous.PreparedSeries;
+                if (sameSource && series is null) next.PreparedSeries = previous.PreparedSeries;
             }
             ClearAutomaticDisplayVariants(previous.AutomaticVariants);
             _recentFrames[source.Id] = next;

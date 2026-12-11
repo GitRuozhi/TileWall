@@ -177,6 +177,9 @@ public static partial class WallLayoutEngine
                 rejection = RenameGroup(lanes, rename.GroupId, rename.Title);
                 break;
             case AddRecentlyUsedGroupAction addRecent:
+                if (addRecent.LaneIndex >= 0 && addRecent.LaneIndex < lanes.Count &&
+                    addRecent.GroupInsertIndex != lanes[addRecent.LaneIndex].Count)
+                    return Reject(WallRejection.InvalidAction, "LAYOUT_LOCKED");
                 rejection = AddRecentlyUsedGroup(lanes, current.InactiveMembers, addRecent,
                     current.Settings.ExpandColumns ? MaxColumns - 1 : current.Columns);
                 break;
@@ -187,8 +190,13 @@ public static partial class WallLayoutEngine
             default:
                 return Reject(WallRejection.InvalidAction);
         }
-        return rejection == WallRejection.None ? FinishLocked(current, lanes, width, height, metrics, detail)
-            : Reject(rejection, rejection == WallRejection.NoSpace ? "LAYOUT_LOCKED_NO_SPACE" : null);
+        if (rejection != WallRejection.None)
+            return Reject(rejection, rejection == WallRejection.NoSpace ? "LAYOUT_LOCKED_NO_SPACE" : null);
+        var result = FinishLocked(current, lanes, width, height, metrics, detail);
+        return action is AddRecentlyUsedGroupAction { Kind: StartGroupKind.RecentlyAdded } && result.Proposal is { } proposal
+            ? result with { Proposal = proposal with { Document = proposal.Document with
+                { Settings = current.Settings with { RecentlyAddedGroupInitialized = true } } } }
+            : result;
     }
 
     private static void DetachLockedMember(List<List<StartGroup>> lanes,
@@ -238,7 +246,7 @@ public static partial class WallLayoutEngine
             var location = FindGroup(lanes, groupId);
             if (location is null) return WallRejection.ObjectNotFound;
             var target = lanes[location.Value.Lane][location.Value.Group];
-            if (target.IsRecentlyUsed) return WallRejection.InvalidAction;
+            if (target.IsAutomatic) return WallRejection.InvalidAction;
             if (target.Members.Any(other => other.LocalBounds.Intersects(member.LocalBounds))) return WallRejection.NoSpace;
             lanes[location.Value.Lane][location.Value.Group] = target with { Members = [.. target.Members, member] };
         }

@@ -21,6 +21,7 @@ internal sealed class WallSession
     private string? _manifestSha256;
     private FrozenDictionary<string, string> _targetCommands = FrozenDictionary<string, string>.Empty;
     private FrozenDictionary<string, string> _launchIdentities = FrozenDictionary<string, string>.Empty;
+    private FrozenDictionary<string, string> _appsFolderLaunchKeys = FrozenDictionary<string, string>.Empty;
     private readonly List<RecentLaunch> _queuedRecentLaunches = [];
     private bool _recentCleanupRequested;
     private TaskCompletionSource? _writeReleased;
@@ -65,6 +66,16 @@ internal sealed class WallSession
         lock (_gate)
             return !ViewBlocked && _launchIdentities.ContainsKey(memberId)
                 ? _current?.RecentSeeds.FirstOrDefault(seed => seed.Source.Id == memberId)?.Source : null;
+    }
+
+    internal string? LaunchIdentityKey(string memberId)
+    {
+        lock (_gate) return ViewBlocked ? null : _launchIdentities.GetValueOrDefault(memberId);
+    }
+
+    internal string? AppsFolderLaunchKey(string memberId)
+    {
+        lock (_gate) return ViewBlocked ? null : _appsFolderLaunchKeys.GetValueOrDefault(memberId);
     }
 
     public void QueueSuccessfulLaunch(string memberId)
@@ -447,6 +458,7 @@ internal sealed class WallSession
                 upgraded.CommittedDocument is { } committed)
                 result = result with { Document = committed, ManifestSha256 = upgraded.ManifestSha256, WasUpgraded = true,
                     LaunchCommands = upgraded.LaunchCommands, LaunchIdentities = upgraded.LaunchIdentities,
+                    AppsFolderLaunchKeys = upgraded.AppsFolderLaunchKeys,
                     Diagnostics = result.Diagnostics.Concat(upgraded.Diagnostics).ToArray() };
             else
                 return new(upgraded.Status == WallCommitStatus.RecoveryBlocked ? WallOpenStatus.RecoveryBlocked : WallOpenStatus.OpenFailed,
@@ -466,6 +478,7 @@ internal sealed class WallSession
             _freshSeedSnapshot = result.InitializedFresh ? _current : null;
             _targetCommands = result.LaunchCommands;
             _launchIdentities = result.LaunchIdentities;
+            _appsFolderLaunchKeys = result.AppsFolderLaunchKeys;
             DropInvalidLaunchObservations();
             RequiresReopen = false;
             _storeRecoveryBlocked = false;
@@ -753,6 +766,7 @@ internal sealed class WallSession
             _freshSeedSnapshot = null;
             _targetCommands = result.LaunchCommands;
             _launchIdentities = result.LaunchIdentities;
+            _appsFolderLaunchKeys = result.AppsFolderLaunchKeys;
             DropInvalidLaunchObservations();
         }
         bool viewOkay;
