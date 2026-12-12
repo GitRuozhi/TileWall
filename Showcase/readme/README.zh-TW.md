@@ -17,14 +17,14 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="版本 V1.66">
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="版本 V1.71">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免費">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="適用於 Windows 10 和 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 種語言">
+  <img src="https://img.shields.io/badge/Languages-18-0078D4?style=flat-square" alt="18 種語言">
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 - **多種新增入口**：可從 **牆面右鍵選單**、**檔案總管傳統右鍵選單**或 **Windows 11 新版右鍵選單**新增，也能直接把項目拖到牆面。
 - **多來源批次匯入**：在 **匯入頁面** 可批次匯入開始畫面、開始功能表、桌面、已安裝的應用程式和系統功能，並使用自動過濾、群組辨識和手動篩選。
 - **匯出與分享**：在 **匯入頁面** 可將目前的動態磚牆匯出為 ZIP 分享檔案，也能隨時匯入已儲存的 ZIP 設定。
-- **動態磚資源回收筒**：取消釘選的動態磚會進入資源回收筒，可隨時從 **匯入頁面 → 資源回收筒** 還原。
+- **動態磚資源回收筒**：取消釘選的動態磚會進入資源回收筒，可隨時從 **匯入頁面 → 資源回收筒** 還原，也可在 **設定 → 系統** 中清空。
 
 ## 動態磚編輯與拼圖
 
@@ -126,22 +126,23 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 - **邊緣縮放與全螢幕**：拖曳牆面邊緣可調整大小，拖到螢幕邊緣即可進入全螢幕，往回拖就能恢復視窗模式。
 - **四角錨點定位**：在 **設定** 中可選擇桌面任一角落作為錨點，預設為左下角。
 - **佈局鎖**：在 **設定** 中開啟 **佈局鎖**，可固定牆面大小和群組位置。拖曳動態磚時，周圍的動態磚會留在原位。
+- **多螢幕**：支援主螢幕與副螢幕同時顯示，副螢幕跟隨主牆佈局，可獨立捲動並開啟選單。
 
 ## 原生元件
 
-- **新增原生元件**：從牆面右鍵選單選擇「新增元件」即可新增 **TileWall** 原生元件，目前包含時鐘、月曆、最近常用、篩選與搜尋。
+- **新增原生元件**：從牆面右鍵選單選擇「新增元件」即可新增 **TileWall** 原生元件，目前包含時鐘、月曆、常用（組）、剛剛（組）、篩選與搜尋。
 - **時鐘**：在牆面顯示本機即時時間，提供小（1×1）、中（2×2）、寬（4×2）三種尺寸。
-- **月曆**：在牆面顯示本機目前日期，提供小（1×1）、中（2×2）、寬（4×2）、大（4×4）、雙曆法（4×6）和雙曆法（6×8）六種尺寸。雙曆法尺寸以公曆為主曆，預設搭配中國農曆，也可依 Windows 支援情況選擇希伯來曆、伊斯蘭曆、日本和曆、儒略曆、韓國檀紀曆或波斯曆。
-- **最近常用**： **TileWall** 會記錄並顯示最近使用過的動態磚，方便再次開啟。這裡也能單獨調整動態磚大小，圖片會自動配合新尺寸。
-- **篩選與搜尋**：輸入文字可即時篩選牆面上的動態磚、時鐘和月曆，按 Enter 即可將輸入的文字帶到 Windows 搜尋。
+- **月曆**：在牆面顯示本機目前日期，提供小（1×1）、中（2×2）、寬（4×2）、大（4×4）、雙曆法（4×6）和雙曆法（6×8）六種尺寸。雙曆法尺寸以公曆為主曆，預設搭配中國農曆，也可選擇希伯來曆、伊斯蘭曆、日本和曆、儒略曆、韓國檀紀曆或波斯曆。
+- **常用**： **常用** 組中會記錄並顯示最近使用過的動態磚，方便再次開啟。
+- **剛剛**： **剛剛** 組中會顯示最近七天安裝或更新的應用程式。
+- **篩選與搜尋**：輸入文字可即時篩選牆面上的動態磚，同時最符合的動態磚會被選取框選中，按下 Enter 即可開啟，沒有符合項目時會交給 Windows 搜尋。
 
 ## 外觀與設定
 
-- **八種語言**：在 **設定** 中可切換簡體中文、繁體中文、英文、日文、韓文、德文、法文和西班牙文，預設跟隨系統。
+- **十八種語言**：在 **設定** 中可切換簡體中文、繁體中文、英文、日文、韓文、德文、法文、西班牙文、巴西葡萄牙文、俄文、波蘭文、義大利文、土耳其文、越南文、印尼文、泰文、馬來文和菲律賓文，預設跟隨系統。
 - **淺色與深色主題**：在 **設定** 中可切換淺色與深色主題。
 - **兩種視覺風格**：在 **設定** 中可切換 **Windows 10 風格**（經典直角）與 **Windows 11 風格**（融入系統外觀的現代圓角）。
-- **自訂背景**：在 **設定** 中可選擇毛玻璃、雲母或自訂圖片作為背景，也能自由調整透明度。
-- 在動態磚、拼圖、批次編輯和設定中選擇 **自選顏色**，就能開啟同一個選色器。拖曳選色或直接輸入色碼，就能立即看到顏色變化。
+- **自訂背景**：在 **設定** 中可選擇毛玻璃、雲母、純色或自訂圖片作為背景，也能自由調整透明度。
 - **棋盤格線**：在 **設定** 中可開啟棋盤格線，方便對齊動態磚和排版。
 - **選單式開始**：在 **設定** 中開啟 **選單式開始**，即可並排顯示應用程式清單和動態磚牆，兩邊可以開啟同一批項目。
 - **動態磚初始外觀**：在 **設定** 中可統一預設新動態磚的外觀，省去逐一調整的步驟。
@@ -156,9 +157,15 @@ https://github.com/user-attachments/assets/712a30b3-e72e-48dc-b7fc-1673b6aeab42
 
 ## 已實現
 
-- 動態磚與拼圖可播放動態圖片
+- 更多語言，目前已有 18 種
+- 圖示自動更新
+- 資源回收筒圖示自動切換
+- 瘦身
+- 記憶體回收
+- 動態圖片支援
 - 原生元件 — 月曆
-- 原生元件 — 最近常用
+- 原生元件 — 常用
+- 原生元件 — 剛剛
 - 原生元件 — 篩選與搜尋
 - 原生元件 — 時鐘
 - 支援多螢幕

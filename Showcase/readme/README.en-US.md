@@ -17,14 +17,14 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Version V1.66">
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="Version V1.71">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Free">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="For Windows 10 and 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 languages">
+  <img src="https://img.shields.io/badge/Languages-18-0078D4?style=flat-square" alt="18 languages">
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ Add via right-click：
 - **Multiple ways to add**：Add from the **wall's right-click menu**, **File Explorer's classic context menu**, or the **new Windows 11 context menu**, or simply drag objects onto the wall.
 - **Bulk import from multiple sources**：On the **Import page**, import items in bulk from the Start screen, Start menu, desktop, installed apps, and system features, with automatic filtering, group recognition, and manual filtering.
 - **Export & share**：On the **Import page**, export the current tile wall as a ZIP share file or import a saved ZIP configuration at any time.
-- **Tile recycle bin**：Unpinned tiles go to the recycle bin, where you can restore them at any time from **Import page - Recycle Bin**.
+- **Tile recycle bin**：Unpinned tiles go to the recycle bin, where you can restore them at any time from **Import page - Recycle Bin**, or empty the recycle bin in **Settings → System**.
 
 ## Tile Editing & Puzzles
 
@@ -126,22 +126,23 @@ Add via right-click：
 - **Edge resizing & full screen**：Drag the edge of the wall to resize it. Drag it to the edge of the screen to enter full-screen mode, then drag it back to restore window mode.
 - **Four-corner anchoring**：In **Settings**, choose any of the four desktop corners as the anchor (lower left by default).
 - **Layout lock**：Turn on **Lock layout** in **Settings** to fix the wall size and group positions so dragging tiles no longer shifts other tiles.
+- **Multi-monitor**：Show the wall on the primary and secondary displays at the same time. Secondary walls follow the main wall's layout, scroll independently, and can open menus.
 
 ## Native widgets
 
-- **Add native widgets**：Choose “Add component” from the wall’s right-click menu to add native **TileWall** widgets. Currently available are Clock, Calendar, Recently used, and Filter and Search.
+- **Add native widgets**：Choose “Add component” from the wall’s right-click menu to add native **TileWall** widgets. Currently available are Clock, Calendar, Frequently used (group), Just now (group), and Filter and Search.
 - **Clock**：Shows the current local time on the wall. Choose from three sizes, Small (1×1), Medium (2×2), and Wide (4×2).
-- **Calendar**：Displays your computer’s current date on the wall in six sizes, Small (1×1), Medium (2×2), Wide (4×2), Large (4×4), and dual-calendar sizes (4×6 and 6×8). The dual-calendar sizes use the Gregorian calendar as the primary calendar and default to the Chinese lunar calendar as the second calendar. Depending on Windows support, you can also select the Hebrew, Hijri, Japanese, Julian, Korean Dangi, or Persian calendar.
-- **Recently used**： **TileWall** records and displays recently used tiles so you can open them again. You can also resize these tiles individually, and their images adjust automatically.
-- **Filter and Search**：Type to filter tiles, clocks, and calendars on the wall in real time. Press Enter to open Windows Search with the text you entered.
+- **Calendar**：Displays your computer’s current date on the wall in six sizes, Small (1×1), Medium (2×2), Wide (4×2), Large (4×4), and dual-calendar sizes (4×6 and 6×8). The dual-calendar sizes use the Gregorian calendar as the primary calendar and default to the Chinese lunar calendar as the second calendar. You can also select the Hebrew, Hijri, Japanese, Julian, Korean Dangi, or Persian calendar.
+- **Frequently used**：The **Frequently used** group records and displays recently used tiles so you can open them again.
+- **Just now**：The **Just now** group shows apps installed or updated in the last seven days.
+- **Filter and Search**：Type to filter tiles on the wall in real time. The best match is selected by the selection box; press Enter to open it, and when nothing matches, the text is passed to Windows Search.
 
 ## Appearance & Settings
 
-- **Eight languages**：In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, and Spanish. The default follows the system language.
+- **Eighteen languages**：In **Settings**, switch among Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Brazilian Portuguese, Russian, Polish, Italian, Turkish, Vietnamese, Indonesian, Thai, Malay, and Filipino. The default follows the system language.
 - **Light and dark themes**：In **Settings**, switch between light and dark mode.
 - **Two visual styles**：In **Settings**, switch between **Windows 10 style** (a classic, crisp look with right angles) and **Windows 11 style** (modern rounded corners that blend with the system's visual design).
-- **Custom backgrounds**：In **Settings**, choose acrylic, Mica, or a custom image background and freely adjust its opacity.
-- Choose **Custom color** in the tile editor, puzzle editor, **Batch edit**, or **Settings** to open the same color picker. Drag to select a color or type a color code to see the change immediately.
+- **Custom backgrounds**：In **Settings**, choose acrylic, Mica, solid color, or a custom image background and freely adjust its opacity.
 - **Checkerboard grid**：In **Settings**, turn on a checkerboard grid to help align and arrange tiles.
 - **Menu-style Start**：Turn on **Start menu list** in **Settings** to display the app list and tile wall side by side, sharing the same set of shortcuts.
 - **Default tile appearance**：In **Settings**, set a preset default style for new tiles so you don't have to adjust each one manually.
@@ -156,9 +157,15 @@ Add via right-click：
 
 ## Delivered
 
-- Animated images in tiles and puzzles
+- More languages, now 18 in total
+- Automatic icon updates
+- Recycle Bin icon auto-switching
+- Slimmer package
+- Memory reclamation
+- Animated image support
 - Native widget - Calendar
-- Native widget - Recently used
+- Native widget - Frequently used
+- Native widget - Just now
 - Native widget - Filter and Search
 - Native widget - Clock
 - Multi-monitor support

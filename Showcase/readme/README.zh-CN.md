@@ -17,14 +17,14 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="微软商店"></a>
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="版本 V1.66">
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="版本 V1.71">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免费">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="面向 Windows 10 和 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 种语言">
+  <img src="https://img.shields.io/badge/Languages-18-0078D4?style=flat-square" alt="18 种语言">
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ https://github.com/user-attachments/assets/0b544816-0753-48cb-a88a-ce454d780772
 - **多种添加入口**：支持在 **墙面右键**、**资源管理器传统右键**、**Win11 新版右键** 中添加，还可以直接拖拽对象到墙面。
 - **多源批量导入**：在 **导入页** 支持从开始屏幕、开始菜单、桌面、已安装应用与系统功能批量导入，支持自动过滤、分组识别与手动筛选。
 - **导出与分享**：在 **导入页** 可将当前磁贴墙导出为 ZIP 分享文件，也支持随时导入已保存的 ZIP 配置。
-- **磁贴回收站**：取消固定的磁贴会进入回收站，随时可从 **导入页 - 回收站** 中恢复。
+- **磁贴回收站**：取消固定的磁贴会进入回收站，随时可从 **导入页 - 回收站** 中恢复，也可在 **设置 → 系统** 中清空。
 
 ## 磁贴编辑与拼图
 
@@ -126,22 +126,23 @@ https://github.com/user-attachments/assets/0b544816-0753-48cb-a88a-ce454d780772
 - **边缘缩放与全屏**：拖拽墙面边缘调整尺寸；拖至屏幕边缘进入全屏模式，往回拖拽恢复窗口模式。
 - **四角锚点定位**：在 **设置** 中可选择桌面四角任一角落作为锚点（默认左下）。
 - **布局锁**：在 **设置** 中开启 **布局锁**，固定墙面尺寸与分组位置，拖拽磁贴时不再挤动其他磁贴。
+- **多显示器**：支持主屏和副屏同时显示，副屏跟随主墙布局，可独立滚动并打开菜单。
 
 ## 原生组件
 
-- **添加原生组件**：从墙面右键菜单-添加组件中可以添加 **TileWall** 原生组件，目前包含 时钟、月历、最近常用、筛选与搜索。
+- **添加原生组件**：从墙面右键菜单-添加组件中可以添加 **TileWall** 原生组件，目前包含 时钟、月历、常用（组）、刚刚（组）、筛选与搜索。
 - **时钟**：在墙面显示本机实时时间，提供小（1×1）、中（2×2）、宽（4×2）三种尺寸。
-- **月历**：在墙面显示本机实时日期，提供小（1×1）、中（2×2）、宽（4×2）、大（4×4）、双历法（4×6）和双历法（6×8）六种尺寸。双历法尺寸以公历为主历，默认搭配中国农历，也可按 Windows 支持情况选择希伯来历、伊斯兰历、日本和历、儒略历、韩国檀纪历或波斯历。
-- **最近常用**： **TileWall** 会记录并显示最近使用过的磁贴，方便再次打开。在这里也能单独调整磁贴大小，图片会自动适配。
-- **筛选与搜索**：输入文本可实时筛选墙面上的磁贴、时钟和月历，按回车可把输入的内容带到 Windows 搜索里。
+- **月历**：在墙面显示本机实时日期，提供小（1×1）、中（2×2）、宽（4×2）、大（4×4）、双历法（4×6）和双历法（6×8）六种尺寸。双历法尺寸以公历为主历，默认搭配中国农历，也可选择希伯来历、伊斯兰历、日本和历、儒略历、韩国檀纪历或波斯历。
+- **常用**： **常用** 组中会记录并显示最近使用过的磁贴，方便再次打开。
+- **刚刚**： **刚刚** 组中会显示最近七天的安装或更新的应用。
+- **筛选与搜索**：输入文本可实时筛选墙面上的磁贴，同时最匹配的磁贴会被选框选中，按下回车即可打开，无匹配项时会交给 Windows 搜索。
 
 ## 外观与设置
 
-- **八种语言**：在 **设置** 中可切换简中、繁中、英、日、韩、德、法、西语，默认跟随系统。
+- **十八种语言**：在 **设置** 中可切换简中、繁中、英、日、韩、德、法、西语、巴西葡萄牙语、俄语、波兰语、意大利语、土耳其语、越南语、印度尼西亚语、泰语、马来语和菲律宾语，默认跟随系统。
 - **亮暗主题**：在 **设置** 中支持切换亮色模式与暗色模式。
 - **双视觉风格**：在 **设置** 中支持切换 **Windows 10 风格**（经典硬朗直角质感）与 **Windows 11 风格**（现代圆角与系统视觉融合）。
-- **自定义背景**：在 **设置** 中支持毛玻璃、云母与自定义图片背景，可自由调节透明度。
-- 在磁贴、拼图、批量编辑和设置里选择 **自选颜色**，就能打开同一个调色盘。拖动选色或直接输入色码，可以马上看到颜色变化。
+- **自定义背景**：在 **设置** 中支持毛玻璃、云母、纯色与自定义图片背景，可自由调节透明度。
 - **棋盘网格**：在 **设置** 中支持开启棋盘网格显示，辅助磁贴对齐与排版。
 - **菜单式开始**：在 **设置** 中开启 **菜单式开始**，应用列表与磁贴墙并排显示，两边共享同一批入口。
 - **磁贴初始外观**：在 **设置** 中可统一预设新建磁贴的默认样式，无需逐个手动调整。
@@ -156,9 +157,15 @@ https://github.com/user-attachments/assets/0b544816-0753-48cb-a88a-ce454d780772
 
 ## 已兑现
 
-- 磁贴与拼图播放动图
+- 更多语言，目前已有18种
+- 图标自动更新
+- 回收站图标自动切换
+- 瘦身
+- 内存回收
+- 动态图支持
 - 原生组件-月历
-- 原生组件-最近常用
+- 原生组件-常用
+- 原生组件-刚刚
 - 原生组件-筛选与搜索
 - 原生组件-时钟
 - 多显示器支持

@@ -17,14 +17,14 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Version V1.66">
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="Version V1.71">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratuit">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Pour Windows 10 et 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 langues">
+  <img src="https://img.shields.io/badge/Languages-18-0078D4?style=flat-square" alt="18 langues">
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ Ajout par clic droit：
 - **Plusieurs méthodes d’ajout**：ajoutez des éléments par **clic droit sur le mur**, dans le **menu contextuel classique de l’Explorateur de fichiers**, dans le **nouveau menu contextuel de Windows 11**, ou faites-les simplement glisser sur le mur.
 - **Importation groupée depuis plusieurs sources**：dans la **page d’importation**, importez en masse depuis l’écran d’accueil, le menu Démarrer, le bureau, les applications installées et les fonctionnalités système, avec filtrage automatique, détection des groupes et filtrage manuel.
 - **Exportation et partage**：dans la **page d’importation**, exportez le mur de vignettes actuel dans un fichier ZIP à partager, ou importez à tout moment une configuration ZIP enregistrée.
-- **Corbeille des vignettes**：les vignettes désépinglées vont dans la corbeille et peuvent être restaurées à tout moment depuis **Page d’importation - Corbeille**.
+- **Corbeille des vignettes**：les vignettes désépinglées vont dans la corbeille et peuvent être restaurées à tout moment depuis **Page d’importation - Corbeille**, ou videz-la dans **Paramètres → Système**.
 
 ## Édition des vignettes et mosaïques
 
@@ -126,22 +126,23 @@ Ajout par clic droit：
 - **Redimensionnement par les bords et plein écran**：faites glisser les bords du mur pour ajuster sa taille . Faites-le glisser jusqu’au bord de l’écran pour passer en plein écran, puis ramenez-le vers l’intérieur pour retrouver le mode fenêtré.
 - **Positionnement par ancrage aux quatre coins**：dans **Paramètres**, choisissez l’un des quatre coins du bureau comme ancrage (en bas à gauche par défaut).
 - **Verrouillage de la disposition**：activez **Verrouiller la disposition** dans **Paramètres** pour fixer la taille du mur et la position des groupes . Les autres vignettes ne seront plus poussées lors du déplacement d’une vignette.
+- **Plusieurs écrans**：affichez le mur simultanément sur l’écran principal et les écrans secondaires. Les murs secondaires suivent la disposition du mur principal, peuvent défiler indépendamment et ouvrir leurs menus.
 
 ## Widgets natifs
 
-- **Ajouter des widgets natifs**：Choisissez « Ajouter un composant » dans le menu contextuel du mur pour ajouter un widget natif de **TileWall**. Sont actuellement disponibles Horloge, Calendrier mensuel, Utilisés récemment et Filtrer et rechercher.
+- **Ajouter des widgets natifs**：Choisissez « Ajouter un composant » dans le menu contextuel du mur pour ajouter un widget natif de **TileWall**. Sont actuellement disponibles Horloge, Calendrier mensuel, Fréquemment utilisés (groupe), Tout juste (groupe) et Filtrer et rechercher.
 - **Horloge**：Affiche l’heure locale en temps réel sur le mur. Elle est proposée en petite taille (1×1), en taille moyenne (2×2) et en format large (4×2).
-- **Calendrier mensuel**：Affiche la date locale actuelle sur le mur. Il propose six tailles, petite (1×1), moyenne (2×2), large (4×2), grande (4×4), double calendrier (4×6) et double calendrier (6×8). Les deux formats à double calendrier utilisent le calendrier grégorien comme calendrier principal et le calendrier lunaire chinois par défaut comme calendrier secondaire. Selon les calendriers pris en charge par Windows, vous pouvez également choisir le calendrier hébraïque, hégirien, japonais, julien, Dangi coréen ou persan.
-- **Utilisés récemment**： **TileWall** enregistre et affiche les vignettes utilisées récemment pour vous permettre de les ouvrir à nouveau. Vous pouvez aussi redimensionner ces vignettes individuellement. Les images s’adaptent automatiquement.
-- **Filtrer et rechercher**：Saisissez du texte pour filtrer en temps réel les vignettes, les horloges et les calendriers mensuels du mur. Appuyez sur Entrée pour lancer la recherche Windows avec le texte saisi.
+- **Calendrier mensuel**：Affiche la date locale actuelle sur le mur. Il propose six tailles, petite (1×1), moyenne (2×2), large (4×2), grande (4×4), double calendrier (4×6) et double calendrier (6×8). Les deux formats à double calendrier utilisent le calendrier grégorien comme calendrier principal et le calendrier lunaire chinois par défaut comme calendrier secondaire. Vous pouvez également choisir le calendrier hébraïque, hégirien, japonais, julien, Dangi coréen ou persan.
+- **Fréquemment utilisés**：le groupe **Fréquemment utilisés** enregistre et affiche les vignettes utilisées récemment pour vous permettre de les ouvrir à nouveau.
+- **Tout juste**：le groupe **Tout juste** affiche les applications installées ou mises à jour au cours des sept derniers jours.
+- **Filtrer et rechercher**：Saisissez du texte pour filtrer en temps réel les vignettes du mur ; la meilleure correspondance est sélectionnée dans le cadre de sélection. Appuyez sur Entrée pour l’ouvrir ; si rien ne correspond, le texte est transmis à la recherche Windows.
 
 ## Apparence et paramètres
 
-- **Huit langues**：dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français ou l’espagnol . La langue suit le système par défaut.
+- **Dix-huit langues**：dans **Paramètres**, choisissez le chinois simplifié, le chinois traditionnel, l’anglais, le japonais, le coréen, l’allemand, le français, l’espagnol, le portugais brésilien, le russe, le polonais, l’italien, le turc, le vietnamien, l’indonésien, le thaï, le malais ou le philippin. La langue suit le système par défaut.
 - **Thèmes clair et sombre**：dans **Paramètres**, passez du mode clair au mode sombre et inversement.
 - **Deux styles visuels**：dans **Paramètres**, choisissez le **style Windows 10** (finitions classiques, anguleuses et à angles droits) ou le **style Windows 11** (angles arrondis modernes et harmonie avec le visuel du système).
-- **Arrière-plan personnalisé**：dans **Paramètres**, choisissez un effet de verre dépoli, Mica ou une image personnalisée et réglez librement la transparence.
-- Choisissez **Couleur personnalisée** dans l’éditeur de vignettes, l’éditeur de mosaïques, la modification par lot ou les paramètres pour ouvrir la même palette. Faites glisser le sélecteur ou saisissez un code couleur pour voir le changement aussitôt.
+- **Arrière-plan personnalisé**：dans **Paramètres**, choisissez un effet de verre dépoli, Mica, une couleur unie ou une image personnalisée et réglez librement la transparence.
 - **Grille en damier**：dans **Paramètres**, activez l’affichage d’une grille en damier pour faciliter l’alignement et la disposition des vignettes.
 - **Démarrer en mode menu**：activez **Liste du menu Démarrer** dans **Paramètres** pour afficher la liste des applications à côté du mur de vignettes . Les deux partagent les mêmes entrées.
 - **Apparence initiale des vignettes**：dans **Paramètres**, définissez uniformément le style par défaut des nouvelles vignettes sans avoir à les ajuster une par une.
@@ -156,9 +157,15 @@ Ajout par clic droit：
 
 ## Fonctionnalités livrées
 
-- Lecture d’images animées dans les vignettes et les mosaïques
+- Plus de langues, désormais 18 au total
+- Mise à jour automatique des icônes
+- Changement automatique de l’icône de la corbeille
+- Allègement du package
+- Récupération de la mémoire
+- Prise en charge des images animées
 - Widget natif - Calendrier mensuel
-- Widget natif - Utilisés récemment
+- Widget natif - Fréquemment utilisés
+- Widget natif - Tout juste
 - Widget natif - Filtrer et rechercher
 - Widget natif - Horloge
 - Prise en charge de plusieurs écrans

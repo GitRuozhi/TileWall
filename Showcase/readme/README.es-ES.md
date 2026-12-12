@@ -17,14 +17,14 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
-  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-ZIP%20%2F%20EXE-009688?style=flat-square" alt="ZIP / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.66-0078D4?style=flat-square" alt="Versión V1.66">
+  <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="Versión V1.71">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Gratis">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Para Windows 10 y 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
-  <img src="https://img.shields.io/badge/Languages-8-0078D4?style=flat-square" alt="8 idiomas">
+  <img src="https://img.shields.io/badge/Languages-18-0078D4?style=flat-square" alt="18 idiomas">
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ Añadir con el botón derecho：
 - **Varias formas de añadir elementos**：permite añadir elementos con el **botón derecho en el muro**, desde el **menú contextual clásico del Explorador de archivos** o el **nuevo menú contextual de Windows 11**. También puedes arrastrar los objetos directamente al muro.
 - **Importación por lotes desde varias fuentes**：desde la **página de importación**, importa en bloque desde la pantalla Inicio, el menú Inicio, el escritorio, las aplicaciones instaladas y las funciones del sistema. Admite filtrado automático, detección de grupos y filtrado manual.
 - **Exportación y uso compartido**：desde la **página de importación**, exporta el muro de mosaicos actual como un archivo ZIP para compartirlo y también puedes importar en cualquier momento una configuración ZIP guardada.
-- **Papelera de mosaicos**：los mosaicos que desancles irán a la papelera y podrás restaurarlos en cualquier momento desde **Importación - Papelera**.
+- **Papelera de mosaicos**：los mosaicos que desancles irán a la papelera y podrás restaurarlos en cualquier momento desde **Importación - Papelera**, o vaciarla en **Configuración → Sistema**.
 
 ## Edición de mosaicos y puzles
 
@@ -126,22 +126,23 @@ Añadir con el botón derecho：
 - **Ajuste del tamaño desde los bordes y pantalla completa**：arrastra los bordes del muro para cambiar su tamaño. Arrástralo hasta el borde de la pantalla para entrar en pantalla completa y hacia dentro para volver al modo de ventana.
 - **Anclaje a las cuatro esquinas**：en **Configuración**, elige cualquiera de las cuatro esquinas del escritorio como anclaje (por defecto, la inferior izquierda).
 - **Bloqueo del diseño**：activa **Bloquear distribución** en **Configuración** para fijar el tamaño del muro y la posición de los grupos. Al arrastrar un mosaico, los demás ya no se desplazarán.
+- **Varios monitores**：permite mostrar el muro a la vez en la pantalla principal y en las secundarias. Los muros secundarios siguen el diseño del muro principal, se pueden desplazar de forma independiente y abrir sus menús.
 
 ## Componentes nativos
 
-- **Añadir componentes nativos**：Elige «Añadir componente» en el menú contextual del muro para añadir componentes nativos de **TileWall**. Actualmente puedes elegir entre Reloj, Calendario mensual, Usados recientemente y Filtrar y buscar.
+- **Añadir componentes nativos**：Elige «Añadir componente» en el menú contextual del muro para añadir componentes nativos de **TileWall**. Actualmente puedes elegir entre Reloj, Calendario mensual, De uso frecuente (grupo), Ahora mismo (grupo) y Filtrar y buscar.
 - **Reloj**：Muestra la hora local en tiempo real en el muro. Hay tres tamaños, pequeño (1×1), mediano (2×2) y ancho (4×2).
-- **Calendario mensual**：Muestra la fecha local actual en el muro. Hay seis tamaños, pequeño (1×1), mediano (2×2), ancho (4×2), grande (4×4), calendario doble (4×6) y calendario doble (6×8). En los formatos de calendario doble, el principal es el calendario gregoriano y el secundario predeterminado es el lunar chino. Según los calendarios que admita Windows, también puedes elegir el hebreo, islámico, japonés, juliano, coreano Dangi o persa.
-- **Usados recientemente**： **TileWall** registra y muestra los mosaicos que has usado recientemente para que puedas volver a abrirlos. Aquí también puedes ajustar el tamaño de cada mosaico por separado. Las imágenes se adaptan automáticamente.
-- **Filtrar y buscar**：Escribe texto para filtrar en tiempo real los mosaicos, el reloj y el calendario mensual del muro. Pulsa Intro para llevar el texto introducido a la búsqueda de Windows.
+- **Calendario mensual**：Muestra la fecha local actual en el muro. Hay seis tamaños, pequeño (1×1), mediano (2×2), ancho (4×2), grande (4×4), calendario doble (4×6) y calendario doble (6×8). En los formatos de calendario doble, el principal es el calendario gregoriano y el secundario predeterminado es el lunar chino. También puedes elegir el hebreo, islámico, japonés, juliano, coreano Dangi o persa.
+- **De uso frecuente**：el grupo **De uso frecuente** registra y muestra los mosaicos que has usado recientemente para que puedas volver a abrirlos.
+- **Ahora mismo**：el grupo **Ahora mismo** muestra las aplicaciones instaladas o actualizadas en los últimos siete días.
+- **Filtrar y buscar**：Escribe texto para filtrar en tiempo real los mosaicos del muro; la mejor coincidencia se selecciona en el cuadro de selección. Pulsa Intro para abrirla; si no hay coincidencias, el texto se envía a la búsqueda de Windows.
 
 ## Aspecto y configuración
 
-- **Ocho idiomas**：en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés o español. De forma predeterminada, se usa el idioma del sistema.
+- **Dieciocho idiomas**：en **Configuración**, puedes elegir chino simplificado, chino tradicional, inglés, japonés, coreano, alemán, francés, español, portugués de Brasil, ruso, polaco, italiano, turco, vietnamita, indonesio, tailandés, malayo o filipino. De forma predeterminada, se usa el idioma del sistema.
 - **Tema claro y oscuro**：en **Configuración**, puedes cambiar entre el modo claro y el modo oscuro.
 - **Dos estilos visuales**：en **Configuración**, puedes elegir el **estilo de Windows 10** (la clásica sensación de líneas definidas y ángulos rectos) o el **estilo de Windows 11** (esquinas redondeadas modernas y una apariencia integrada con el sistema).
-- **Fondo personalizado**：en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica o una imagen personalizada, y ajustar libremente la transparencia.
-- Selecciona **Color personalizado** al editar mosaicos, en el editor de puzles, en la edición por lotes o en **Configuración** para abrir la misma paleta. Arrastra para elegir un color o introduce directamente su código para ver el cambio al instante.
+- **Fondo personalizado**：en **Configuración**, puedes elegir un fondo de cristal esmerilado, Mica, color sólido o una imagen personalizada, y ajustar libremente la transparencia.
 - **Cuadrícula de tablero**：en **Configuración**, puedes activar una cuadrícula de tablero para facilitar la alineación y disposición de los mosaicos.
 - **Inicio en modo menú**：activa **Lista del menú Inicio** en **Configuración** para mostrar la lista de aplicaciones junto al muro de mosaicos. Ambos comparten las mismas entradas.
 - **Aspecto inicial de los mosaicos**：en **Configuración**, define el estilo predeterminado de los mosaicos nuevos de una vez, sin tener que ajustarlos manualmente uno por uno.
@@ -156,9 +157,15 @@ Añadir con el botón derecho：
 
 ## Funcionalidades entregadas
 
-- Reproducción de imágenes animadas en mosaicos y puzles
+- Más idiomas, ahora 18 en total
+- Actualización automática de iconos
+- Cambio automático del icono de la papelera
+- Paquete más ligero
+- Recuperación de memoria
+- Compatibilidad con imágenes animadas
 - Componente nativo - Calendario mensual
-- Componente nativo - Usados recientemente
+- Componente nativo - De uso frecuente
+- Componente nativo - Ahora mismo
 - Componente nativo - Filtrar y buscar
 - Componente nativo - Reloj
 - Compatibilidad con varios monitores
