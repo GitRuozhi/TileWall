@@ -149,7 +149,7 @@ pwsh -NoProfile -File tools/BuildUninstallBroker.ps1 -OutputDirectory artifacts/
 | Explorer 添加及普通启动 | [ExplorerContextMenuController.cs](../src/TileWall/Shell/Interop/ExplorerContextMenuController.cs)、[ExplorerAddChannel.cs](../src/TileWall/Shell/Interop/ExplorerAddChannel.cs)、[EntryLauncher.cs](../src/TileWall.Core/Shell/EntryLauncher.cs)。ZIP／EXE 菜单只改当前用户 HKCU；目标启动交给 Windows Shell，导入和预览不执行目标。 |
 | MSIX Explorer 菜单 DLL | [TileWall.ExplorerExtension](../src/TileWall.ExplorerExtension/)。原生 COM 菜单取得文件系统路径并激活应用，应用再走单实例与正式添加流程；DLL 不直接保存墙。 |
 | EXE 卸载辅助程序 | [TileWall.UninstallBroker](../src/TileWall.UninstallBroker/)。原生普通用户 broker 认证交接并清理精确属于本安装的个人注册，安装器负责程序文件；不以提升账户的 HKCU 替代原用户，也不删除个人墙数据。 |
-| 八语界面文案与语言选择 | [Resources](../src/TileWall/Resources/)、[WallLanguages.cs](../src/TileWall.Core/Settings/WallLanguages.cs)。逐键回退到英文，用户自己的标题、路径和入口名保留原文。 |
+| 多语界面文案与语言选择 | [Resources](../src/TileWall/Resources/)、[WallLanguages.cs](../src/TileWall.Core/Settings/WallLanguages.cs)。逐键回退到英文，用户自己的标题、路径和入口名保留原文。 |
 
 应用支持英语、简中、繁中、日、韩、德、法、西语及跟随系统。自有文案在 `Resources/ProductStrings*.xaml`。设置语言枚举保留旧值，新增六语需要根清单及 settings 格式 6，可信旧数据打开后联合升级。分享包和运行墙 schema 保持 6，不提供新版数据降级写回。修改语言资源时也要保留已有数据的读取兼容。
 
