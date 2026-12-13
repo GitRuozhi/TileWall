@@ -966,7 +966,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">无法打开日志目录：{0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">分组</x:String>
   <x:String x:Key="Batch.Rename">重命名</x:String>
-  <x:String x:Key="Batch.Edit">批量编辑</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">编辑组属性</x:String>
+  <x:String x:Key="Batch.Edit">批量编辑磁贴</x:String>
   <x:String x:Key="Batch.UnpinAll">全部取消固定</x:String>
   <x:String x:Key="Batch.UnpinConfirm">是否取消固定以下所有磁贴？</x:String>
   <x:String x:Key="Batch.SelectionCount">共{0}，已选中{1}</x:String>
@@ -993,7 +994,7 @@
     <x:String x:Key="Clock.Afternoon">下午</x:String>
     <x:String x:Key="Clock.Evening">晚上</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">常用</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">移除常用组</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">移除</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">常用</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">刚刚</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">移除刚刚组</x:String>
@@ -1085,4 +1086,9 @@
   <x:String x:Key="Weather.Add.Dwd">天气（DWD）</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Deutscher Wetterdienst (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">期限</x:String>
+  <x:String x:Key="AutoGroup.Days">天</x:String>
+  <x:String x:Key="AutoGroup.Rows">显示</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">行</x:String>
+  <x:String x:Key="AutoGroup.Medium">中磁贴数量</x:String>
 </ResourceDictionary>

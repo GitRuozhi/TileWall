@@ -901,6 +901,16 @@ inline ULONG fetch_opcode(PBYTE pbCode)
     return *(ULONG *)pbCode;
 }
 
+inline void detour_find_jmp_bounds(PBYTE pbCode,
+                                   PDETOUR_TRAMPOLINE *ppLower,
+                                   PDETOUR_TRAMPOLINE *ppUpper)
+{
+    // Keep ARM64 trampolines near their target; relocated instructions can
+    // expand to absolute branches when their original range is unavailable.
+    *ppLower = (PDETOUR_TRAMPOLINE)detour_2gb_below((ULONG_PTR)pbCode);
+    *ppUpper = (PDETOUR_TRAMPOLINE)detour_2gb_above((ULONG_PTR)pbCode);
+}
+
 inline void write_opcode(PBYTE &pbCode, ULONG Opcode)
 {
     *(ULONG *)pbCode = Opcode;

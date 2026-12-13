@@ -1,4 +1,5 @@
 using TileWall.Core.Shell;
+using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell.Interop;
@@ -36,25 +37,52 @@ internal sealed partial class WallApplicationLifetime
         // The mouse and the initial display topology are read at admission in the owning session.
         var monitor = command.Monitor is { } selector ? DisplayTopology.ResolveCommandMonitor(selector) : null;
         LaunchCommandResult MissingMonitor() => new(2,
-            $"Display '{command.Monitor}' is unavailable. Run tilewall --monitor list for current displays.");
+            $"Display '{command.Monitor}' is unavailable. Run tilewall --lm to list current displays.");
         if (command.Monitor is not null && monitor is null) return MissingMonitor();
         if (monitor is not null && !_window.ModalActive && !_window.CanShowSecondaryWalls) return BusyLaunch();
         if (command.HasSettings)
         {
             if (SettingsCommandBlocked || _settingsBusy) return BusyLaunch();
-            WallSettings ApplyAppearance(WallSettings settings) => settings with
-            {
-                ThemeMode = command.Theme ?? settings.ThemeMode,
-                BackgroundMode = command.Material ?? settings.BackgroundMode,
-                VisualStyle = command.Style ?? settings.VisualStyle,
-                LanguageMode = command.Language ?? settings.LanguageMode,
-            };
             var current = _window.Settings;
+            if (command.Material == WallBackgroundMode.Custom && command.BackgroundImagePath is null &&
+                current.BackgroundMedia is null && string.IsNullOrWhiteSpace(current.BackgroundImagePath))
+                return new(2, "Custom background requires --background-image when no image is saved.");
+
+            PreparedMediaAsset? preparedBackground = null;
+            if (command.BackgroundImagePath is { } imagePath)
+            {
+                try { preparedBackground = await _window.PrepareBackgroundMediaAsync(imagePath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+                    NotSupportedException or System.Runtime.InteropServices.COMException)
+                {
+                    AppLog.Warn("LaunchCommand", $"background-image={imagePath} {ex.Message}");
+                    return new(2, $"Background image '{imagePath}' could not be read.");
+                }
+            }
+
+            WallSettings ApplyAppearance(WallSettings settings)
+            {
+                var material = command.Material ?? settings.BackgroundMode;
+                var color = command.BackgroundColor ?? settings.BackgroundColor;
+                if (material == WallBackgroundMode.SolidColor && color is null)
+                    color = WallSettings.DefaultSolidBackgroundColor;
+                return settings with
+                {
+                    ThemeMode = command.Theme ?? settings.ThemeMode,
+                    BackgroundMode = material,
+                    BackgroundColor = color,
+                    BackgroundTransparency = command.BackgroundOpacity ?? settings.BackgroundTransparency,
+                    BackgroundMedia = preparedBackground?.Reference ?? settings.BackgroundMedia,
+                    BackgroundImagePath = command.BackgroundImagePath ?? settings.BackgroundImagePath,
+                    VisualStyle = command.Style ?? settings.VisualStyle,
+                    LanguageMode = command.Language ?? settings.LanguageMode,
+                };
+            }
             var proposed = ApplyAppearance(current);
             if (proposed != current)
             {
                 var validation = default(LaunchCommandResult);
-                var state = await ApplySettingsAsync(proposed, restoreDefaults: false, preparedBackground: null,
+                var state = await ApplySettingsAsync(proposed, restoreDefaults: false, preparedBackground: preparedBackground,
                     applyAppearance: ApplyAppearance,
                     validateCommit: () =>
                     {

@@ -17,6 +17,7 @@
     <Compile Include="..\TileWall\Graphics\ShellImageListFrameRules.cs" Link="Graphics\ShellImageListFrameRules.cs" />
     <Compile Include="..\TileWall\Graphics\IconCompositionRules.cs" Link="Graphics\IconCompositionRules.cs" />
     <Compile Include="..\TileWall\Application\FullscreenResizeGesture.cs" Link="Application\FullscreenResizeGesture.cs" />
+    <Compile Include="..\TileWall\Application\LaunchCommand.cs" Link="Application\LaunchCommand.cs" />
     <Compile Include="..\TileWall\Application\WallPresentationGeometry.cs" Link="Application\WallPresentationGeometry.cs" />
     <Compile Include="..\TileWall\Shell\Interop\ExplorerContextMenuRegistration.cs" Link="Shell\ExplorerContextMenuRegistration.cs" />
     <Compile Include="..\TileWall\Shell\Interop\ExplorerContextMenuController.cs" Link="Shell\ExplorerContextMenuController.cs" />

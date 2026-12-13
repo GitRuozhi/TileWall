@@ -1000,6 +1000,11 @@ public sealed partial class MainWindow : Window
             _ = LaunchRecentlyAddedAsync(id, recent, reportFailure ?? Status);
             return;
         }
+        if (elevated && _recentlyAddedEntries.TryGetValue(id, out var elevatedRecent))
+        {
+            LaunchRecentlyAddedElevated(id, elevatedRecent, reportFailure ?? Status);
+            return;
+        }
         var member = FindMember(id) ?? _session.FindRecentSeedSource(id);
         if (member is null) { TraceInput("LaunchBlocked missing member"); return; }
         if (member is WeatherMember)
@@ -1032,8 +1037,13 @@ public sealed partial class MainWindow : Window
 
     private void ShowMemberLocation(string id, SecondaryWallWindow? origin)
     {
-        if (PersistenceInteractionBlocked || _modal || _viewBlocked ||
-            (FindMember(id) ?? _session.FindRecentSeedSource(id)) is not { } member) return;
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        if (_recentlyAddedEntries.TryGetValue(id, out var recent))
+        {
+            RevealRecentlyAddedLocation(recent, origin);
+            return;
+        }
+        if ((FindMember(id) ?? _session.FindRecentSeedSource(id)) is not { } member) return;
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) return;
         var result = _launcher.RevealInExplorer(entryPath, _session.LinkFiles);

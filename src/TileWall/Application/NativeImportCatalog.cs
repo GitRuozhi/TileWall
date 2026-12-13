@@ -41,6 +41,9 @@ internal sealed record NativeImportEntry(string Key, string Name, string Target,
     public string? PackageInstallPath { get; init; }
     [JsonIgnore]
     public NativeShellTargetSnapshot? NativeTarget { get; init; }
+    /// <summary>Presentation-only install/update completion time used by the "recently added" group.</summary>
+    [JsonIgnore]
+    public DateTimeOffset? RecentAt { get; init; }
 
     internal EntryChange CreateEntryChange(string memberId) => Kind switch
     {

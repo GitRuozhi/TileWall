@@ -11,6 +11,8 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
+    internal Task<PreparedMediaAsset> PrepareBackgroundMediaAsync(string path) => _images.PrepareMediaAsync(path);
+
     private Action<MemberImageSource, PuzzleCandidateResult>? _editorGalleryHandler;
     private SharedMemberEditorDialog? _galleryEditor;
 

@@ -10,8 +10,8 @@ namespace TileWall.ApplicationModel;
 /// <summary>The local install baseline and the bounded presentation of recent changes.</summary>
 internal sealed partial class RecentAppsCatalog(string dataRoot)
 {
-    private const int VisibleCapacity = 8;
-    private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
+    private const int VisibleCapacity = 64;
+    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     private static readonly StringComparer IdentityComparer = StringComparer.OrdinalIgnoreCase;
 
     private readonly string _dataRoot = Path.GetFullPath(dataRoot);
@@ -26,9 +26,19 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
     private DispatcherQueueTimer? _expiry;
     private long _published;
     private long _applied;
+    private int _displayDays = 7;
 
     public event Action? Changed;
     public IReadOnlyList<NativeImportEntry> VisibleEntries => _visibleEntries;
+
+    /// <summary>Bounds the "recently added" presentation; storage keeps the 30-day baseline.</summary>
+    public void SetDisplayDays(int days)
+    {
+        var clamped = Math.Clamp(days, 1, 30);
+        if (_displayDays == clamped) return;
+        _displayDays = clamped;
+        if (_dispatcher is not null) _ = RunAsync(null);
+    }
 
     public void Start(ShellMessageHost host, DispatcherQueue dispatcher, Action<bool, bool> requestSources)
     {
@@ -37,6 +47,7 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
         _expiry = dispatcher.CreateTimer();
         _expiry.IsRepeating = false;
         _expiry.Tick += OnExpiry;
+        _ = RestoreVisibleAsync();
         StartMonitors(host, requestSources);
     }
 
@@ -102,13 +113,16 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
         var recentPackages = snapshot.Packages.Where(product => product.RecentAt is not null)
             .Select(product => (product.RecentAt!.Value, Key: product.AppId,
                 Entry: _packageEntries.GetValueOrDefault(product.AppId)));
-        var recent = recentDesktop.Concat(recentPackages).ToArray();
+        var window = TimeSpan.FromDays(_displayDays);
+        var recent = recentDesktop.Concat(recentPackages)
+            .Where(item => item.Value >= now - window).ToArray();
         var seen = new HashSet<string>(IdentityComparer);
         var display = recent.Where(item => item.Entry is not null).OrderByDescending(item => item.Value)
-            .ThenBy(item => item.Key, IdentityComparer).Select(item => item.Entry!)
+            .ThenBy(item => item.Key, IdentityComparer).Select(item => item.Entry! with { RecentAt = item.Value })
             .Where(entry => seen.Add(entry.Identity!.Key)).Take(VisibleCapacity).ToArray();
-        var delay = recent.Length == 0 ? TimeSpan.Zero : recent.Min(item => item.Value) + Retention - now;
+        var delay = recent.Length == 0 ? TimeSpan.Zero : recent.Min(item => item.Value) + window - now;
         var expires = delay > TimeSpan.Zero ? now + delay : (DateTimeOffset?)null;
+        if (!display.SequenceEqual(_visibleEntries)) TrySaveVisibleCache(display);
         var generation = ++_published;
         _dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
@@ -120,7 +134,7 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
                 if (expires is { } deadline)
                 {
                     var remaining = deadline - DateTimeOffset.UtcNow;
-                    timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(remaining.TotalMilliseconds, 1, Retention.TotalMilliseconds));
+                    timer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(remaining.TotalMilliseconds, 1, window.TotalMilliseconds));
                     timer.Start();
                 }
             }

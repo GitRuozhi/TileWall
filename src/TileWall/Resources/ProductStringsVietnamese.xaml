@@ -965,7 +965,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Không thể mở thư mục ghi chép: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Menu ngữ cảnh của nhóm</x:String>
   <x:String x:Key="Batch.Rename">Đổi tên</x:String>
-  <x:String x:Key="Batch.Edit">Sửa hàng loạt</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Chỉnh sửa thuộc tính nhóm</x:String>
+  <x:String x:Key="Batch.Edit">Chỉnh sửa ô theo lô</x:String>
   <x:String x:Key="Batch.UnpinAll">Bỏ ghim tất cả</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Bạn có muốn bỏ ghim tất cả các ô dưới đây không?</x:String>
   <x:String x:Key="Batch.SelectionCount">Tổng {0}, {1} đã chọn</x:String>
@@ -992,7 +993,7 @@
     <x:String x:Key="Clock.Afternoon">Chào buổi chiều.</x:String>
     <x:String x:Key="Clock.Evening">Chào buổi tối.</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Thường dùng</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Xóa nhóm “Thường dùng”</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Xóa</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Thường dùng</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Vừa xong</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Xóa nhóm “Vừa xong”</x:String>
@@ -1084,4 +1085,9 @@
   <x:String x:Key="Weather.Add.Dwd">Thời tiết (DWD) Name</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Cơ quan Khí tượng Đức</x:String>
+  <x:String x:Key="AutoGroup.Retention">Thời hạn</x:String>
+  <x:String x:Key="AutoGroup.Days">ngày</x:String>
+  <x:String x:Key="AutoGroup.Rows">Hiển thị</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">hàng</x:String>
+  <x:String x:Key="AutoGroup.Medium">Ô vừa</x:String>
 </ResourceDictionary>

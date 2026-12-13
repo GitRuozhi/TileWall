@@ -33,6 +33,8 @@ public sealed record AddRecentlyUsedGroupAction(long ExpectedGeneration, string 
     internal StartGroupKind Kind { get; init; } = StartGroupKind.RecentlyUsed;
 }
 public sealed record RemoveRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId) : WallAction(ExpectedGeneration);
+public sealed record ConfigureAutomaticGroupAction(long ExpectedGeneration, string GroupId, int DisplayRows,
+    int? RetentionDays = null, int? MediumCount = null) : WallAction(ExpectedGeneration);
 public sealed record RemoveMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
 public sealed record UnpinMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
 public sealed record UnpinMembersAction(long ExpectedGeneration, IReadOnlyList<string> MemberIds,
@@ -172,6 +174,9 @@ public static partial class WallLayoutEngine
                 break;
             case RemoveRecentlyUsedGroupAction removeRecent:
                 rejection = RemoveRecentlyUsedGroup(lanes, removeRecent.GroupId);
+                break;
+            case ConfigureAutomaticGroupAction configure:
+                rejection = ConfigureAutomaticGroup(lanes, configure);
                 break;
             case RemoveMemberAction remove:
                 rejection = RemoveMember(lanes, remove.MemberId);
@@ -389,6 +394,12 @@ public static partial class WallLayoutEngine
                     if (group.ReservedRows != group.AutomaticRows || group.Members is not { Count: 0 } ||
                         group.Title is not null || group.ImportSource is not null || group.UserClaimed)
                         errors.Add(category + "_STRUCTURE");
+                    if (group.DisplayRows is < 1 or > AutoGroupRules.MaxRows ||
+                        group.Kind == StartGroupKind.RecentlyAdded &&
+                        (group.RetentionDays is < 1 or > AutoGroupRules.MaxRecentlyAddedDays || group.MediumCount is not null) ||
+                        group.Kind == StartGroupKind.RecentlyUsed &&
+                        (group.MediumCount is < 0 or > AutoGroupRules.MaxRecentlyUsedMediumCount || group.RetentionDays is not null))
+                        errors.Add(category + "_SETTINGS");
                 }
                 if (!string.IsNullOrWhiteSpace(group.Title) && !names.Add(group.Title.Trim())) errors.Add("DUPLICATE_GROUP_NAME");
                 if (MemberPresentationRules.ValidateImportSource(group.ImportSource) is { } groupImportError)
@@ -918,6 +929,43 @@ public static partial class WallLayoutEngine
         return WallRejection.None;
     }
 
+    private static WallRejection ConfigureAutomaticGroup(List<List<StartGroup>> lanes,
+        ConfigureAutomaticGroupAction action)
+    {
+        var location = FindGroup(lanes, action.GroupId);
+        if (location is null) return WallRejection.ObjectNotFound;
+        var (lane, group) = location.Value;
+        var current = lanes[lane][group];
+        if (!current.IsAutomatic || action.DisplayRows is < 1 or > AutoGroupRules.MaxRows)
+            return WallRejection.InvalidAction;
+        int? retention = null;
+        int? medium = null;
+        if (current.Kind == StartGroupKind.RecentlyAdded)
+        {
+            if (action.MediumCount is not null || action.RetentionDays is not (>= 1 and <= AutoGroupRules.MaxRecentlyAddedDays))
+                return WallRejection.InvalidAction;
+            retention = action.RetentionDays;
+        }
+        else
+        {
+            if (action.RetentionDays is not null ||
+                action.MediumCount is not (>= 0 and <= AutoGroupRules.MaxRecentlyUsedMediumCount))
+                return WallRejection.InvalidAction;
+            medium = action.MediumCount;
+        }
+        var rows = current.Kind == StartGroupKind.RecentlyUsed
+            ? AutoGroupRules.RowsForMedium(action.DisplayRows, medium!.Value)
+            : action.DisplayRows;
+        lanes[lane][group] = current with
+        {
+            DisplayRows = rows,
+            RetentionDays = retention,
+            MediumCount = medium,
+            ReservedRows = rows,
+        };
+        return WallRejection.None;
+    }
+
     private static WallRejection RemoveMember(List<List<StartGroup>> lanes, string memberId)
     {
         var location = FindMember(lanes, memberId);
@@ -1165,6 +1213,3 @@ public static partial class WallLayoutEngine
     private static WallLayoutResult Reject(WallRejection rejection, string? detail = null) =>
         new(null, rejection, detail);
 }
-
-
-

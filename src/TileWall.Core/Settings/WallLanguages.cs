@@ -46,20 +46,29 @@ public static class WallLanguages
         };
     }
 
-    // Command-line tags are a whitelist, not a culture name parser. Keep the two historical aliases.
+    // Command-line tags are a whitelist, not a culture name parser. Accept every
+    // supported primary subtag plus the full product tags.
     public static bool TryParseTag(string? tag, out WallLanguageMode mode)
     {
         mode = tag?.ToLowerInvariant() switch
         {
             "zh" or "zh-cn" => WallLanguageMode.Chinese, "en" or "en-us" => WallLanguageMode.English,
-            "zh-tw" => WallLanguageMode.TraditionalChinese, "ja-jp" => WallLanguageMode.Japanese,
-            "ko-kr" => WallLanguageMode.Korean, "de-de" => WallLanguageMode.German,
-            "fr-fr" => WallLanguageMode.French, "es-es" => WallLanguageMode.Spanish,
-            "pt-br" => WallLanguageMode.PortugueseBrazilian, "ru-ru" => WallLanguageMode.Russian,
-            "pl-pl" => WallLanguageMode.Polish, "it-it" => WallLanguageMode.Italian,
-            "tr-tr" => WallLanguageMode.Turkish, "vi-vn" => WallLanguageMode.Vietnamese,
-            "id-id" => WallLanguageMode.Indonesian, "th-th" => WallLanguageMode.Thai,
-            "ms-my" => WallLanguageMode.Malay, "fil-ph" => WallLanguageMode.Filipino,
+            "zh-tw" => WallLanguageMode.TraditionalChinese,
+            "ja" or "ja-jp" => WallLanguageMode.Japanese,
+            "ko" or "ko-kr" => WallLanguageMode.Korean,
+            "de" or "de-de" => WallLanguageMode.German,
+            "fr" or "fr-fr" => WallLanguageMode.French,
+            "es" or "es-es" => WallLanguageMode.Spanish,
+            "pt" or "pt-br" => WallLanguageMode.PortugueseBrazilian,
+            "ru" or "ru-ru" => WallLanguageMode.Russian,
+            "pl" or "pl-pl" => WallLanguageMode.Polish,
+            "it" or "it-it" => WallLanguageMode.Italian,
+            "tr" or "tr-tr" => WallLanguageMode.Turkish,
+            "vi" or "vi-vn" => WallLanguageMode.Vietnamese,
+            "id" or "id-id" => WallLanguageMode.Indonesian,
+            "th" or "th-th" => WallLanguageMode.Thai,
+            "ms" or "ms-my" => WallLanguageMode.Malay,
+            "fil" or "fil-ph" => WallLanguageMode.Filipino,
             _ => WallLanguageMode.System,
         };
         return mode != WallLanguageMode.System;

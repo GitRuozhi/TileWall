@@ -965,7 +965,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Não foi possível abrir o diretório de log: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Grupo</x:String>
   <x:String x:Key="Batch.Rename">Mudar o nome</x:String>
-  <x:String x:Key="Batch.Edit">Edição em lote</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Editar propriedades do grupo</x:String>
+  <x:String x:Key="Batch.Edit">Editar blocos em lote</x:String>
   <x:String x:Key="Batch.UnpinAll">Desfixar tudo</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Desfixar todos os seguintes blocos Iniciar?</x:String>
   <x:String x:Key="Batch.SelectionCount">{0} total, {1} selecionado</x:String>
@@ -992,7 +993,7 @@
     <x:String x:Key="Clock.Afternoon">Tarde</x:String>
     <x:String x:Key="Clock.Evening">Tarde</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Uso frequente</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Remover grupo de uso frequente</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Remover</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Uso frequente</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Agora há pouco</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Remover o grupo Agora há pouco</x:String>
@@ -1084,4 +1085,9 @@
   <x:String x:Key="Weather.Add.Dwd">Tempo (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Serviço Meteorológico Alemão (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">Retenção</x:String>
+  <x:String x:Key="AutoGroup.Days">dias</x:String>
+  <x:String x:Key="AutoGroup.Rows">Mostrar</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">linhas</x:String>
+  <x:String x:Key="AutoGroup.Medium">Blocos médios</x:String>
 </ResourceDictionary>

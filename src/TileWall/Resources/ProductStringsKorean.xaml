@@ -969,7 +969,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">로그 폴더를 열 수 없습니다: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">그룹</x:String>
   <x:String x:Key="Batch.Rename">이름 바꾸기</x:String>
-  <x:String x:Key="Batch.Edit">일괄 편집</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">그룹 속성 편집</x:String>
+  <x:String x:Key="Batch.Edit">타일 일괄 편집</x:String>
   <x:String x:Key="Batch.UnpinAll">모두 고정 해제</x:String>
   <x:String x:Key="Batch.UnpinConfirm">다음 타일을 모두 고정 해제하시겠습니까?</x:String>
   <x:String x:Key="Batch.SelectionCount">전체 {0}개, 선택 {1}개</x:String>
@@ -996,7 +997,7 @@
     <x:String x:Key="Clock.Afternoon">오후</x:String>
     <x:String x:Key="Clock.Evening">저녁</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">자주 사용</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">자주 사용 그룹 제거</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">제거</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">자주 사용</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">방금</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">방금 그룹 제거</x:String>
@@ -1088,4 +1089,9 @@
   <x:String x:Key="Weather.Add.Dwd">날씨 (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Deutscher Wetterdienst (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">보관 기간</x:String>
+  <x:String x:Key="AutoGroup.Days">일</x:String>
+  <x:String x:Key="AutoGroup.Rows">표시</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">행</x:String>
+  <x:String x:Key="AutoGroup.Medium">중간 타일 수</x:String>
 </ResourceDictionary>

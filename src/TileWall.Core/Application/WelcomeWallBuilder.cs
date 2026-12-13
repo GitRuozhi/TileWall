@@ -69,7 +69,7 @@ internal static class WelcomeWallBuilder
         }
         var recentlyUsed = new StartGroup
         {
-            Id = NewId(), Kind = StartGroupKind.RecentlyUsed, ReservedRows = RecentUsageRules.GroupRows, Members = [],
+            Id = NewId(), Kind = StartGroupKind.RecentlyUsed, ReservedRows = AutoGroupRules.DefaultRecentlyUsedRows, Members = [],
         };
         var recentlyAdded = new StartGroup { Id = NewId(), Kind = StartGroupKind.RecentlyAdded, ReservedRows = 1, Members = [] };
         var windows = new StartGroup

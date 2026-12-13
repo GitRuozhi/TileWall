@@ -965,7 +965,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Tidak dapat membuka folder log: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Menu konteks kumpulan</x:String>
   <x:String x:Key="Batch.Rename">Namakan Semula</x:String>
-  <x:String x:Key="Batch.Edit">Edit</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Edit sifat kumpulan</x:String>
+  <x:String x:Key="Batch.Edit">Edit jubin secara pukal</x:String>
   <x:String x:Key="Batch.UnpinAll">Nyahpin lain</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Nyahpin semua jubin berikut?</x:String>
   <x:String x:Key="Batch.SelectionCount">Jumlah {0}, {1} dipilih</x:String>
@@ -992,7 +993,7 @@
     <x:String x:Key="Clock.Afternoon">Petang</x:String>
     <x:String x:Key="Clock.Evening">Malam</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Kerap digunakan</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Buang kumpulan “Kerap digunakan”</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Buang</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Kerap digunakan</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Baru sahaja</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Buang kumpulan “Baru sahaja”</x:String>
@@ -1084,4 +1085,9 @@
   <x:String x:Key="Weather.Add.Dwd">Cuaca (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Jadual</x:String>
+  <x:String x:Key="AutoGroup.Retention">Tempoh simpan</x:String>
+  <x:String x:Key="AutoGroup.Days">hari</x:String>
+  <x:String x:Key="AutoGroup.Rows">Tunjuk</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">baris</x:String>
+  <x:String x:Key="AutoGroup.Medium">Jubin sederhana</x:String>
 </ResourceDictionary>

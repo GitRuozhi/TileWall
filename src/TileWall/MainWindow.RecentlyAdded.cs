@@ -46,12 +46,18 @@ public sealed partial class MainWindow
     internal void UpdateRecentlyAddedEntries(IReadOnlyList<NativeImportEntry> entries)
     {
         if (_windowClosing || ShutdownStarted) return;
+        var group = FindRecentlyAddedGroup();
+        var rows = group?.AutomaticRows ?? AutoGroupRules.DefaultRecentlyAddedRows;
+        var days = group?.AutomaticRetentionDays ?? AutoGroupRules.DefaultRecentlyAddedDays;
+        var capacity = WallLayoutEngine.CellsPerLane * rows;
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
         var next = new Dictionary<string, NativeImportEntry>(StringComparer.Ordinal);
-        var items = new List<RecentWallItem>(Math.Min(entries.Count, WallLayoutEngine.CellsPerLane));
+        var items = new List<RecentWallItem>(Math.Min(entries.Count, capacity));
         foreach (var entry in entries)
         {
-            if (items.Count == WallLayoutEngine.CellsPerLane) break;
+            if (items.Count == capacity) break;
             if (entry is not { Error: null, Stale: false, Directory: false, Identity: not null }) continue;
+            if (entry.RecentAt is { } recentAt && recentAt < cutoff) continue;
             var id = "recently-added-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(entry.Key)));
             if (!next.TryAdd(id, entry)) continue;
             var target = entry.Kind == NativeImportTarget.Shortcut && !entry.Identity.Key.StartsWith("opaque", StringComparison.Ordinal)
@@ -61,7 +67,8 @@ public sealed partial class MainWindow
                 Id = id, LocalBounds = new(0, 0, 1, 1), TargetInput = target, SourceShortcutPath = entry.SourcePath,
                 TargetDisplayName = entry.Name, Visual = new() { ShowTitle = false },
             };
-            items.Add(new(member, new(items.Count, 0, 1, 1))
+            items.Add(new(member, new(items.Count % WallLayoutEngine.CellsPerLane,
+                items.Count / WallLayoutEngine.CellsPerLane, 1, 1))
             {
                 IsSeed = true, IsRecentlyAdded = true,
                 SourceRevision = string.Join('\n', entry.Stamp, entry.Sha256, entry.PackageFullName, entry.CompanyStamp),
@@ -75,19 +82,102 @@ public sealed partial class MainWindow
         RefreshAcceptedRecentUsage();
     }
 
+    private StartGroup? FindRecentlyAddedGroup() =>
+        _hasDocument ? Document.Lanes.SelectMany(lane => lane.Groups)
+            .FirstOrDefault(group => group.Kind == StartGroupKind.RecentlyAdded) : null;
+
     private bool? CanPinWallMember(WallMember member)
     {
         if (member.Entry is not null && FindMember(member.Id) is not null) return false;
+        var identity = _recentlyAddedEntries.GetValueOrDefault(member.Id)?.Identity?.Key ??
+            _session.LaunchIdentityKey(member.Id);
+        return identity is null ? null : FindPinnedWallMember(member) is null;
+    }
+
+    private WallMember? FindPinnedWallMember(WallMember member)
+    {
+        if (!_hasDocument) return null;
         var recent = _recentlyAddedEntries.GetValueOrDefault(member.Id)?.Identity;
         var identity = recent?.Key ?? _session.LaunchIdentityKey(member.Id);
         var appsFolderKey = recent?.StableAppsFolderLaunchKey ?? _session.AppsFolderLaunchKey(member.Id);
-        return identity is null ? null : !HasPinnedIdentity(Document, identity, appsFolderKey);
+        if (identity is null) return null;
+        return Document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+            .FirstOrDefault(candidate => _session.LaunchIdentityKey(candidate.Id) == identity ||
+                appsFolderKey is not null && _session.AppsFolderLaunchKey(candidate.Id) == appsFolderKey);
     }
 
-    private bool HasPinnedIdentity(WallDocument document, string identity, string? appsFolderKey) =>
-        document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
-            .Any(member => _session.LaunchIdentityKey(member.Id) == identity ||
-                appsFolderKey is not null && _session.AppsFolderLaunchKey(member.Id) == appsFolderKey);
+    private bool? CanAdminRecentlyAdded(WallMember member)
+    {
+        if (!_recentlyAddedEntries.TryGetValue(member.Id, out var entry)) return null;
+        return entry.Kind is NativeImportTarget.Shortcut or NativeImportTarget.Path && !entry.Directory &&
+            !string.IsNullOrWhiteSpace(entry.Target) && File.Exists(entry.Target);
+    }
+
+    private bool? CanLocateRecentlyAdded(WallMember member)
+    {
+        if (!_recentlyAddedEntries.TryGetValue(member.Id, out var entry)) return null;
+        return entry.Kind switch
+        {
+            NativeImportTarget.Shortcut => !string.IsNullOrWhiteSpace(entry.SourcePath) && File.Exists(entry.SourcePath) &&
+                !string.IsNullOrWhiteSpace(entry.Target) &&
+                (File.Exists(entry.Target) || Directory.Exists(entry.Target)),
+            NativeImportTarget.Path => !string.IsNullOrWhiteSpace(entry.Target) &&
+                (File.Exists(entry.Target) || Directory.Exists(entry.Target)),
+            _ => false,
+        };
+    }
+
+    private void LaunchRecentlyAddedElevated(string id, NativeImportEntry entry, Action<string> reportFailure)
+    {
+        if (entry.Kind is not (NativeImportTarget.Shortcut or NativeImportTarget.Path) || entry.Directory ||
+            string.IsNullOrWhiteSpace(entry.Target) || !File.Exists(entry.Target))
+        {
+            reportFailure(ProductStrings.Get("Wall.NoManagedEntry"));
+            return;
+        }
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(entry.Target) { UseShellExecute = true, Verb = "runas" });
+            AutomaticHideRequested?.Invoke(0);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            reportFailure(ProductStrings.Get("Wall.ElevationDeclined"));
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
+        {
+            AppLog.Warn("RecentlyAddedLaunch", ex.GetType().Name);
+            reportFailure(ProductStrings.Get("Wall.LaunchFailed"));
+        }
+    }
+
+    private void RevealRecentlyAddedLocation(NativeImportEntry entry, SecondaryWallWindow? origin)
+    {
+        var target = entry.Kind switch
+        {
+            NativeImportTarget.Shortcut => string.IsNullOrWhiteSpace(entry.Target) ? null : entry.Target,
+            NativeImportTarget.Path => entry.Target,
+            _ => null,
+        };
+        var path = target is not null && (File.Exists(target) || Directory.Exists(target))
+            ? target
+            : entry.Kind == NativeImportTarget.Shortcut && entry.SourcePath is { } source && File.Exists(source) ? source : null;
+        if (path is null)
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.LocationFailed"), origin);
+            return;
+        }
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("explorer.exe",
+                Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException)
+        {
+            AppLog.Warn("RecentlyAddedLocation", ex.GetType().Name);
+            ReportWallStatus(ProductStrings.Get("Wall.LocationFailed"), origin);
+        }
+    }
 
     private async Task LaunchRecentlyAddedAsync(string id, NativeImportEntry entry, Action<string> reportFailure)
     {

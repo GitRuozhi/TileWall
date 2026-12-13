@@ -23,7 +23,7 @@ public sealed record WallDocument
     [JsonIgnore]
     internal IReadOnlyList<RecentSeed> RecentSeeds { get; init; } = [];
 
-    internal const int RecentSeedLimit = WallLayoutEngine.CellsPerLane * RecentUsageRules.GroupRows;
+    internal const int RecentSeedLimit = WallLayoutEngine.CellsPerLane * AutoGroupRules.MaxRows;
 
     public const int CurrentSchemaVersion = 6;
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -76,7 +76,31 @@ public sealed record StartGroup
     [JsonIgnore]
     public bool IsAutomatic => Kind is StartGroupKind.RecentlyUsed or StartGroupKind.RecentlyAdded;
     [JsonIgnore]
-    internal int AutomaticRows => Kind == StartGroupKind.RecentlyUsed ? RecentUsageRules.GroupRows : 1;
+    public int AutomaticRows => Kind switch
+    {
+        StartGroupKind.RecentlyUsed => AutoGroupRules.RowsForMedium(
+            AutoGroupRules.Rows(DisplayRows, AutoGroupRules.DefaultRecentlyUsedRows),
+            AutoGroupRules.MediumCount(MediumCount)),
+        StartGroupKind.RecentlyAdded => AutoGroupRules.Rows(DisplayRows, AutoGroupRules.DefaultRecentlyAddedRows),
+        _ => 0,
+    };
+    [JsonIgnore]
+    public int AutomaticRetentionDays => Kind == StartGroupKind.RecentlyAdded
+        ? AutoGroupRules.Days(RetentionDays)
+        : 0;
+    [JsonIgnore]
+    public int AutomaticMediumCount => Kind == StartGroupKind.RecentlyUsed
+        ? AutoGroupRules.MediumCount(MediumCount, AutomaticRows)
+        : 0;
+    /// <summary>Optional display rows for an automatic group; null uses its default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? DisplayRows { get; init; }
+    /// <summary>Optional retention in days for the "recently added" group.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RetentionDays { get; init; }
+    /// <summary>Optional medium-tile count for the "recently used" group.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MediumCount { get; init; }
     public required IReadOnlyList<WallMember> Members { get; init; }
     /// <summary>Retains the group footprint after locked moves, including an empty source group.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

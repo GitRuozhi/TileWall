@@ -246,7 +246,11 @@ public sealed partial class MainWindow
         var expanded = PresentedViewportSettings.ExpandColumns;
         var hasTileSpace = region.Width > 0 && region.Height > 0;
         var scrolling = hasTileSpace && (expanded || _environmentOverflow || _presentationHorizontalOverflow);
-        var vertical = hasTileSpace && (_environmentOverflow || _presentationVerticalOverflow);
+        // A budget mismatch must not turn an otherwise fitting wall into a
+        // vertical scroller. Only actual content below the presented clip (or
+        // content clipped by the taskbar) may enable vertical scrolling.
+        var vertical = hasTileSpace &&
+            (Surface.HasContentBelow(region.Height + .01) || _presentationVerticalOverflow);
         if (_verticalScrollMode != vertical)
         {
             _verticalScrollMode = vertical;

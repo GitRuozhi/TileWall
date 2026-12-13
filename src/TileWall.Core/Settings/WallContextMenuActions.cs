@@ -40,4 +40,5 @@ public enum WallContextMenuActions : ulong
     PinToWall = 1ul << 32,
     NewRecentlyAddedGroup = 1ul << 33,
     RemoveRecentlyAddedGroup = 1ul << 34,
+    EditAutomaticGroup = 1ul << 35,
 }

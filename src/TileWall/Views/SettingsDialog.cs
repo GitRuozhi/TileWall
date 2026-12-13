@@ -266,10 +266,10 @@ internal sealed class SettingsDialog : IWallDialogSession
         };
         AddRow(invocation, "Settings.KeyBehavior", KeyBehaviorTable());
         var integration = AddGroup("Settings.System", "system");
+        AddRow(integration, "Settings.RunAtLogin", _runAtLogin);
         AddRow(integration, "Settings.Topmost", _topmost);
         AddRow(integration, "Settings.StayVisible", _stayVisible);
         AddRow(integration, "Settings.ActivateTaskbar", _activateTaskbar);
-        AddRow(integration, "Settings.RunAtLogin", _runAtLogin);
         AddRow(integration, "Settings.ExplorerMenu", _contextMenu);
         var initializationActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         initializationActions.Children.Add(_reset); initializationActions.Children.Add(_initialize);
@@ -1712,9 +1712,12 @@ internal sealed class SettingsDialog : IWallDialogSession
                 _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
                 _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
             }
+            Grid.SetColumn(group, 0);
+            Grid.SetRow(group, 0);
             Grid.SetColumn(member, stacked ? 0 : 1);
             Grid.SetRow(member, stacked ? 1 : 0);
-            Grid.SetRow(group, stacked ? 2 : 1);
+            Grid.SetColumn(wall, 0);
+            Grid.SetRow(wall, stacked ? 2 : 1);
         }
         SetStacked(false);
         _menuActionTables.SizeChanged += (_, args) =>
@@ -2042,6 +2045,4 @@ internal sealed class SettingsDialog : IWallDialogSession
     }
     private static void Id(DependencyObject item, string id) => AutomationProperties.SetAutomationId(item, "settings-" + id);
 }
-
-
 

@@ -13,42 +13,51 @@ internal static class LaunchConsole
     private static readonly Encoding RedirectedEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     internal const string Help = """
-        Usage: tilewall [action] [settings]
+        Usage: tilewall [--show | -t|--tray | -s|--settings | -i|--import | -e|--export] [options]
 
-        Launch actions (choose one)
-          tilewall                      Show or focus the wall
-          --show                        Show or focus the wall
-          --background, -b              Start in the background
-          --settings, -s                Open Settings
-          import, -i                    Open the Import page
-          export, -e                    Open the Export page
-          --monitor, -m <display>       Show on a display for this launch
-            Use a number (2), a device name (DISPLAY2), primary, cursor, or all.
-            May be used with --show or on its own.
+        Actions (choose one)
+          --show                     Show or focus the wall (default; no short form)
+          -t, --tray                 Start in the tray without showing the wall
+          -s, --settings             Open Settings
+          -i, --import               Open the Import page
+          -e, --export               Open the Export page
 
-        Persistent settings (may be combined)
-          --theme <system|light|dark>   Set the theme
-            --light, --dark
-          --material <mica|acrylic>     Set the background material
-            --mica, --acrylic
-          --style <win10|win11>         Set the interface style
-            -w10, -w11
-          --language, --lang, -l <language>
-            system, en-US, zh-CN, zh-TW, ja-JP, ko-KR, de-DE, fr-FR, es-ES, pt-BR, ru-RU
-            pl-PL, it-IT, tr-TR, vi-VN, id-ID, th-TH, ms-MY, fil-PH
-            en, zh, ja, ko, de, fr, es
-          Settings are saved before the launch action. With only settings, the wall opens.
+        Options
+          -m, --monitor <display>    Only with --show
+                                     <n> | DISPLAY<n> | primary | cursor | all
+          -l, --lan, --language <tag>
+                                     system | 18 BCP-47 tags | 17 primary subtags
+          --th, --theme <mode>       system | light | dark
+          --mt, --material <mode>    acrylic | mica | solid | custom
+          --bgc, --background-color <color>
+                                     #RRGGBB or RRGGBB; only with --mt solid
+          --bgi, --background-image <path>
+                                     Single image file; only with --mt custom
+          --bgo, --background-opacity <n>
+                                     0-100
+          --st, --style <mode>       win10 | win11
 
-        Queries (run separately)
-          --monitor list, -m list       List available displays
-          --help, -h                    Show this help
-          --version, -v                 Show the product version
+        Queries (must be alone)
+          -h, --help
+          -v, --version
+          --lm, --list-monitors
+
+        Language tags
+          en-US zh-CN zh-TW ja-JP ko-KR de-DE fr-FR es-ES pt-BR
+          ru-RU pl-PL it-IT tr-TR vi-VN id-ID th-TH ms-MY fil-PH
+        Primary subtags
+          en zh ja ko de fr es pt ru pl it tr vi id th ms fil
+
+        Note: short options are lowercase; long names and fixed aliases are case-insensitive.
 
         Examples
+          tilewall
           tilewall -m 2
-          tilewall --monitor all --dark --mica -w11
-          tilewall -l zh -b
-          tilewall import
+          tilewall -t --th dark
+          tilewall --mt solid --bgc '#84C1BB'
+          tilewall --mt custom --bgi D:\pics\wall.png
+          tilewall -l zh-CN
+          tilewall --lm
         """;
 
     public static int Report(LaunchCommandResult result)
@@ -70,7 +79,12 @@ internal static class LaunchConsole
         {
             using var stream = error ? Console.OpenStandardError() : Console.OpenStandardOutput();
             var redirected = error ? Console.IsErrorRedirected : Console.IsOutputRedirected;
-            using var writer = new StreamWriter(stream, redirected ? RedirectedEncoding : Console.OutputEncoding);
+            // Console.OutputEncoding can carry a UTF-8 preamble. Writing that preamble
+            // makes every command-line response start with U+FEFF in a terminal.
+            var encoding = redirected ? RedirectedEncoding :
+                Console.OutputEncoding is UTF8Encoding ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false) :
+                Console.OutputEncoding;
+            using var writer = new StreamWriter(stream, encoding);
             writer.WriteLine(result.Message);
         }
         catch (IOException) { }

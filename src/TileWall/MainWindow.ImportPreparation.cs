@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using TileWall.ApplicationModel;
 using TileWall.Core.Import;
 using TileWall.Core.Shell;
+using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell.Interop;
 
@@ -28,6 +29,7 @@ public sealed partial class MainWindow
         if (_recentAppsCatalog is not null || !_hasDocument || _viewBlocked || PersistenceInteractionBlocked ||
             _nativeImportLifetime.IsCancellationRequested) return;
         var catalog = _recentAppsCatalog = new RecentAppsCatalog(_session.DataRoot);
+        catalog.SetDisplayDays(FindRecentlyAddedGroup()?.AutomaticRetentionDays ?? AutoGroupRules.DefaultRecentlyAddedDays);
         catalog.Changed += () => UpdateRecentlyAddedEntries(catalog.VisibleEntries);
         catalog.PackageChanged += NotifyFollowedPackageChanged;
         _importPreparationHost = host;
@@ -56,6 +58,7 @@ public sealed partial class MainWindow
                 var programs = _programsPending;
                 var applications = _applicationsPending;
                 _startupPending = _programsPending = _applicationsPending = _recentAppsPending = false;
+                var recent = _recentAppsCatalog!;
                 if (startup)
                 {
                     var host = _importPreparationHost!;
@@ -64,8 +67,8 @@ public sealed partial class MainWindow
                         _recentAppsCatalog!.Start(host, DispatcherQueue, QueueRecentAppsPreparation);
                         return Task.CompletedTask;
                     });
-                    await PrepareSourceAsync("WallIcons", () => InitializeFollowedIconsAsync(host, token));
                     await PrepareSourceAsync("RecentlyAddedGroup", EnsureRecentlyAddedGroupAsync);
+                    await PrepareSourceAsync("WallIcons", () => InitializeFollowedIconsAsync(host, token));
                 }
                 token.ThrowIfCancellationRequested();
                 var programsRead = programs ? StartMenuImports.RequestFactsAsync(afterCurrent: !startup) : Task.CompletedTask;
@@ -85,7 +88,6 @@ public sealed partial class MainWindow
                 await PrepareSourceAsync("StartMenu", () => programsRead);
                 token.ThrowIfCancellationRequested();
                 var (entries, complete) = NativeImports.ObservedApplications();
-                var recent = _recentAppsCatalog!;
                 await PrepareSourceAsync("RecentlyAdded", () => recent.ObserveAsync(StartMenuImports.Snapshot, entries, complete, applications, token));
                 if (startup)
                 {

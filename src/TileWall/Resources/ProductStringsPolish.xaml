@@ -965,7 +965,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Nie można otworzyć katalogu dziennika: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Grupa</x:String>
   <x:String x:Key="Batch.Rename">Zmień nazwę</x:String>
-  <x:String x:Key="Batch.Edit">Edycja wsadowa</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Edytuj właściwości grupy</x:String>
+  <x:String x:Key="Batch.Edit">Edytuj kafelki zbiorczo</x:String>
   <x:String x:Key="Batch.UnpinAll">Odpiąć wszystkie</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Odpiąć wszystkie następujące kafelki?</x:String>
   <x:String x:Key="Batch.SelectionCount">Wszystkie: {0} · wybrane: {1}</x:String>
@@ -992,7 +993,7 @@
     <x:String x:Key="Clock.Afternoon">Po południu</x:String>
     <x:String x:Key="Clock.Evening">Wieczór</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Często używane</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Usuń grupę „Często używane”</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Usuń</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Często używane</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Przed chwilą</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Usuń grupę „Przed chwilą”</x:String>
@@ -1084,4 +1085,9 @@
   <x:String x:Key="Weather.Add.Dwd">Pogoda (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Niemiecka Służba Meteorologiczna (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">Okres</x:String>
+  <x:String x:Key="AutoGroup.Days">dni</x:String>
+  <x:String x:Key="AutoGroup.Rows">Pokazuj</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">wiersze</x:String>
+  <x:String x:Key="AutoGroup.Medium">Średnie kafelki</x:String>
 </ResourceDictionary>

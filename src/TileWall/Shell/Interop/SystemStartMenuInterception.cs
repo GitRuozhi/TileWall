@@ -22,13 +22,9 @@ internal sealed class SystemStartMenuInterception(DispatcherQueue dispatcher, Ac
     internal bool IsAvailable { get; private set; }
 
     private static bool CanLoadComponent =>
-#if TILEWALL_PACKAGED
-        false;
-#else
-        RuntimeInformation.ProcessArchitecture == Architecture.X64 &&
-        RuntimeInformation.OSArchitecture == Architecture.X64 &&
+        RuntimeInformation.ProcessArchitecture == RuntimeInformation.OSArchitecture &&
+        RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64 &&
         File.Exists(Path.Combine(AppContext.BaseDirectory, LibraryName));
-#endif
 
     internal bool RefreshAvailability() => IsAvailable = CheckSupport();
 

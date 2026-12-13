@@ -38,11 +38,11 @@ public sealed class WallLanguagesTests
         Assert.Equal(expected, WallLanguages.ResolveTag(WallLanguageMode.System, system));
 
     [Theory]
-    [InlineData("fr")]
     [InlineData("zh-HK")]
     [InlineData("de-AT")]
     [InlineData("system")]
     [InlineData(" en-US")]
+    [InlineData("nl-NL")]
     public void CommandLanguageRejectsUnlistedTags(string tag) => Assert.False(WallLanguages.TryParseTag(tag, out _));
 
     [Fact]

@@ -19,9 +19,12 @@ public sealed record RecentWallItem(WallMember Source, GridRect Bounds)
 
 public static class RecentUsageRules
 {
-    public const int GroupRows = 2;
-    private const int MediumLimit = 3;
+    public const int GroupRows = AutoGroupRules.DefaultRecentlyUsedRows;
+    private const int MediumLimit = AutoGroupRules.DefaultRecentlyUsedMediumCount;
     private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    private static StartGroup? AutomaticGroup(WallDocument document, StartGroupKind kind) =>
+        document.Lanes.SelectMany(lane => lane.Groups).FirstOrDefault(group => group.Kind == kind);
 
     public static bool IsEligibleSource(WallMember member) =>
         member is TileMember or PuzzleMember && member.Entry is not null;
@@ -39,8 +42,9 @@ public static class RecentUsageRules
 
     internal static IReadOnlyList<RecentUsageEntry> Update(IReadOnlyList<RecentUsageEntry> current,
         IReadOnlyDictionary<string, string> activeIdentities, IReadOnlyList<RecentLaunch> launches,
-        string? fixedMemberId, DateTimeOffset now, bool cleanExpired)
+        string? fixedMemberId, DateTimeOffset now, bool cleanExpired, int? mediumLimit = null)
     {
+        var limit = mediumLimit ?? MediumLimit;
         var cutoff = now - Retention;
         var sources = activeIdentities.ToLookup(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
         var entries = new Dictionary<string, RecentUsageEntry>(StringComparer.Ordinal);
@@ -76,12 +80,12 @@ public static class RecentUsageRules
                                     entry.Records.Count(at => at >= launch.At.AddDays(-7) && at <= launch.At) >= 10))
             {
                 var medium = Ranked(order, entries, launch.At - Retention, isMedium: true).ToArray();
-                if (medium.Length >= MediumLimit)
+                if (limit > 0 && medium.Length >= limit)
                 {
                     var last = medium[^1];
                     InsertFirst(Record(last with { IsMedium = false }, launch.At));
                 }
-                entry = entry with { IsMedium = true };
+                entry = entry with { IsMedium = limit > 0 };
             }
             InsertFirst(entry);
         }
@@ -137,26 +141,42 @@ public static class RecentUsageRules
             recent.Add(new(source ?? seed.Source, IsMedium: false, IsSeed: source is null));
         }
 
-        var fallbackMedium = recent.Any(entry => entry.IsMedium) ? null : recent.FirstOrDefault();
-        bool DisplaysAsMedium(DisplayCandidate entry) => entry.IsMedium || ReferenceEquals(entry, fallbackMedium);
+        var mediumLimit = MediumLimitFor(document);
+        var rows = AutomaticGroup(document, StartGroupKind.RecentlyUsed)?.AutomaticRows ?? GroupRows;
         var result = new List<RecentWallItem>();
-        var left = 0;
-        foreach (var entry in recent.Where(DisplaysAsMedium).Take(MediumLimit))
+        var mediumEntries = recent.Take(mediumLimit).ToArray();
+        for (var index = 0; index < mediumEntries.Length; index++)
         {
-            result.Add(new(entry.Source, new(left, 0, 2, 2)) { IsSeed = entry.IsSeed });
-            left += 2;
+            var band = index / AutoGroupRules.MediumColumns;
+            var column = index % AutoGroupRules.MediumColumns * 2;
+            result.Add(new(mediumEntries[index].Source, new(column, band * 2, 2, 2))
+            {
+                IsSeed = mediumEntries[index].IsSeed,
+            });
         }
-        var smallWidth = WallLayoutEngine.CellsPerLane - left;
-        var index = 0;
-        foreach (var entry in recent.Where(entry => !DisplaysAsMedium(entry)).Take(smallWidth * GroupRows))
+        var bands = mediumEntries.Length / AutoGroupRules.MediumColumns;
+        var partial = mediumEntries.Length % AutoGroupRules.MediumColumns;
+        bool IsMediumCell(int row, int column) =>
+            row / 2 < bands || (row / 2 == bands && column < partial * 2);
+        var small = recent.Skip(mediumEntries.Length)
+            .Take(rows * WallLayoutEngine.CellsPerLane - mediumEntries.Length * 4).ToArray();
+        var smallIndex = 0;
+        for (var row = 0; row < rows && smallIndex < small.Length; row++)
         {
-            result.Add(new(entry.Source, new(left + index % smallWidth, index / smallWidth, 1, 1)) { IsSeed = entry.IsSeed });
-            index++;
+            for (var column = 0; column < WallLayoutEngine.CellsPerLane && smallIndex < small.Length; column++)
+            {
+                if (IsMediumCell(row, column)) continue;
+                result.Add(new(small[smallIndex].Source, new(column, row, 1, 1)) { IsSeed = small[smallIndex].IsSeed });
+                smallIndex++;
+            }
         }
         return result;
     }
 
     private sealed record DisplayCandidate(WallMember Source, bool IsMedium, bool IsSeed);
+
+    internal static int MediumLimitFor(WallDocument document) =>
+        AutomaticGroup(document, StartGroupKind.RecentlyUsed)?.AutomaticMediumCount ?? MediumLimit;
 
     internal static bool IsValid(IReadOnlyList<RecentUsageEntry>? entries)
     {

@@ -308,7 +308,16 @@ internal sealed partial class SecondaryWallWindow : Window
     internal void Present(WallDocument document)
     {
         if (ReferenceEquals(_document, document)) return;
+        var previous = _document;
         _document = document;
+        // Member and media changes keep this view's fixed window size. A wall
+        // structure change (rows/columns/menu width) is a new wall size and must
+        // stay unified with the primary wall.
+        if (previous is null || document.Rows != previous.Rows || document.Columns != previous.Columns ||
+            document.Settings.MenuStart != previous.Settings.MenuStart ||
+            document.Settings.ExpandColumns != previous.Settings.ExpandColumns ||
+            document.Settings.WindowedViewportWidthDip != previous.Settings.WindowedViewportWidthDip)
+            _fixedWindowSize = null;
         if (IsVisible) Render();
     }
 

@@ -5,7 +5,7 @@
     <TargetPlatformMinVersion>10.0.18362.0</TargetPlatformMinVersion>
     <RootNamespace>TileWall</RootNamespace>
     <DefaultLanguage>en-US</DefaultLanguage>
-    <Version>1.7.1</Version>
+    <Version>1.7.2</Version>
     <!-- exe 内嵌 Win32 图标：任务栏/资源管理器显示用（托盘走运行时加载 Assets/AppIcon.ico，两者同源） -->
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -54,6 +54,17 @@
     <Content Include="$(ExplorerExtensionOutputDirectory)\TileWall.ExplorerExtension.dll" Link="TileWall.ExplorerExtension.dll"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(TileWallStartInterceptionPath)'!=''">
+    <Content Include="$(TileWallStartInterceptionPath)" Link="TileWall.StartInterception.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ValidateTileWallStartInterception" BeforeTargets="PrepareForBuild"
+          Condition="'$(TileWallStartInterceptionPath)'!='' and '$(DesignTimeBuild)'!='true'">
+    <Error Condition="!('$(Platform)'=='x64' and '$(RuntimeIdentifier)'=='win-x64') and !('$(Platform)'=='ARM64' and '$(RuntimeIdentifier)'=='win-arm64')"
+           Text="The start interception component requires matching x64/win-x64 or ARM64/win-arm64 application output." />
+    <Error Condition="!Exists('$(TileWallStartInterceptionPath)')"
+           Text="TileWallStartInterceptionPath does not identify an existing native component." />
+  </Target>
   <Target Name="BuildTileWallExplorerExtension" BeforeTargets="PrepareForBuild"
           Condition="'$(WindowsPackageType)'=='MSIX' and '$(DesignTimeBuild)'!='true'">
     <Error Condition="!('$(Platform)'=='x64' and '$(RuntimeIdentifier)'=='win-x64') and !('$(Platform)'=='ARM64' and '$(RuntimeIdentifier)'=='win-arm64')" Text="The packaged Explorer extension requires matching x64/win-x64 or ARM64/win-arm64." />

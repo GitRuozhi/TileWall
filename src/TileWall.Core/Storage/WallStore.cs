@@ -386,7 +386,8 @@ public sealed partial class WallStore
             {
                 var identities = CheckActiveEntries(current, verifyMediaContents: false).Identities;
                 var activity = RecentUsageRules.Update(current.RecentUsage, identities,
-                    usage.Launches ?? [], fixedMemberId: null, usage.Now, cleanExpired: true);
+                    usage.Launches ?? [], fixedMemberId: null, usage.Now, cleanExpired: true,
+                    RecentUsageRules.MediumLimitFor(current));
                 var retained = current.RecentSeeds.Where(seed =>
                     RecentUsageRules.ShouldKeepSeed(seed, activity, identities, usage.Now)).ToArray();
                 if (retained.Length != current.RecentSeeds.Count)
@@ -558,7 +559,8 @@ public sealed partial class WallStore
         {
             launchFacts = GroupLaunchFacts(proposed, journal);
             activity = RecentUsageRules.Update(current.RecentUsage, launchFacts.Identities,
-                recentUsage.Launches ?? [], fixedMemberId, now, recentUsage.CleanExpired);
+                recentUsage.Launches ?? [], fixedMemberId, now, recentUsage.CleanExpired,
+                RecentUsageRules.MediumLimitFor(proposed));
             if (ReferenceEquals(activity, current.RecentUsage) && ops.Count == 0)
                 return CommitResult(WallCommitStatus.Rejected, null);
         }
@@ -588,7 +590,8 @@ public sealed partial class WallStore
                 using var prepare = timings?.Measure("store.prepareConfig");
                 activity ??= current.RecentUsage.Count > 0 || recentUsage is not null
                     ? RecentUsageRules.Update(current.RecentUsage, launchFacts!.Identities,
-                        recentUsage?.Launches ?? [], fixedMemberId, now, recentUsage?.CleanExpired == true)
+                        recentUsage?.Launches ?? [], fixedMemberId, now, recentUsage?.CleanExpired == true,
+                        RecentUsageRules.MediumLimitFor(proposed))
                     : current.RecentUsage;
                 proposed = proposed with { RecentUsage = activity };
                 var snapshot = UserDataSnapshotJson.Prepare(proposed);

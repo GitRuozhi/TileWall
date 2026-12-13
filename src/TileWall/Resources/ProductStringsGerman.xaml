@@ -969,7 +969,8 @@ Fortfahren?</x:String>
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Der Protokollordner konnte nicht geöffnet werden: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Gruppe</x:String>
   <x:String x:Key="Batch.Rename">Umbenennen</x:String>
-  <x:String x:Key="Batch.Edit">Stapelbearbeitung</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Gruppeneigenschaften bearbeiten</x:String>
+  <x:String x:Key="Batch.Edit">Kacheln stapelweise bearbeiten</x:String>
   <x:String x:Key="Batch.UnpinAll">Alle lösen</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Alle folgenden Kacheln lösen?</x:String>
   <x:String x:Key="Batch.SelectionCount">{0} insgesamt, {1} ausgewählt</x:String>
@@ -996,7 +997,7 @@ Fortfahren?</x:String>
     <x:String x:Key="Clock.Afternoon">Nachmittag</x:String>
     <x:String x:Key="Clock.Evening">Abend</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Häufig verwendet</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Gruppe „Häufig verwendet“ entfernen</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Entfernen</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Häufig verwendet</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Gerade eben</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Gruppe „Gerade eben“ entfernen</x:String>
@@ -1088,4 +1089,9 @@ Fortfahren?</x:String>
   <x:String x:Key="Weather.Add.Dwd">Wetter (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Deutscher Wetterdienst (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">Aufbewahrung</x:String>
+  <x:String x:Key="AutoGroup.Days">Tage</x:String>
+  <x:String x:Key="AutoGroup.Rows">Anzeigen</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">Zeilen</x:String>
+  <x:String x:Key="AutoGroup.Medium">Mittlere Kacheln</x:String>
 </ResourceDictionary>

@@ -13,169 +13,348 @@ internal sealed record LaunchCommand(
     WallThemeMode? Theme = null,
     WallBackgroundMode? Material = null,
     WallVisualStyle? Style = null,
-    WallLanguageMode? Language = null)
+    WallLanguageMode? Language = null,
+    string? BackgroundColor = null,
+    string? BackgroundImagePath = null,
+    int? BackgroundOpacity = null)
 {
-    public bool HasSettings => Theme.HasValue || Material.HasValue || Style.HasValue || Language.HasValue;
+    public bool HasSettings => Theme.HasValue || Material.HasValue || Style.HasValue || Language.HasValue ||
+        BackgroundColor is not null || BackgroundImagePath is not null || BackgroundOpacity.HasValue;
+
     public bool NeedsDelivery => HasSettings || Monitor is not null ||
         Action is LaunchAction.Settings or LaunchAction.Import or LaunchAction.Export;
 
     public bool IsValidForDelivery()
     {
-        return NeedsDelivery &&
-            Action is LaunchAction.Show or LaunchAction.Background or LaunchAction.Settings or LaunchAction.Import or LaunchAction.Export &&
-            (Monitor is null || (Action == LaunchAction.Show && NormalizeMonitor(Monitor) == Monitor)) &&
-            (Theme is null || Enum.IsDefined(Theme.Value)) &&
-            (Material is null or WallBackgroundMode.Acrylic or WallBackgroundMode.Mica) &&
-            (Style is null || Enum.IsDefined(Style.Value)) &&
-            (Language is null || Enum.IsDefined(Language.Value));
+        if (!NeedsDelivery || Action is not (LaunchAction.Show or LaunchAction.Background or
+            LaunchAction.Settings or LaunchAction.Import or LaunchAction.Export)) return false;
+        if (Monitor is { } monitor && (Action != LaunchAction.Show ||
+            !string.Equals(NormalizeMonitor(monitor), monitor, StringComparison.Ordinal))) return false;
+        if (Theme is { } theme && !Enum.IsDefined(theme)) return false;
+        if (Material is { } material && material is not (WallBackgroundMode.Acrylic or WallBackgroundMode.Mica or
+            WallBackgroundMode.SolidColor or WallBackgroundMode.Custom)) return false;
+        if (Style is { } style && !Enum.IsDefined(style)) return false;
+        if (Language is { } language && !Enum.IsDefined(language)) return false;
+        if (BackgroundOpacity is < 0 or > 100) return false;
+        if (BackgroundColor is { } color && !string.Equals(NormalizeColor(color), color, StringComparison.Ordinal)) return false;
+        if (BackgroundImagePath is { } image &&
+            (!Path.IsPathFullyQualified(image) || Material != WallBackgroundMode.Custom)) return false;
+        if (BackgroundColor is not null && Material != WallBackgroundMode.SolidColor) return false;
+        if (Material == WallBackgroundMode.SolidColor && BackgroundImagePath is not null) return false;
+        if (Material == WallBackgroundMode.Custom && BackgroundColor is not null) return false;
+        return true;
     }
 
     public static bool TryParse(IReadOnlyList<string> arguments, [NotNullWhen(true)] out LaunchCommand? command, out string? error)
     {
         command = null;
-        error = null;
+        string? failure = null;
+        try
+        {
         LaunchAction? action = null;
         string? monitor = null;
         WallThemeMode? theme = null;
         WallBackgroundMode? material = null;
         WallVisualStyle? style = null;
         WallLanguageMode? language = null;
+        string? backgroundColor = null;
+        string? backgroundImage = null;
+        int? backgroundOpacity = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        for (var i = 0; i < arguments.Count; i++)
+        bool SetAction(LaunchAction requested, string token, string? inline)
         {
-            var option = arguments[i];
-            var name = option.ToLowerInvariant();
-            LaunchAction? requestedAction = name switch
+            if (inline is not null)
             {
-                "--show" => LaunchAction.Show,
-                "--background" or "-b" => LaunchAction.Background,
-                "--settings" or "-s" => LaunchAction.Settings,
-                "import" or "-i" => LaunchAction.Import,
-                "export" or "-e" => LaunchAction.Export,
-                "--help" or "-h" => LaunchAction.Help,
-                "--version" or "-v" => LaunchAction.Version,
-                _ => null
-            };
-
-            string? value = null;
-            if (name is "--monitor" or "-m" or "--theme" or "--material" or "--style" or "--language" or "--lang" or "-l")
-            {
-                if (i + 1 >= arguments.Count || arguments[i + 1].StartsWith('-'))
-                {
-                    error = $"{option} requires a value.";
-                    return false;
-                }
-                value = arguments[++i].ToLowerInvariant();
+                failure = $"{token} does not take a value.";
+                return false;
             }
-
-            switch (name)
+            if (action is not null)
             {
-                case "--monitor":
-                case "-m":
-                    if (value == "list")
+                failure = "Specify only one launch action or query.";
+                return false;
+            }
+            action = requested;
+            return true;
+        }
+
+        bool Mark(string option)
+        {
+            if (seen.Add(option)) return true;
+            failure = $"Specify {option} at most once.";
+            return false;
+        }
+
+        bool ApplyOption(string option, string value, string token)
+        {
+            switch (option)
+            {
+                case "monitor":
+                    monitor = NormalizeMonitor(value);
+                    if (monitor is null)
                     {
-                        requestedAction = LaunchAction.ListMonitors;
-                        break;
-                    }
-                    if (monitor is not null)
-                    {
-                        error = "Specify at most one monitor.";
+                        failure = $"Invalid monitor '{value}'. Use --lm to list displays.";
                         return false;
                     }
-                    monitor = NormalizeMonitor(value!);
-                    if (monitor is null) error = $"Invalid monitor '{arguments[i]}'. Use --monitor list to see available displays.";
-                    break;
-                case "--theme":
-                case "--dark":
-                case "--light":
-                    error = SetOption(ref theme, (value ?? name[2..]) switch
+                    return true;
+                case "theme":
+                    theme = value.ToLowerInvariant() switch
                     {
                         "system" => WallThemeMode.System,
                         "light" => WallThemeMode.Light,
                         "dark" => WallThemeMode.Dark,
-                        _ => (WallThemeMode?)null
-                    }, "theme", value);
-                    break;
-                case "--material":
-                case "--mica":
-                case "--acrylic":
-                    error = SetOption(ref material, (value ?? name[2..]) switch
+                        _ => null,
+                    };
+                    if (theme is null) failure = $"Invalid theme '{value}'. Expected system, light, or dark.";
+                    return theme is not null;
+                case "material":
+                    material = value.ToLowerInvariant() switch
                     {
-                        "mica" => WallBackgroundMode.Mica,
                         "acrylic" => WallBackgroundMode.Acrylic,
-                        _ => (WallBackgroundMode?)null
-                    }, "material", value);
-                    break;
-                case "--style":
-                case "-w10":
-                case "-w11":
-                    error = SetOption(ref style, (value ?? "win" + name[2..]) switch
+                        "mica" => WallBackgroundMode.Mica,
+                        "solid" => WallBackgroundMode.SolidColor,
+                        "custom" => WallBackgroundMode.Custom,
+                        _ => null,
+                    };
+                    if (material is null) failure = $"Invalid material '{value}'. Expected acrylic, mica, solid, or custom.";
+                    return material is not null;
+                case "style":
+                    style = value.ToLowerInvariant() switch
                     {
                         "win10" => WallVisualStyle.Win10,
                         "win11" => WallVisualStyle.Win11,
-                        _ => (WallVisualStyle?)null
-                    }, "style", value);
-                    break;
-                case "--language":
-                case "--lang":
-                case "-l":
-                    error = SetOption(ref language, value switch
+                        _ => null,
+                    };
+                    if (style is null) failure = $"Invalid style '{value}'. Expected win10 or win11.";
+                    return style is not null;
+                case "language":
+                    if (value.Equals("system", StringComparison.OrdinalIgnoreCase))
                     {
-                        "system" => WallLanguageMode.System,
-                        "ja" => WallLanguageMode.Japanese,
-                        "ko" => WallLanguageMode.Korean,
-                        "de" => WallLanguageMode.German,
-                        "fr" => WallLanguageMode.French,
-                        "es" => WallLanguageMode.Spanish,
-                        _ when WallLanguages.TryParseTag(value, out var parsedLanguage) => parsedLanguage,
-                        _ => (WallLanguageMode?)null
-                    }, "language", value);
-                    break;
+                        language = WallLanguageMode.System;
+                        return true;
+                    }
+                    if (WallLanguages.TryParseTag(value, out var parsedLanguage))
+                    {
+                        language = parsedLanguage;
+                        return true;
+                    }
+                    failure = $"Invalid language '{value}'. See tilewall --help for supported tags.";
+                    return false;
+                case "background-color":
+                    backgroundColor = NormalizeColor(value);
+                    if (backgroundColor is null)
+                    {
+                        failure = $"Invalid background color '{value}'. Expected #RRGGBB or RRGGBB.";
+                        return false;
+                    }
+                    return true;
+                case "background-image":
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        failure = $"{token} requires a file path.";
+                        return false;
+                    }
+                    try { backgroundImage = Path.GetFullPath(value); }
+                    catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                    {
+                        failure = $"{token} requires a valid file path.";
+                        return false;
+                    }
+                    return true;
+                case "background-opacity":
+                    if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var opacity) ||
+                        opacity is < 0 or > 100)
+                    {
+                        failure = $"Invalid background opacity '{value}'. Expected an integer from 0 to 100.";
+                        return false;
+                    }
+                    backgroundOpacity = opacity;
+                    return true;
                 default:
-                    if (requestedAction is null) error = $"Unknown argument '{option}'. See --help.";
-                    break;
+                    failure = $"Unknown option '{token}'.";
+                    return false;
             }
-
-            if (error is not null) return false;
-            if (requestedAction is null) continue;
-            if (action is not null)
-            {
-                error = "Specify only one launch action or query.";
-                return false;
-            }
-            action = requestedAction;
         }
 
-        var parsed = new LaunchCommand(action ?? LaunchAction.Show, monitor, theme, material, style, language);
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            var token = arguments[i];
+            if (token.StartsWith("--", StringComparison.Ordinal))
+            {
+                var body = token[2..];
+                var equals = body.IndexOf('=');
+                var name = (equals >= 0 ? body[..equals] : body).ToLowerInvariant();
+                var inline = equals >= 0 ? body[(equals + 1)..] : null;
+                if (TryLongAction(name, out var requested))
+                {
+                    if (!SetAction(requested, token, inline)) return false;
+                    continue;
+                }
+                if (!TryLongOption(name, out var option))
+                {
+                    failure = $"Unknown option '{token}'.";
+                    return false;
+                }
+                if (!Mark(option)) return false;
+                var value = inline;
+                if (value is null)
+                {
+                    if (i + 1 >= arguments.Count || arguments[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        failure = $"{token} requires a value.";
+                        return false;
+                    }
+                    value = arguments[++i];
+                }
+                if (value.Length == 0)
+                {
+                    failure = $"{token} requires a value.";
+                    return false;
+                }
+                if (!ApplyOption(option, value, token)) return false;
+                continue;
+            }
+
+            if (token.Length == 2 && token[0] == '-')
+            {
+                var shortName = token[1];
+                if (TryShortAction(shortName, out var requested))
+                {
+                    if (!SetAction(requested, token, null)) return false;
+                    continue;
+                }
+                var option = shortName switch { 'm' => "monitor", 'l' => "language", _ => null };
+                if (option is null)
+                {
+                    failure = $"Unknown option '{token}'.";
+                    return false;
+                }
+                if (!Mark(option)) return false;
+                if (i + 1 >= arguments.Count)
+                {
+                    failure = $"{token} requires a value.";
+                    return false;
+                }
+                var value = arguments[++i];
+                if (!ApplyOption(option, value, token)) return false;
+                continue;
+            }
+
+            var suggestion = token.Length > 2 && token[0] == '-' && token[1] != '-'
+                ? "--" + token[1..] : null;
+            if (suggestion is not null &&
+                (TryLongAction(suggestion[2..], out _) || TryLongOption(suggestion[2..], out _)))
+                failure = $"Unknown argument '{token}'. Did you mean '{suggestion}'?";
+            else
+                failure = $"Unknown argument '{token}'.";
+            return false;
+        }
+
+        var parsed = new LaunchCommand(action ?? LaunchAction.Show, monitor, theme, material, style, language,
+            backgroundColor, backgroundImage, backgroundOpacity);
         if (parsed.Action is LaunchAction.Help or LaunchAction.Version or LaunchAction.ListMonitors)
         {
-            if (parsed.NeedsDelivery) error = "Run each query by itself.";
+            if (parsed.NeedsDelivery)
+            {
+                failure = "Run each query by itself.";
+                return false;
+            }
         }
         else if (monitor is not null && parsed.Action != LaunchAction.Show)
         {
-            error = "--monitor can only be used to show the wall.";
+            failure = "--monitor can only be used to show the wall.";
+            return false;
         }
-        if (error is not null) return false;
+        else if (backgroundColor is not null && backgroundImage is not null)
+        {
+            failure = "Specify at most one background source.";
+            return false;
+        }
+        else if (backgroundColor is not null && material != WallBackgroundMode.SolidColor)
+        {
+            failure = "--background-color requires --material solid.";
+            return false;
+        }
+        else if (backgroundImage is not null && material != WallBackgroundMode.Custom)
+        {
+            failure = "--background-image requires --material custom.";
+            return false;
+        }
+        if (failure is not null) return false;
         command = parsed;
         return true;
+        }
+        finally
+        {
+            error = failure;
+        }
     }
 
-    private static string? SetOption<T>(ref T? current, T? requested, string name, string? value) where T : struct, Enum
+    private static bool TryLongAction(string name, out LaunchAction action)
     {
-        if (!requested.HasValue) return $"Invalid {name} '{value}'. See --help.";
-        if (current.HasValue && !current.Value.Equals(requested.Value)) return $"Conflicting {name} options.";
-        current = requested;
-        return null;
+        action = name switch
+        {
+            "show" => LaunchAction.Show,
+            "tray" => LaunchAction.Background,
+            "settings" => LaunchAction.Settings,
+            "import" => LaunchAction.Import,
+            "export" => LaunchAction.Export,
+            "help" => LaunchAction.Help,
+            "version" => LaunchAction.Version,
+            "list-monitors" or "lm" => LaunchAction.ListMonitors,
+            _ => LaunchAction.Show,
+        };
+        return name is "show" or "tray" or "settings" or "import" or "export" or "help" or "version" or
+            "list-monitors" or "lm";
+    }
+
+    private static bool TryShortAction(char name, out LaunchAction action)
+    {
+        action = name switch
+        {
+            't' => LaunchAction.Background,
+            's' => LaunchAction.Settings,
+            'i' => LaunchAction.Import,
+            'e' => LaunchAction.Export,
+            'h' => LaunchAction.Help,
+            'v' => LaunchAction.Version,
+            _ => LaunchAction.Show,
+        };
+        return name is 't' or 's' or 'i' or 'e' or 'h' or 'v';
+    }
+
+    private static bool TryLongOption(string name, out string option)
+    {
+        option = name switch
+        {
+            "monitor" => "monitor",
+            "theme" or "th" => "theme",
+            "material" or "mt" => "material",
+            "background-color" or "bgc" => "background-color",
+            "background-image" or "bgi" => "background-image",
+            "background-opacity" or "bgo" => "background-opacity",
+            "style" or "st" => "style",
+            "language" or "lan" => "language",
+            _ => string.Empty,
+        };
+        return option.Length != 0;
     }
 
     private static string? NormalizeMonitor(string monitor)
     {
-        var name = monitor.ToLowerInvariant();
+        var name = monitor.Trim().ToLowerInvariant();
         if (name is "primary" or "cursor" or "all") return name;
-        if (name.StartsWith(@"\\.\display", StringComparison.Ordinal)) name = name[4..];
         if (name.StartsWith("display", StringComparison.Ordinal)) name = name[7..];
         return int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0
             ? $"DISPLAY{number.ToString(CultureInfo.InvariantCulture)}"
+            : null;
+    }
+
+    private static string? NormalizeColor(string value)
+    {
+        var hex = value.StartsWith('#') ? value[1..] : value;
+        return hex.Length == 6 && hex.All(Uri.IsHexDigit)
+            ? "#" + hex.ToUpperInvariant()
             : null;
     }
 }

@@ -56,6 +56,8 @@ public static partial class WallLayoutEngine
     private static WallLayoutResult TryApplyLocked(WallDocument current, WallAction action,
         double width, double height, WallMetrics metrics)
     {
+        if (action is ConfigureAutomaticGroupAction)
+            return Reject(WallRejection.InvalidAction, "LAYOUT_LOCKED");
         // Retention has its own atomic rules; those rules retain source footprints below.
         if (action is UnpinMemberAction single)
             return RecycleBinRules.Unpin(current, [single.MemberId], false, width, height, metrics);

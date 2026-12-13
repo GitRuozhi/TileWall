@@ -26,8 +26,62 @@ constexpr BYTE Windows10Prologue[] = {
     0x48, 0x89, 0x5c, 0x24, 0x20, 0x55, 0x56, 0x57,
     0x48, 0x81, 0xec, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x7a, 0x10
 };
+constexpr BYTE Windows11Arm64_26100_9711_Prologue[] = {
+    0x7f, 0x23, 0x03, 0xd5, 0xfd, 0x7b, 0xbc, 0xa9,
+    0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b, 0x02, 0xa9,
+    0xf7, 0x1b, 0x00, 0xf9
+};
+constexpr BYTE Windows11Arm64_22621_3880_Prologue[] = {
+    0x7f, 0x23, 0x03, 0xd5, 0xfd, 0x7b, 0xbd, 0xa9,
+    0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b, 0x02, 0xa9,
+    0xfd, 0x03, 0x00, 0x91
+};
+constexpr BYTE Windows11Arm64_19045_7943_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9,
+    0xf5, 0x5b, 0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91,
+    0x88, 0xbf, 0xfd, 0x97
+};
+constexpr BYTE Windows11Arm64_22000_3260_Prologue[] = {
+    0x7f, 0x23, 0x03, 0xd5, 0xfd, 0x7b, 0xbc, 0xa9,
+    0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b, 0x02, 0xa9,
+    0xf9, 0x6b, 0x03, 0xa9
+};
+
+constexpr BYTE Windows10Arm64_19041_610_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x38, 0x1d, 0xfe, 0x97
+};
+constexpr BYTE Windows10Arm64_19041_662_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x40, 0x1a, 0xfe, 0x97
+};
+constexpr BYTE Windows10Arm64_19041_1081_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x80, 0x33, 0xfe, 0x97
+};
+constexpr BYTE Windows10Arm64_19041_1320_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x44, 0x35, 0xfe, 0x97
+};
+constexpr BYTE Windows10Arm64_18362_1256_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x20, 0x9a, 0xff, 0x97
+};
+constexpr BYTE Windows10Arm64_18363_2274_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x50, 0xd8, 0xfd, 0x97
+};
+constexpr BYTE Windows10Arm64_19041_1415_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x6c, 0x14, 0xfe, 0x97
+};
+constexpr BYTE Windows10Arm64_19042_2965_Prologue[] = {
+    0xfd, 0x7b, 0xbd, 0xa9, 0xf3, 0x53, 0x01, 0xa9, 0xf5, 0x5b,
+    0x02, 0xa9, 0xfd, 0x03, 0x00, 0x91, 0x20, 0x4d, 0xfd, 0x97
+};
 
 struct TargetProfile {
+    WORD machine;
     DWORD showStartRva;
     DWORD imageSize;
     DWORD timestamp;
@@ -36,20 +90,134 @@ struct TargetProfile {
     size_t prologueLength;
 };
 
+// Keep this table limited to builds at or above the app's minimum OS (18362).
+// Older ARM64 fingerprints were research-only and must not be counted as support.
 constexpr TargetProfile ObservedTargets[] = {
-    { 0x141af0, 0x9d3000, 0x59290a19,
+    { IMAGE_FILE_MACHINE_AMD64, 0x141af0, 0x9d3000, 0x59290a19,
         { 0x0c0264b1, 0xdc91, 0x4a0a, { 0xcf, 0x98, 0xda, 0x9b, 0xd6, 0xf2, 0x02, 0x29 } },
         Windows11Prologue, sizeof(Windows11Prologue) },
-    { 0xe9b0, 0x6b5000, 0x4604d69a,
+    { IMAGE_FILE_MACHINE_AMD64, 0xe9b0, 0x6b5000, 0x4604d69a,
         { 0xf394a3c1, 0x6bdd, 0x9ede, { 0x12, 0x7a, 0xc2, 0x1d, 0x6c, 0x77, 0x91, 0x16 } },
-        Windows10Prologue, sizeof(Windows10Prologue) }
+        Windows10Prologue, sizeof(Windows10Prologue) },
+    // Windows 11 ARM64 24H2 (26100.10248); same ShowStartView prologue as
+    // 26100.9711, but a separate PE/PDB fingerprint.
+    { IMAGE_FILE_MACHINE_ARM64, 0x13fd10, 0x14f2000, 0x205f0e22,
+        { 0x44a4f38f, 0x318e, 0x6330, { 0xca, 0x3f, 0x48, 0x9f, 0x45, 0x3c, 0x53, 0xf1 } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    { IMAGE_FILE_MACHINE_ARM64, 0x34dd80, 0x146a000, 0x39a97d1f,
+        { 0x06d62d08, 0x667c, 0xa301, { 0x2f, 0xf8, 0xdc, 0x46, 0x2a, 0xc5, 0x5b, 0xd4 } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    { IMAGE_FILE_MACHINE_ARM64, 0x92780, 0x168a000, 0x11032524,
+        { 0x2687e225, 0xfaf7, 0x0c26, { 0x30, 0x73, 0xaa, 0xba, 0x4b, 0xc0, 0x15, 0x8b } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows 10 ARM64 22H2 (19045.7943).
+    { IMAGE_FILE_MACHINE_ARM64, 0x92a40, 0x7d3000, 0x8330bcb2,
+        { 0xa484b848, 0xdd77, 0x6b9c, { 0x83, 0x54, 0x0a, 0x3a, 0xb6, 0xd9, 0xe2, 0x13 } },
+        Windows11Arm64_19045_7943_Prologue, sizeof(Windows11Arm64_19045_7943_Prologue) },
+    // Windows 11 ARM64 21H2 (22000.3260).
+    { IMAGE_FILE_MACHINE_ARM64, 0x6a5a0, 0x11ae000, 0xb3dd852c,
+        { 0x977dc885, 0xa461, 0xc4e8, { 0x05, 0xa8, 0x6d, 0x1a, 0x62, 0xf6, 0x7c, 0xdb } },
+        Windows11Arm64_22000_3260_Prologue, sizeof(Windows11Arm64_22000_3260_Prologue) },
+    // Windows 11 ARM64 22H2 latest (22621.6060); same prologue as 22621.3880.
+    { IMAGE_FILE_MACHINE_ARM64, 0xa5820, 0x1706000, 0x3245b1c0,
+        { 0xf1b90329, 0xbf77, 0x9df7, { 0x71, 0xc9, 0x9c, 0xbf, 0xe7, 0x3a, 0x84, 0x48 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows 11 ARM64 23H2 (22631.7714); same prologue as 22621.3880.
+    { IMAGE_FILE_MACHINE_ARM64, 0xa5aa0, 0x1708000, 0x225f369a,
+        { 0x53556c28, 0x78f7, 0x6590, { 0x4d, 0xc3, 0x54, 0x9d, 0x42, 0xd3, 0x65, 0x6f } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows 11 ARM64 25H2 (26100.10068); same prologue as 26100.9711.
+    { IMAGE_FILE_MACHINE_ARM64, 0x13fd10, 0x14f3000, 0x8d42ff75,
+        { 0xe6c6806b, 0xb85d, 0xd9cd, { 0x96, 0x3b, 0x0e, 0x16, 0x5c, 0x28, 0xbe, 0xd2 } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    // Windows 11 ARM64 26H1 (28000.3779); same prologue as 26100.9711.
+    { IMAGE_FILE_MACHINE_ARM64, 0x475ea0, 0x1527000, 0xc901fbf6,
+        { 0x94bbde88, 0xf420, 0xd404, { 0x3d, 0xea, 0xe5, 0x4a, 0xd2, 0x9c, 0x4b, 0x55 } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    // Windows ARM64 22621.1105
+    { IMAGE_FILE_MACHINE_ARM64, 0x1b110, 0x137f000, 0xbd5d5db1,
+        { 0x68b56aed, 0x5578, 0xd0ae, { 0x2b, 0x89, 0x4e, 0xea, 0x20, 0xec, 0x0f, 0x41 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 22621.2215
+    { IMAGE_FILE_MACHINE_ARM64, 0x94ed0, 0x14e8000, 0x71564dbc,
+        { 0xda4ad047, 0x7331, 0xb4e9, { 0x2b, 0xa5, 0x64, 0x7f, 0x5d, 0x7c, 0x27, 0x69 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 26100.3912
+    { IMAGE_FILE_MACHINE_ARM64, 0x3284b0, 0x130e000, 0x86c3ffbe,
+        { 0x25ba2970, 0xf2eb, 0xbff4, { 0xbe, 0x6a, 0x1f, 0xf9, 0xbe, 0x9d, 0x81, 0xce } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 26100.4061
+    { IMAGE_FILE_MACHINE_ARM64, 0x328580, 0x130e000, 0x9b09a720,
+        { 0x80668f3e, 0x00d6, 0xe7b5, { 0x8b, 0x1b, 0xc2, 0xcb, 0x23, 0x6e, 0x85, 0xc4 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 26100.7171
+    { IMAGE_FILE_MACHINE_ARM64, 0x337b80, 0x1372000, 0x22541b63,
+        { 0x97417242, 0x8cac, 0x02ad, { 0x05, 0x6c, 0x5d, 0x30, 0x5b, 0x89, 0x15, 0x26 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 26100.8875
+    { IMAGE_FILE_MACHINE_ARM64, 0x345310, 0x143e000, 0x25d0fbea,
+        { 0x56994420, 0x5af1, 0xefda, { 0x35, 0x7e, 0x25, 0x61, 0x43, 0x01, 0xe6, 0x95 } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    // Windows ARM64 28000.2269
+    { IMAGE_FILE_MACHINE_ARM64, 0x13b670, 0x13da000, 0xe32349a8,
+        { 0xdc0853c1, 0x5577, 0x6995, { 0xf3, 0x54, 0xa9, 0x25, 0xc5, 0x0d, 0x6b, 0xbe } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+
+    // Windows ARM64 10.0.19041.610
+    { IMAGE_FILE_MACHINE_ARM64, 0x79b60, 0x6fc000, 0x18a16668,
+        { 0x2deda03a, 0xe628, 0xa4cd, { 0xfb, 0xb7, 0xe0, 0x48, 0x2b, 0x6c, 0x46, 0xba } },
+        Windows10Arm64_19041_610_Prologue, sizeof(Windows10Arm64_19041_610_Prologue) },
+    // Windows ARM64 10.0.19041.662
+    { IMAGE_FILE_MACHINE_ARM64, 0x7a870, 0x701000, 0x44394a64,
+        { 0x13b7e662, 0x151e, 0x4b26, { 0x5e, 0x91, 0xb0, 0x05, 0x23, 0x40, 0x68, 0x0f } },
+        Windows10Arm64_19041_662_Prologue, sizeof(Windows10Arm64_19041_662_Prologue) },
+    // Windows ARM64 10.0.19041.1081
+    { IMAGE_FILE_MACHINE_ARM64, 0x74370, 0x724000, 0x9f719f21,
+        { 0x173ac3f2, 0xf4d6, 0xcbed, { 0xfa, 0xf9, 0x8f, 0xdf, 0x00, 0x73, 0x9d, 0xa1 } },
+        Windows10Arm64_19041_1081_Prologue, sizeof(Windows10Arm64_19041_1081_Prologue) },
+    // Windows ARM64 10.0.19041.1320
+    { IMAGE_FILE_MACHINE_ARM64, 0x73c60, 0x73f000, 0x5849e7b9,
+        { 0xe69973ef, 0x3247, 0x1c00, { 0x34, 0x99, 0x7d, 0xb4, 0xf4, 0x13, 0xc3, 0xe1 } },
+        Windows10Arm64_19041_1320_Prologue, sizeof(Windows10Arm64_19041_1320_Prologue) },
+    // Windows ARM64 10.0.26100.6584
+    { IMAGE_FILE_MACHINE_ARM64, 0x32c350, 0x1346000, 0x33292a03,
+        { 0xa2c0c320, 0xfe26, 0x6d12, { 0xdc, 0xf1, 0x70, 0x5e, 0x5a, 0xdb, 0xb3, 0xf4 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
+    // Windows ARM64 10.0.26100.8655
+    { IMAGE_FILE_MACHINE_ARM64, 0x344b20, 0x13c6000, 0x07e9e85b,
+        { 0x2ec73b39, 0x597c, 0xd36b, { 0xa1, 0xd4, 0x10, 0x76, 0x67, 0xab, 0x06, 0x5f } },
+        Windows11Arm64_26100_9711_Prologue, sizeof(Windows11Arm64_26100_9711_Prologue) },
+    // Windows 10 ARM64 1903 (18362.1256).
+    { IMAGE_FILE_MACHINE_ARM64, 0x1a7c0, 0x69d000, 0x7b9814f8,
+        { 0x3a234f33, 0x8d1b, 0x6330, { 0xdb, 0x60, 0x69, 0xa0, 0x3e, 0xfc, 0x4e, 0x11 } },
+        Windows10Arm64_18362_1256_Prologue, sizeof(Windows10Arm64_18362_1256_Prologue) },
+    // Windows 10 ARM64 1909 (18363.2274).
+    { IMAGE_FILE_MACHINE_ARM64, 0x8af00, 0x6d5000, 0xc68b2c9b,
+        { 0x8d3a0e32, 0x2c11, 0x1fb9, { 0x3f, 0x3d, 0xee, 0x2e, 0x96, 0x48, 0x6c, 0x11 } },
+        Windows10Arm64_18363_2274_Prologue, sizeof(Windows10Arm64_18363_2274_Prologue) },
+    // Windows 10 ARM64 2004 (19041.1415).
+    { IMAGE_FILE_MACHINE_ARM64, 0x7bfc0, 0x73e000, 0xe81b7c5a,
+        { 0xa390651e, 0x2402, 0x2b74, { 0x2a, 0x76, 0xa2, 0x9a, 0x81, 0x53, 0xef, 0xab } },
+        Windows10Arm64_19041_1415_Prologue, sizeof(Windows10Arm64_19041_1415_Prologue) },
+    // Windows 10 ARM64 20H2 (19042.2965).
+    { IMAGE_FILE_MACHINE_ARM64, 0xadeb0, 0x73c000, 0xe29acc7f,
+        { 0xbf763a09, 0xb9bf, 0x41d5, { 0x8d, 0x9c, 0x60, 0x41, 0x0e, 0x52, 0x8f, 0xd2 } },
+        Windows10Arm64_19042_2965_Prologue, sizeof(Windows10Arm64_19042_2965_Prologue) },
+    // Windows 10 ARM64 21H2 (19044.6693); same prologue as 19045.7943.
+    { IMAGE_FILE_MACHINE_ARM64, 0x92a40, 0x7d3000, 0x6dc21f66,
+        { 0xdd5ef888, 0x61e2, 0x92f4, { 0xee, 0x84, 0x8b, 0x7a, 0xd3, 0x99, 0x85, 0xda } },
+        Windows11Arm64_19045_7943_Prologue, sizeof(Windows11Arm64_19045_7943_Prologue) },
+    // Windows 11 ARM64 24H2 (26100.6725); same prologue as 22621.3880.
+    { IMAGE_FILE_MACHINE_ARM64, 0x332130, 0x135c000, 0x17d6e21d,
+        { 0xea9c64ac, 0x890e, 0x17f2, { 0x60, 0x8d, 0xb2, 0xd6, 0x27, 0x62, 0x05, 0xe4 } },
+        Windows11Arm64_22621_3880_Prologue, sizeof(Windows11Arm64_22621_3880_Prologue) },
 };
 
 constexpr wchar_t SystemLauncherPath[] = L"System32\\twinui.pcshell.dll";
 constexpr wchar_t MessageName[] = L"TileWall.StartInterception.Bootstrap.6";
 constexpr DWORD Protocol = 0x36535754;
 constexpr DWORD RequestCapacity = 1024;
-// Both supported Shell images use invocation method 11 for the taskbar Start button.
+// The taskbar Start button uses invocation method 11.
 constexpr int StartButtonMethod = 11;
 
 enum Handoff : LONG { Waiting, Claimed, Canceled };
@@ -244,13 +412,14 @@ ShowStartView FindVerifiedTarget(const BYTE* base)
         static_cast<size_t>(dos->e_lfanew) > mapping.RegionSize - sizeof(IMAGE_NT_HEADERS64))
         return nullptr;
     const auto header = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-    if (header->Signature != IMAGE_NT_SIGNATURE || header->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
+    if (header->Signature != IMAGE_NT_SIGNATURE ||
         header->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
         header->OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_DEBUG)
         return nullptr;
 
     for (const auto& target : ObservedTargets) {
-        if (header->FileHeader.TimeDateStamp != target.timestamp || header->OptionalHeader.SizeOfImage != target.imageSize ||
+        if (header->FileHeader.Machine != target.machine || header->FileHeader.TimeDateStamp != target.timestamp ||
+            header->OptionalHeader.SizeOfImage != target.imageSize ||
             !InTargetImage(target, target.showStartRva, target.prologueLength) ||
             memcmp(base + target.showStartRva, target.prologue, target.prologueLength) != 0)
             continue;
@@ -286,9 +455,7 @@ ShowStartView FindExplorerTarget(HMODULE image)
 
 DWORD ControllerSupportStatus()
 {
-    UINT32 packageLength = 0;
-    if (GetCurrentPackageFullName(&packageLength, nullptr) != APPMODEL_ERROR_NO_PACKAGE ||
-        !IsExpectedOwner(GetCurrentProcess()))
+    if (!IsExpectedOwner(GetCurrentProcess()))
         return ERROR_NOT_SUPPORTED;
 
     wchar_t path[MAX_PATH];
@@ -564,7 +731,12 @@ DWORD ChangeDetour(DetourAction action)
                 if (!GetThreadContext(thread, &context)) {
                     if (WaitForSingleObject(thread, 0) != WAIT_OBJECT_0)
                         operation = ERROR_RETRY;
-                } else if (context.Rip >= base && context.Rip < end) {
+                }
+#ifdef DETOURS_ARM64
+                else if (context.Pc >= base && context.Pc < end) {
+#else
+                else if (context.Rip >= base && context.Rip < end) {
+#endif
                     operation = ERROR_RETRY;
                 }
                 if (operation)

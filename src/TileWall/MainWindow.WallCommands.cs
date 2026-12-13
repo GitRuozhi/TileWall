@@ -12,6 +12,9 @@ public sealed partial class MainWindow
         surface.MemberInvoked += id => LaunchMember(id, elevated: false, Report, origin);
         surface.MemberAdminRequested += id => LaunchMember(id, elevated: true, Report, origin);
         surface.CanPinMember = CanPinWallMember;
+        surface.FindPinnedMember = FindPinnedWallMember;
+        surface.CanAdminRecent = CanAdminRecentlyAdded;
+        surface.CanLocateRecent = CanLocateRecentlyAdded;
         surface.MemberPinRequested += id => _ = PinMemberToWallAsync(id, origin);
         surface.MemberEditRequested += id => _ = EditMemberAsync(id, origin: origin);
         surface.MemberRemoveRequested += id => BeginUnpinMembers([id], origin);
@@ -21,6 +24,7 @@ public sealed partial class MainWindow
         surface.GroupRenameRequested += (id, title) => RenameGroup(id, title, origin);
         surface.GroupEditRequested += id => _ = EditGroupAsync(id, origin);
         surface.GroupUnpinRequested += id => _ = UnpinGroupAsync(id, origin);
+        surface.AutomaticGroupEditRequested += id => _ = EditAutomaticGroupAsync(id, origin);
         surface.NewRecentlyUsedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane, origin);
         surface.NewRecentlyAddedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane, origin, StartGroupKind.RecentlyAdded);
         surface.RemoveRecentlyUsedGroupRequested += id => _ = RemoveRecentlyUsedGroupAsync(id, origin);

@@ -965,7 +965,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Impossible d’ouvrir le dossier des journaux : {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Groupe</x:String>
   <x:String x:Key="Batch.Rename">Renommer</x:String>
-  <x:String x:Key="Batch.Edit">Modification par lot</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Modifier les propriétés du groupe</x:String>
+  <x:String x:Key="Batch.Edit">Modifier les tuiles en lot</x:String>
   <x:String x:Key="Batch.UnpinAll">Tout détacher</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Désépingler toutes les vignettes suivantes ?</x:String>
   <x:String x:Key="Batch.SelectionCount">{0} au total, {1} sélectionnés</x:String>
@@ -992,7 +993,7 @@
     <x:String x:Key="Clock.Afternoon">Après-midi</x:String>
     <x:String x:Key="Clock.Evening">Soir</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Fréquemment utilisés</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Supprimer le groupe des éléments fréquents</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Supprimer</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Fréquemment utilisés</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Tout juste</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Supprimer le groupe « Tout juste »</x:String>
@@ -1084,4 +1085,9 @@
   <x:String x:Key="Weather.Add.Dwd">Météo (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Deutscher Wetterdienst (DWD)</x:String>
+  <x:String x:Key="AutoGroup.Retention">Conservation</x:String>
+  <x:String x:Key="AutoGroup.Days">jours</x:String>
+  <x:String x:Key="AutoGroup.Rows">Afficher</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">lignes</x:String>
+  <x:String x:Key="AutoGroup.Medium">Tuiles moyennes</x:String>
 </ResourceDictionary>

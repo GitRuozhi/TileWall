@@ -78,11 +78,6 @@ internal static class WallContextMenu
         new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
     ];
 
-    internal static IReadOnlyList<WallMenuItemDefinition> RecentMemberActions { get; } = MemberActions
-        .Where(action => action.Id is not (MenuAction.Size or MenuAction.Remove))
-        .Select(action => action.Id == MenuAction.Edit ? action with { ResourceKey = "Wall.EditSourceTile" } : action)
-        .ToArray();
-
     internal static IReadOnlyList<WallMenuItemDefinition> ClockActions { get; } =
     [
         TileSizeAction(ClockComponentRules.SizePresets),
@@ -133,8 +128,8 @@ internal static class WallContextMenu
         new(MenuAction.RenameGroup, "Batch.Rename", ActionIcon.Edit),
         new(MenuAction.EditGroup, "Batch.Edit", ActionIcon.Edit),
         new(MenuAction.UnpinGroup, "Batch.UnpinAll", ActionIcon.Delete),
+        new(MenuAction.EditAutomaticGroup, "AutoGroup.EditProperties", ActionIcon.Edit),
         new(MenuAction.RemoveRecentlyUsedGroup, "WallContextMenu.RemoveRecentlyUsedGroup.Text", ActionIcon.Delete),
-        new(MenuAction.RemoveRecentlyAddedGroup, "WallContextMenu.RemoveRecentlyAddedGroup.Text", ActionIcon.Delete),
     ];
 
     internal static void AddItems(IList<MenuFlyoutItemBase> items, IReadOnlyList<WallMenuItemDefinition> definitions,

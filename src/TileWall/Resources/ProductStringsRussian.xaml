@@ -969,7 +969,8 @@
     <x:String x:Key="Settings.OpenLogDirectoryFailed">Не удалось открыть каталог журналов: {0}</x:String>
   <x:String x:Key="Settings.GroupMenuTitle">Контекстное меню группы</x:String>
   <x:String x:Key="Batch.Rename">Переименовать</x:String>
-  <x:String x:Key="Batch.Edit">Пакетное редактирование</x:String>
+  <x:String x:Key="AutoGroup.EditProperties">Изменить свойства группы</x:String>
+  <x:String x:Key="Batch.Edit">Пакетное изменение плиток</x:String>
   <x:String x:Key="Batch.UnpinAll">Открепить все</x:String>
   <x:String x:Key="Batch.UnpinConfirm">Открепить все перечисленные плитки?</x:String>
   <x:String x:Key="Batch.SelectionCount">Всего: {0} · выбрано: {1}</x:String>
@@ -996,7 +997,7 @@
     <x:String x:Key="Clock.Afternoon">День</x:String>
     <x:String x:Key="Clock.Evening">Вечер</x:String>
     <x:String x:Key="Wall.RecentlyUsedGroup.Title">Часто используемые</x:String>
-    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Удалить группу «Часто используемые»</x:String>
+    <x:String x:Key="WallContextMenu.RemoveRecentlyUsedGroup.Text">Удалить</x:String>
     <x:String x:Key="WallContextMenu.AddRecentlyUsedGroup.Text">Часто используемые</x:String>
     <x:String x:Key="Wall.RecentlyAddedGroup.Title">Только что</x:String>
     <x:String x:Key="WallContextMenu.RemoveRecentlyAddedGroup.Text">Удалить группу «Только что»</x:String>
@@ -1088,4 +1089,9 @@
   <x:String x:Key="Weather.Add.Dwd">Погода (DWD)</x:String>
   <x:String x:Key="Weather.Provider.Dwd">DWD</x:String>
   <x:String x:Key="Weather.Attribution.Dwd">Немецкая метеорологическая служба</x:String>
+  <x:String x:Key="AutoGroup.Retention">Срок</x:String>
+  <x:String x:Key="AutoGroup.Days">дн.</x:String>
+  <x:String x:Key="AutoGroup.Rows">Показ</x:String>
+  <x:String x:Key="AutoGroup.RowUnit">строк</x:String>
+  <x:String x:Key="AutoGroup.Medium">Средние плитки</x:String>
 </ResourceDictionary>

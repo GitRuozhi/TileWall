@@ -187,7 +187,7 @@ internal static class VisualStyles
         return row;
     }
 
-    private static Border ActionCard(Button primary, Button cancel)
+    internal static Border ActionCard(Button primary, Button cancel)
     {
         var actions = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
         void SetStacked(bool stacked)
