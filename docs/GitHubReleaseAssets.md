@@ -1,13 +1,17 @@
 # GitHub 附件台账
 
-发布日期为北京时间。下载量截至 2026-12-12。
+发布日期为北京时间。下载量截至 2026-12-22。
 
 | 标签  | 冻结提交                                   | 发布日期   | 文件名                                  | SHA-256                                                            | 累计下载量 | 文件大小（字节） | 状态   |
 | ----- | ------------------------------------------ | ---------- | --------------------------------------- | ------------------------------------------------------------------ | ---------: | ---------------: | ------ |
-| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-arm64-Portable.7z`  | `25092f9908e0431c3a11175cf04cbf47275e2e954de37331ef26dc09e3058ed7` |          0 |       72,145,122 |        |
-| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-arm64-Setup.exe`    | `9028e4472938bc45f1fefdd31fec096e2b89a8d85ab86ae87ef4cecad2169494` |          0 |       37,404,852 |        |
-| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-x64-Portable.7z`    | `5a1bd3cb9a9c998531004ea68a2446d1fb35325f2d1972680726678784955c33` |          0 |       78,518,609 |        |
-| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-x64-Setup.exe`      | `ca935fa9b20ff091d8495f4eac2a6a1d7896d959ede1f946d3d28b0e28072899` |          0 |       38,428,195 |        |
+| V1.72 | `ea94902cc1015eed9ff2aa7007d0d88a7e2945ea` | 2026-12-22 | `TileWall-V1.72-win-arm64-Portable.7z`  | `65ca5c066d67a79b374b0a995fcfe307dd51f512770b792254fc1b6b3b15be01` |          0 |       72,192,621 |        |
+| V1.72 | `ea94902cc1015eed9ff2aa7007d0d88a7e2945ea` | 2026-12-22 | `TileWall-V1.72-win-arm64-Setup.exe`    | `36c8975f1fc7c46160d3615a26e7068583e77fecc631e8bef64ffb31d40773ad` |          0 |       37,516,210 |        |
+| V1.72 | `ea94902cc1015eed9ff2aa7007d0d88a7e2945ea` | 2026-12-22 | `TileWall-V1.72-win-x64-Portable.7z`    | `b7ef6ae6ae7c2975c6ade7e3a6d82d92b419a69c6fd6b9e6c996bf02bc5a8d24` |          0 |       78,578,015 |        |
+| V1.72 | `ea94902cc1015eed9ff2aa7007d0d88a7e2945ea` | 2026-12-22 | `TileWall-V1.72-win-x64-Setup.exe`      | `019ea0440873e7b402bd9a55c639e1864f80423c7b5727bf9025a2fa8e7b7004` |          0 |       38,493,894 |        |
+| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-arm64-Portable.7z`  | `25092f9908e0431c3a11175cf04cbf47275e2e954de37331ef26dc09e3058ed7` |        169 |       72,145,122 |        |
+| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-arm64-Setup.exe`    | `9028e4472938bc45f1fefdd31fec096e2b89a8d85ab86ae87ef4cecad2169494` |          1 |       37,404,852 |        |
+| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-x64-Portable.7z`    | `5a1bd3cb9a9c998531004ea68a2446d1fb35325f2d1972680726678784955c33` |        187 |       78,518,609 |        |
+| V1.71 | `e817eb160a464eb1aa9653ce06c2500caf88ce71` | 2026-12-12 | `TileWall-V1.71-win-x64-Setup.exe`      | `ca935fa9b20ff091d8495f4eac2a6a1d7896d959ede1f946d3d28b0e28072899` |         28 |       38,428,195 |        |
 | V1.70 | `f33c466ec3caa1198dab33733dc662a7e677793f` | 2026-12-11 | `TileWall-V1.70-win-arm64-Portable.7z`  | `d548c08e8af07908a34510d57eeb2129d93758ab4dd06243eea8549ebfe58f93` |          1 |       71,981,032 |        |
 | V1.70 | `f33c466ec3caa1198dab33733dc662a7e677793f` | 2026-12-11 | `TileWall-V1.70-win-arm64-Setup.exe`    | `fc5176bfdd7fc020b9971ba1d19d5802a81458fb3bd057af0df279f1dd616061` |          1 |       37,244,841 |        |
 | V1.70 | `f33c466ec3caa1198dab33733dc662a7e677793f` | 2026-12-11 | `TileWall-V1.70-win-x64-Portable.7z`    | `6f04c09ff674f07558bca6fdaba6655897b31e1cc8bcf1937ac53fcb1dc3f7d4` |          6 |       78,333,107 |        |
@@ -20,9 +24,9 @@
 | V1.68 | `e53c65df6411224dec076f28e83f35389d12b51a` | 2026-12-09 | `TileWall-V1.68-win-arm64-Setup.exe`    | `890f32a156eee2bc1ef95ad361de6940012e3646166a06c2a28f9400f0f87955` |          1 |       36,826,392 |        |
 | V1.68 | `e53c65df6411224dec076f28e83f35389d12b51a` | 2026-12-09 | `TileWall-V1.68-win-x64-Portable.7z`    | `77707c612baff058c0b0710b23459c915dc124afdad3924863525334594d9368` |          5 |       77,957,618 |        |
 | V1.68 | `e53c65df6411224dec076f28e83f35389d12b51a` | 2026-12-09 | `TileWall-V1.68-win-x64-Setup.exe`      | `f6461eda1db9d61a72ae4557541e5c1a19ad5008f6a4b175304a891e44bf7b61` |          1 |       37,793,250 |        |
-| V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-arm64-Portable.zip` | `99cae44d2e479386e989c0e680b3fd17a701f16dbce0194d7c3399c544dd4a68` |         40 |      105,789,313 |        |
+| V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-arm64-Portable.zip` | `99cae44d2e479386e989c0e680b3fd17a701f16dbce0194d7c3399c544dd4a68` |         60 |      105,789,313 |        |
 | V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-arm64-Setup.exe`    | `e2ce0a3de132a45c63afb804bf31f4867efcf9549d3292ed15d9833ae69e1015` |          1 |       77,127,738 |        |
-| V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-x64-Portable.zip`   | `46a7ecaeeec1d67f90334070763e54ff5ad5507ad86201a22615234feb237a17` |         45 |      110,046,663 |        |
+| V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-x64-Portable.zip`   | `46a7ecaeeec1d67f90334070763e54ff5ad5507ad86201a22615234feb237a17` |         65 |      110,046,663 |        |
 | V1.67 | `b07c007afe619347b7631e289bb3a7657a37f227` | 2026-12-08 | `TileWall-V1.67-win-x64-Setup.exe`      | `c28063a6b028cee74d52290f9a511e626cec3d1caa71af5500594be6d17f336d` |          6 |       81,772,877 |        |
 | V1.66 | `9b64672242d6037acde339276c781e821af3d456` | 2026-12-06 | `TileWall-V1.66-win-arm64-Portable.zip` | `a5f9fbd067f82ca1b5a22b9eb34d41ada0add4dba6eb1b5ed28d5b6a6a0c705b` |         55 |      105,688,352 | 已删除 |
 | V1.66 | `9b64672242d6037acde339276c781e821af3d456` | 2026-12-06 | `TileWall-V1.66-win-arm64-Setup.exe`    | `02ff2b463a8981fc8bb92f870c6b126f53a149b1e6be3ba02d4e13026786cae0` |          1 |       77,046,890 | 已删除 |
@@ -49,9 +53,9 @@
 | V1.61 | `aa65e7d37308a0bde9dbb1821015e58b7c1eddc3` | 2026-11-29 | `TileWall-V1.61-win-x64-Portable.zip`   | `b6d3214965bf6b6639268944e5f776840b79ab4eac4f55e4decdeb9cedba0a59` |         11 |      108,668,075 | 已删除 |
 | V1.61 | `aa65e7d37308a0bde9dbb1821015e58b7c1eddc3` | 2026-11-29 | `TileWall-V1.61-win-x64-Setup.exe`      | `ec125d7cf0867f3d2a365256ac41a96e4d65a69471e62f1c2651562c722e8afa` |         12 |       80,702,074 | 已删除 |
 | V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-arm64-Portable.zip` | `a5f6894254a583bce83de01ea22eeaabce6a16308c9f8a0e07cfe03a6efb0757` |          1 |      104,200,120 |        |
-| V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-arm64-Setup.exe`    | `136dc285639626ffaed5803aea7f8269e26bd5dec551606231dbda97b42da30d` |          4 |       76,051,064 |        |
+| V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-arm64-Setup.exe`    | `136dc285639626ffaed5803aea7f8269e26bd5dec551606231dbda97b42da30d` |          5 |       76,051,064 |        |
 | V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-x64-Portable.zip`   | `a86351d88f6cbae862a23ea582021c0a44889d10510faa2ce5f3f61d5a5c93fc` |          3 |      108,415,260 |        |
-| V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-x64-Setup.exe`      | `36d1508eef3a923748117562a444c3563da162966ac83c95d5adf64233f8f88b` |          8 |       80,592,962 |        |
+| V1.60 | `187da8385b4f0682a99e23249b201addccf5d6fd` | 2026-11-28 | `TileWall-V1.60-win-x64-Setup.exe`      | `36d1508eef3a923748117562a444c3563da162966ac83c95d5adf64233f8f88b` |          9 |       80,592,962 |        |
 | V1.59 | `2d000ffb5e09de5df59f4ba58820af64eb6288eb` | 2026-11-27 | `TileWall-V1.59-win-arm64-Portable.zip` | `ed4bc6a619467ed9f092981942ec9b74388e23938ffb42f6b9c70d9a4037cacd` |          2 |      104,100,687 | 已删除 |
 | V1.59 | `2d000ffb5e09de5df59f4ba58820af64eb6288eb` | 2026-11-27 | `TileWall-V1.59-win-arm64-Setup.exe`    | `750c84f86c660ad950e4c2ae125dc475e68c14b22a60276713cdff93f1be4b76` |          2 |       75,965,527 | 已删除 |
 | V1.59 | `2d000ffb5e09de5df59f4ba58820af64eb6288eb` | 2026-11-27 | `TileWall-V1.59-win-x64-Portable.zip`   | `2dfcafc154e1adaffe4ee21f200d9bb3813f3217e540976c10dc643012df51d6` |          2 |      108,316,071 | 已删除 |
