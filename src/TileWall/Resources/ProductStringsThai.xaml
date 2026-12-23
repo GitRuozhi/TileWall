@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">พลังงาน</x:String>
     <x:String x:Key="Sidebar.AccountSettings">ตั้งค่าบัญชีผู้ใช้</x:String>
     <x:String x:Key="Sidebar.Lock">ล็อค</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">กลับไปที่หน้าจอลงชื่อเข้าใช้</x:String>
     <x:String x:Key="Sidebar.SignOut">ออกจากระบบ</x:String>
     <x:String x:Key="Sidebar.Sleep">นอน</x:String>
     <x:String x:Key="Sidebar.Hibernate">ปิดระบบ</x:String>
     <x:String x:Key="Sidebar.ShutDown">ปิดเครื่อง</x:String>
     <x:String x:Key="Sidebar.Restart">เริ่มใหม่</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">เปิด Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">มีการอัปเดต Windows พร้อมใช้งาน</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">ไม่สามารถเปิดการตั้งค่า Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">การกระทำนี้ไม่ได้รับการสนับสนุนหรือไม่สามารถใช้กับบัญชีผู้ใช้นี้ได้</x:String>
     <x:String x:Key="Sidebar.OpenFailed">ไม่สามารถเปิดทางลัดของวินโดว์สได้: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">ค่าต่ำสุด {0} ถึง</x:String>

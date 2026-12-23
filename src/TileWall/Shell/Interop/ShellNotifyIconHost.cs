@@ -222,8 +222,8 @@ public sealed class ShellNotifyIconHost : IDisposable
 
     private void Trace(string message)
     {
-        if (!_trace) return;
-        AppLog.Warn("Phase4Tray", message);
+        if (!_trace && !AppLog.IsTraceEnabled("Phase4Tray")) return;
+        AppLog.Trace("Phase4Tray", message);
         AppLog.Flush();
     }
 

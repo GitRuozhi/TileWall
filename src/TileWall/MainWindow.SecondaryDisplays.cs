@@ -177,6 +177,7 @@ public sealed partial class MainWindow
     internal void HideSecondaryWalls()
     {
         CancelSecondaryPointerGesture();
+        if (_committedSecondaryDocument is { } committed) _presentedSecondaryDocument = committed;
         foreach (var wall in _secondaryWalls.Values) wall.HideView();
         Surface.ResetCalendarBrowsing();
         ClearSearch();
@@ -194,6 +195,7 @@ public sealed partial class MainWindow
     private void CloseSecondaryWalls()
     {
         CancelSecondaryPointerGesture();
+        if (_committedSecondaryDocument is { } committed) _presentedSecondaryDocument = committed;
         foreach (var wall in _secondaryWalls.Values) wall.CloseView();
         _secondaryWalls.Clear();
         _secondaryTaskbarPlacements.Clear();

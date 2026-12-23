@@ -187,8 +187,7 @@ internal sealed class ImportDialog : IWallDialogSession
             var today = CalendarMemberView.LocalDate(instant);
             foreach (var row in _rows)
             {
-                row.Clock?.Refresh(instant);
-                row.Calendar?.RefreshDate(today);
+                row.Tile.RefreshComponents(instant, today);
             }
             TracePreviewPreparationProgress();
         };
@@ -840,11 +839,67 @@ internal sealed class ImportDialog : IWallDialogSession
         if (item.Candidate is { } sourceCandidate && item.Member is { } sourceMember && _sourceData is { } source &&
             BuildPreviewImageWork(sourceCandidate, item, source) is { } descriptor)
             item = item with { Member = PreviewMemberFor(descriptor, sourceMember) };
-        if (_preparedElements.TryGetValue(host, out var binding) && binding.Epoch == _renderEpoch && SamePresentation(binding.Item, item))
+        if (item.Group is not null && _preparedElements.TryGetValue(host, out var groupBinding) &&
+            groupBinding.Epoch == _renderEpoch && SamePresentation(groupBinding.Item, item))
         {
             _preparedElements[host] = (_renderEpoch, index, item);
-            if (host.Tag is CandidateRow existing && item.Candidate is { } currentCandidate && item.Member is { } currentMember)
-            { existing.Candidate = currentCandidate; existing.Member = currentMember; }
+            return;
+        }
+        if (item.Member is { } member && item.Candidate is { } oldCandidate)
+        {
+            var candidate = _candidateByKey.GetValueOrDefault(oldCandidate.SelectionKey) ?? oldCandidate;
+            if (host.Tag is CandidateRow existing && _preparedElements.TryGetValue(host, out var previousBinding))
+            {
+                var samePresentation = SamePresentation(previousBinding.Item, item);
+                existing.Candidate = candidate;
+                existing.Member = member;
+                existing.Bounds = item.Bounds;
+                var stamp = IconStamp(candidate);
+                if (existing.IconStamp != stamp || !samePresentation)
+                {
+                    existing.IconStamp = stamp;
+                    existing.ImageKey = null;
+                    existing.RequestKey = null;
+                    existing.ShellPreviewKey = null;
+                    existing.ShowingShellPreview = false;
+                    existing.Tile.SetFrame(null);
+                }
+                _preparedElements[host] = (_renderEpoch, index, item);
+                _previewMemberItems[candidate.SelectionKey] = item with { Candidate = candidate, Member = member };
+                Id(existing.Toggle, "candidate-" + candidate.SelectionKey);
+                UpdateRowTooltip(existing);
+                _synchronizingSelection = true;
+                try { existing.Toggle.IsChecked = IsSelected(existing.Candidate); }
+                finally { _synchronizingSelection = false; }
+                existing.Tile.SetSelected(existing.Toggle.IsChecked == true);
+                if (!samePresentation) StartRowImage(existing);
+                return;
+            }
+            ClearElement(host);
+            host.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var scale = _previewScale > 0 ? _previewScale : PreviewScale;
+            var tile = new MemberTile(host, _preview, _metrics, _style, scale, hideWeatherLocation: true);
+            var toggle = tile.Toggle!;
+            CandidateRow? row = null;
+            RoutedEventHandler changed = (_, _) =>
+            {
+                if (_synchronizingSelection) return;
+                if (!CanSelectPreview || row is null || !CanSelectCandidate(row.Candidate) || !MatchesFilter(row.Candidate))
+                { UpdateSelectionFeedback(); return; }
+                Select(row.Candidate, toggle.IsChecked == true); _error = null; _feedback.Clear(); SelectionChanged();
+            };
+            row = new CandidateRow(candidate, member, tile, changed)
+            { Bounds = item.Bounds, IconStamp = IconStamp(candidate) };
+            DialogActionFeedback.Suppress(toggle);
+            toggle.Checked += changed; toggle.Unchecked += changed;
+            Id(toggle, "candidate-" + candidate.SelectionKey);
+            _rows.Add(row); host.Tag = row; host.Children.Add(toggle);
+            _preparedElements[host] = (_renderEpoch, index, item);
+            _previewMemberItems[candidate.SelectionKey] = item with { Candidate = candidate, Member = member };
+            UpdateRowTooltip(row);
+            UpdateSelectionFeedback();
+            UpdateAvailability();
+            StartRowImage(row);
             return;
         }
         ClearElement(host);
@@ -869,61 +924,6 @@ internal sealed class ImportDialog : IWallDialogSession
             void OnExit(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => feedback.Visibility = Visibility.Collapsed;
             return;
         }
-        if (item.Member is not { } member || item.Candidate is not { } oldCandidate) return;
-        var candidate = _candidateByKey.GetValueOrDefault(oldCandidate.SelectionKey) ?? oldCandidate;
-        host.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        var card = new Grid { Width = item.Bounds.Width, Height = item.Bounds.Height };
-        var isPuzzle = member is PuzzleMember;
-        PuzzleCanvasView? view = null; ClockMemberView? clock = null; CalendarMemberView? calendar = null;
-        if (member is ClockMember clockMember) { clock = new ClockMemberView(clockMember, _metrics, _style); card.Children.Add(clock); }
-        else if (member is CalendarMember calendarMember)
-        {
-            calendar = WallMemberVisualFactory.CreateCalendar(calendarMember, _metrics, _style);
-            card.Children.Add(calendar);
-        }
-        else if (member is SearchMember) card.Children.Add(new SearchMemberView(_style, interactive: false));
-        else if (member is WeatherMember weather)
-            card.Children.Add(WallMemberVisualFactory.CreateWeather(weather with { LocationKey = null, LocationLabel = null },
-                _metrics, _style));
-        else { view = WallMemberVisualFactory.Create(member, null, _metrics, _dialog.XamlRoot?.RasterizationScale ?? 1, _style,
-            interactive: false, externalInteraction: !isPuzzle, targetIsFolder: candidate.Source.TargetKind == ImportTargetKind.Folder,
-            previewHover: isPuzzle);
-            view.IsHitTestVisible = isPuzzle; card.Children.Add(view); }
-        var partition = view?.FirstPreviewPartition;
-        var corners = WallCornerStyle.TileCorners(_style);
-        var selection = view?.PreviewPartitions is { Count: > 0 } partitions
-            ? partitions.Select(part => WallMemberVisualFactory.AddSelection(part, corners)).ToArray()
-            : [WallMemberVisualFactory.AddSelection(card, corners)];
-        var toggle = new ToggleButton { Content = card, Width = item.Bounds.Width, Height = item.Bounds.Height,
-            Padding = new Thickness(0), BorderThickness = new Thickness(0), MinWidth = 0, MinHeight = 0,
-            CornerRadius = corners, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch };
-        CandidateRow? row = null;
-        var interaction = WallMemberVisualFactory.ConfigureInteraction(toggle, card, toggle.CornerRadius,
-            hover =>
-            {
-                if (!isPuzzle) view?.SetExternalHover(hover);
-                else if (!hover) view?.SetHoveredPartition(null);
-            }, deferHoverExit: true, partitionFocus: partition);
-        if (isPuzzle && view is { } puzzleView)
-        {
-            toggle.PointerEntered += UpdatePartitionHover;
-            toggle.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(UpdatePartitionHover), true);
-            void UpdatePartitionHover(object sender, PointerRoutedEventArgs e) =>
-                puzzleView.SetHoveredPartition(toggle.IsEnabled ? puzzleView.PartitionAt(e.GetCurrentPoint(puzzleView).Position) : null);
-        }
-        RoutedEventHandler changed = (_, _) =>
-        {
-            if (_synchronizingSelection) return;
-            if (!CanSelectPreview || row is null || !CanSelectCandidate(row.Candidate) || !MatchesFilter(row.Candidate))
-            { UpdateSelectionFeedback(); return; }
-            Select(row.Candidate, toggle.IsChecked == true); _error = null; _feedback.Clear(); SelectionChanged();
-        };
-        row = new(candidate, member, view, clock, calendar, host, card, toggle, changed, interaction.Reset, selection) { IconStamp = IconStamp(candidate) };
-        DialogActionFeedback.Suppress(toggle);
-        toggle.Checked += changed; toggle.Unchecked += changed;
-        Id(toggle, "candidate-" + candidate.SelectionKey); _rows.Add(row); host.Tag = row; host.Children.Add(toggle);
-        UpdateRowTooltip(row); UpdateSelectionFeedback(); UpdateAvailability(); StartRowImage(row);
     }
 
     private void ClearElement(UIElement element)
@@ -961,16 +961,10 @@ internal sealed class ImportDialog : IWallDialogSession
                 PuzzleMember => "Wall.Puzzle", _ => "Wall.Tile",
             }) : candidate.Source.DisplayName;
         var command = LaunchCommandText.ForFile(candidate.Source.Identity);
-        if (row.Member is PuzzleMember && row.View is { } view)
-        {
-            var memberTip = WallMemberVisualFactory.TargetTooltip(row.Member, command);
-            view.SetPreviewTargetTooltips(memberTip, _preview);
-            AutomationProperties.SetHelpText(row.Toggle, memberTip ?? string.Empty);
-        }
-        else WallMemberVisualFactory.SetTargetTooltip(row.Toggle, row.Member, command, _preview);
-        AutomationProperties.SetName(row.Toggle, displayName);
-
-        UpdateRowCover(row);
+        var enabled = CanSelectPreview && CanSelectCandidate(candidate) && MatchesFilter(candidate);
+        row.Tile.Apply(row.Member, displayName, command,
+            candidate.Source.TargetKind == ImportTargetKind.Folder,
+            row.Bounds.Width, row.Bounds.Height, enabled, enabled ? null : PreviewBlockedReason(row));
 
         if (row.RequestKey is { } requestKey && _previewImageDesiredWorkKeys.Contains(requestKey) &&
             _previewImageCompletions.TryGetValue(requestKey, out var completion) && completion.SourceKey == candidate.Source.SourceKey)
@@ -986,30 +980,6 @@ internal sealed class ImportDialog : IWallDialogSession
             SetGalleryWarning(row, warning);
         }
         else SetGalleryWarning(row, null);
-    }
-
-    private void UpdateRowCover(CandidateRow row)
-    {
-        var candidate = row.Candidate;
-        var enabled = CanSelectPreview && CanSelectCandidate(candidate) && MatchesFilter(candidate);
-        row.Card.Opacity = enabled ? 1 : 0.5;
-        if (enabled) row.ClearCovers(_preview);
-        else if (row.Covers.Count == 0)
-        {
-            // Ordinary previews leave input to the toggle. Puzzle covers follow each partition.
-            var partitions = row.Member is PuzzleMember ? row.View?.PreviewPartitions : null;
-            IEnumerable<Grid> anchors = partitions is { Count: > 0 } ? partitions : [row.Card];
-            foreach (var anchor in anchors)
-            {
-                var cover = new ImportCandidateCover();
-                anchor.Children.Add(cover);
-                row.Covers.Add((anchor, cover));
-            }
-        }
-        var reason = enabled ? string.Empty : PreviewBlockedReason(row);
-        if (AutomationProperties.GetItemStatus(row.Toggle) != reason)
-            AutomationProperties.SetItemStatus(row.Toggle, reason);
-        foreach (var (_, cover) in row.Covers) cover.SetReason(reason, _preview, row.Host);
     }
 
     private void SetGalleryWarning(CandidateRow row, string? message)
@@ -1038,8 +1008,7 @@ internal sealed class ImportDialog : IWallDialogSession
             foreach (var row in _rows)
             {
                 row.Toggle.IsChecked = IsSelected(row.Candidate);
-                var visibility = row.Toggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-                foreach (var (outline, check) in row.Selection) outline.Visibility = check.Visibility = visibility;
+                row.Tile.SetSelected(row.Toggle.IsChecked == true);
             }
         }
         finally { _synchronizingSelection = false; }
@@ -1051,11 +1020,9 @@ internal sealed class ImportDialog : IWallDialogSession
     private void ReleaseRow(CandidateRow row)
     {
         if (!_rows.Remove(row)) return;
-        row.ClearCovers(_preview);
-        HoverTip.Set(row.Toggle, null);
         if (ReferenceEquals(_shownGalleryWarning, row)) RefreshGalleryWarning();
         row.Toggle.Checked -= row.Changed; row.Toggle.Unchecked -= row.Changed;
-        row.Reset(); row.View?.StopTransientFeedback(); row.View?.UpdateFrame(null);
+        row.Tile.Release();
     }
     private void CancelPreview()
     {
@@ -1113,7 +1080,7 @@ internal sealed class ImportDialog : IWallDialogSession
         if (row.RequestKey != descriptor.WorkKey && row.ShowingShellPreview)
         {
             row.ShowingShellPreview = false;
-            row.View?.UpdateFrame(null);
+            row.Tile.SetFrame(null);
         }
         row.RequestKey = descriptor.WorkKey;
         UpdateRowTooltip(row);
@@ -1126,7 +1093,7 @@ internal sealed class ImportDialog : IWallDialogSession
         {
             if (completion.Outcome == PreviewImageOutcome.Frame && TryGetFrame(frameKey, out var cached))
             {
-                row.ImageKey = frameKey; row.View?.UpdateFrame(cached);
+                row.ImageKey = frameKey; row.Tile.SetFrame(cached);
                 row.ShowingShellPreview = false;
                 TraceFirstOffscreenBind(completion);
             }
@@ -1411,12 +1378,12 @@ internal sealed class ImportDialog : IWallDialogSession
                             if (loaded?.Frame is { } ready && rowFrameKey == loaded.FrameKey)
                             {
                                 row.ShowingShellPreview = false;
-                                row.ImageKey = loaded.FrameKey; row.View?.UpdateFrame(ready);
+                                row.ImageKey = loaded.FrameKey; row.Tile.SetFrame(ready);
                                 TraceFirstOffscreenBind(completion);
                             }
                             else if (row.ShowingShellPreview || completion.MissingGalleryPath is not null ||
                                 loaded?.Member.Images.Kind == MemberImageSourceKind.Folder && loaded.ImageResult?.Status == WallImageStatus.None)
-                            { row.ShowingShellPreview = false; row.ImageKey = null; row.View?.UpdateFrame(null); }
+                            { row.ShowingShellPreview = false; row.ImageKey = null; row.Tile.SetFrame(null); }
                         }
                     }
                 }
@@ -1440,7 +1407,7 @@ internal sealed class ImportDialog : IWallDialogSession
 
     private void StartPreviewShellFrame(CandidateRow row, PreviewImageDescriptor descriptor)
     {
-        if (Attributed || row.View is null || row.Member.Images.Kind != MemberImageSourceKind.Automatic ||
+        if (Attributed || row.Tile.View is null || row.Member.Images.Kind != MemberImageSourceKind.Automatic ||
             _previewRequest is not { IsCancellationRequested: false } request || row.ShellPreviewKey == descriptor.WorkKey ||
             _previewImageCompletions.ContainsKey(descriptor.WorkKey)) return;
         var input = descriptor.SourceCandidate.Member.SourceShortcutPath ?? descriptor.SourceCandidate.Member.TargetInput;
@@ -1459,7 +1426,7 @@ internal sealed class ImportDialog : IWallDialogSession
                 if (!CanShow()) return;
                 var result = await _images.LoadImportPreviewShellFrameAsync(row.Member, input, descriptor.Width, descriptor.Height, token);
                 if (result.Frame is not { } frame || !CanShow()) return;
-                row.View!.UpdateFrame(frame);
+                row.Tile.SetFrame(frame);
                 row.ShowingShellPreview = true;
                 _images.TraceImageWork(FormattableString.Invariant(
                     $"preview-shell-frame:{SourceKind}:elapsedMs={_previewPreparationStopwatch.Elapsed.TotalMilliseconds:F1}:candidate={descriptor.SourceCandidate.SourceKey}"));
@@ -1478,7 +1445,7 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         if (!work.DetailTraceEnabled) return;
         var candidate = work.Descriptor.SourceCandidate;
-        AppLog.Warn("ImportPreviewImagePerf", System.Text.Json.JsonSerializer.Serialize(new
+        AppLog.Trace("ImportPreviewImagePerf", System.Text.Json.JsonSerializer.Serialize(new
         {
             measurement = "preparation-wall-time", state, request = work.QueuedAt, sourceKind = candidate.SourceKind.ToString(),
             candidate.SourceKey, name = candidate.DisplayName, input = candidate.Member.TargetInput,
@@ -2009,9 +1976,7 @@ internal sealed class ImportDialog : IWallDialogSession
         foreach (var row in _rows)
         {
             var enabled = canSelectPreview && CanSelectCandidate(row.Candidate) && MatchesFilter(row.Candidate);
-            // The toggle also renders the candidate tile. Keep it visible when selection is unavailable.
-            row.Toggle.IsEnabled = enabled;
-            UpdateRowCover(row);
+            row.Tile.SetAvailability(enabled, enabled ? null : PreviewBlockedReason(row));
         }
         var primaryText = ProductStrings.Get(export ? "Import.ExportConfirm" : IsRecycle ? "Recycle.Restore" : "Import.Confirm");
         if (AutomationProperties.GetName(_primary) != primaryText)
@@ -2398,38 +2363,21 @@ internal sealed class ImportDialog : IWallDialogSession
         MemberImageDisplay? AutomaticDisplay = null);
     private sealed record PreviewTargetInference(string SourceFact, TargetImageSourceResult? Result);
     private enum PreviewImageOutcome { Frame, NoImageOrFallback, Failed }
-    private sealed class CandidateRow(ImportProjectedCandidate candidate, WallMember member, PuzzleCanvasView? view,
-        ClockMemberView? clock, CalendarMemberView? calendar,
-        Grid host, Grid card, ToggleButton toggle, RoutedEventHandler changed, Action reset, (Border Outline, Border Check)[] selection)
+    private sealed class CandidateRow(ImportProjectedCandidate candidate, WallMember member, MemberTile tile,
+        RoutedEventHandler changed)
     {
         public ImportProjectedCandidate Candidate { get; set; } = candidate;
         public WallMember Member { get; set; } = member;
-        public PuzzleCanvasView? View { get; } = view;
-        public ClockMemberView? Clock { get; } = clock;
-        public CalendarMemberView? Calendar { get; } = calendar;
-        public Grid Host { get; } = host;
-        public Grid Card { get; } = card;
-        public ToggleButton Toggle { get; } = toggle;
+        public MemberTile Tile { get; } = tile;
+        public ToggleButton Toggle => Tile.Toggle!;
         public RoutedEventHandler Changed { get; } = changed;
-        public Action Reset { get; } = reset;
-        public (Border Outline, Border Check)[] Selection { get; } = selection;
+        public DipRect Bounds { get; set; }
         public string? ImageKey { get; set; }
         public string? RequestKey { get; set; }
         public string? ShellPreviewKey { get; set; }
         public bool ShowingShellPreview { get; set; }
         public string IconStamp { get; set; } = "";
-        public List<(Grid Anchor, ImportCandidateCover Cover)> Covers { get; } = [];
         public string? GalleryWarning { get; set; }
         public bool GalleryWarningDismissed { get; set; }
-
-        public void ClearCovers(FrameworkElement preview)
-        {
-            foreach (var (anchor, cover) in Covers)
-            {
-                cover.SetReason(null, preview);
-                anchor.Children.Remove(cover);
-            }
-            Covers.Clear();
-        }
     }
 }

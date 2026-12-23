@@ -123,10 +123,17 @@ class OwnedMutex {
     Handle handle;
     bool owned = false;
 public:
-    explicit OwnedMutex(const wstring& name) : handle(CreateMutexW(nullptr, FALSE, name.c_str())) {
+    explicit OwnedMutex(const wstring& name) {
+        auto sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;" + Sid(GetCurrentProcess()) + L")";
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        Require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr) != 0);
+        SECURITY_ATTRIBUTES security{sizeof(security), descriptor, FALSE};
+        handle.value = CreateMutexW(&security, FALSE, name.c_str());
+        LocalFree(descriptor);
         Require(handle.valid());
     }
     ~OwnedMutex() { if (owned) ReleaseMutex(handle.value); }
+    HANDLE RawHandle() const { return handle.value; }
     bool TryLock(DWORD timeout = 0) {
         Require(!owned);
         auto wait = WaitForSingleObject(handle.value, timeout);

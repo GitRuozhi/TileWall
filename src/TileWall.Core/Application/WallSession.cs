@@ -15,7 +15,7 @@ internal sealed class WallSession
 {
     private readonly WallStore _store;
     private readonly object _gate = new();
-    private readonly bool _commitPerformanceEnabled = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1";
+    private readonly bool _commitPerformanceEnabled = AppLog.IsTraceEnabled("CommitPerformance") || Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1";
     private WallDocument? _current;
     private WallDocument? _freshSeedSnapshot;
     private string? _manifestSha256;
@@ -578,7 +578,7 @@ internal sealed class WallSession
                 // One aggregate after the operation; logging/serialization cannot affect its outcome.
                 try
                 {
-                    AppLog.Warn("CommitPerformance", JsonSerializer.Serialize(new
+                    AppLog.Trace("CommitPerformance", JsonSerializer.Serialize(new
                     {
                         schema = 1, measurement = "wall-time", generation,
                         entryChanges = changes?.Count ?? 0, outcome,
@@ -742,7 +742,7 @@ internal sealed class WallSession
             {
                 try
                 {
-                    AppLog.Warn("CommitPerformance", JsonSerializer.Serialize(new
+                    AppLog.Trace("CommitPerformance", JsonSerializer.Serialize(new
                     {
                         schema = 2, measurement = "wall-time", generation = before.Generation,
                         entryChanges = changes.Count, outcome, asynchronous = true,

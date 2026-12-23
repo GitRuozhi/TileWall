@@ -129,19 +129,25 @@ internal static class ExplorerContextMenuRegistration
     {
         try
         {
-            // A SID-scoped global name serializes this user's operations across login sessions.
+            // A SID-scoped global name with an explicit protected DACL serializes this user's operations across login sessions.
             using var identity = WindowsIdentity.GetCurrent();
             var sid = identity.User?.Value ?? throw new IOException("The current user identity is unavailable.");
-            using var mutex = new Mutex(false, WriteMutexName(sid));
+            var handle = ScopedMutexSecurity.CreateCurrentUserMutex(WriteMutexName(sid), initialOwner: false, out _, sid);
+            if (handle == IntPtr.Zero)
+                return new(false, Error: "Could not open the context-menu synchronization mutex.");
             var held = false;
             try
             {
-                try { held = mutex.WaitOne(TimeSpan.FromSeconds(5)); }
-                catch (AbandonedMutexException) { held = true; }
+                var wait = ScopedMutexSecurity.WaitForSingleObject(handle, 5000);
+                held = wait == ScopedMutexSecurity.WaitObject0 || wait == ScopedMutexSecurity.WaitAbandoned;
                 if (!held) return new(false, Error: "Another context-menu operation is still running.");
                 return operation();
             }
-            finally { if (held) mutex.ReleaseMutex(); }
+            finally
+            {
+                if (held) _ = ScopedMutexSecurity.ReleaseMutex(handle);
+                _ = ScopedMutexSecurity.CloseHandle(handle);
+            }
         }
         catch (Exception ex) when (IsRegistryError(ex) || ex is WaitHandleCannotBeOpenedException)
         { return new(false, Error: ex.Message); }

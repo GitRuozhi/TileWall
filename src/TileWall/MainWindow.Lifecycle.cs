@@ -37,6 +37,7 @@ public sealed partial class MainWindow
     private Window DialogOwner => _dialogHost ?? throw new InvalidOperationException("No modal host is active.");
 
     internal bool ModalActive => _modal;
+    internal bool ModalActiveSnapshot => System.Threading.Volatile.Read(ref _modal);
     internal IWallDialogSession? ActiveDialog { get; private set; }
     internal WallSettings Settings => _hasDocument ? Document.Settings : _openingDocument?.Settings ?? new();
     internal long SettingsGeneration => _hasDocument ? Document.Generation : -1;
@@ -68,6 +69,7 @@ public sealed partial class MainWindow
     internal void ShowWall()
     {
         AppWindow.Show(activateWindow: false);
+        _windowsSidebar?.OnWallShown();
         _environmentWallShown = true;
         RefreshEnvironmentStatus();
         QueueEnvironmentAdaptation(observeDisplay: true);
@@ -77,6 +79,7 @@ public sealed partial class MainWindow
 
     internal void HideWall()
     {
+        _windowsSidebar?.OnWallHidden();
         CancelSearchHandoff();
         PauseEnvironmentForHide();
         ClearTransientStatus();
@@ -584,6 +587,5 @@ public sealed partial class MainWindow
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 }
-
 
 

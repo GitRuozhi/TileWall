@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Zasilanie</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Ustawienia konta</x:String>
     <x:String x:Key="Sidebar.Lock">Zablokuj</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Wróć do ekranu logowania</x:String>
     <x:String x:Key="Sidebar.SignOut">Wyloguj się</x:String>
     <x:String x:Key="Sidebar.Sleep">Sen</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernuj</x:String>
     <x:String x:Key="Sidebar.ShutDown">Zamknij się.</x:String>
     <x:String x:Key="Sidebar.Restart">Uruchom ponownie</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Otwórz Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Dostępne są aktualizacje systemu Windows</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Nie można otworzyć ustawień Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Ta akcja nie jest obsługiwana lub niedostępna dla tego konta.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Nie można otworzyć skrótu systemu Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Minimalna wartość {0} osiągnięta</x:String>

@@ -227,7 +227,7 @@ public sealed partial class MainWindow
             var memoryReady = cacheRead.IsCompletedSuccessfully;
             await cacheRead.WaitAsync(token);
             var snapshot = StartMenuImports.Snapshot;
-            if (switched) AppLog.Warn("ImportSources", JsonSerializer.Serialize(new { source = "StartMenu", stage = "cache",
+            if (switched && AppLog.IsTraceEnabled("ImportSources")) AppLog.Trace("ImportSources", JsonSerializer.Serialize(new { source = "StartMenu", stage = "cache",
                 cacheMs = clock.Elapsed.TotalMilliseconds, memoryReady, count = snapshot.Sources.Count, refreshing = snapshot.Refreshing }));
             return await Task.Run(() => projection.FromStartMenu(snapshot, StartMenuImports.IconsDirectory, token), token);
         }
@@ -250,7 +250,7 @@ public sealed partial class MainWindow
             if (refresh.IsCanceled) throw new ImportSourceChangedException("The native source scope changed.");
             var visible = native.Snapshot(source);
             var projected = native.Project(source, visible.Count != 0 || refresh.IsCompleted ? visible : cached);
-            if (switched) AppLog.Warn("ImportSources", JsonSerializer.Serialize(new { source = source.ToString(),
+            if (switched && AppLog.IsTraceEnabled("ImportSources")) AppLog.Trace("ImportSources", JsonSerializer.Serialize(new { source = source.ToString(),
                 stage = "cache", cacheMs, memoryHit, count = projected.Candidates.Count, refreshing = projected.Refreshing }));
             return projected;
         }

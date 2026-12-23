@@ -10,7 +10,7 @@ namespace TileWall.Views;
 
 public sealed partial class WallSurface
 {
-    private sealed record RecentItemView(PuzzleMember Member, DipRect Area, PuzzleCanvasView View, string GroupId);
+    private sealed record RecentItemView(PuzzleMember Member, DipRect Area, MemberTile Tile, string GroupId);
 
     private readonly Dictionary<string, RecentItemView> _recentViews = new(StringComparer.Ordinal);
     private string? _recentGroupId;
@@ -80,38 +80,46 @@ public sealed partial class WallSurface
             if (member.Images.IconSeries is { } series && (series.Columns != cells.Width || series.Rows != cells.Height))
                 member = member with { Images = member.Images with
                     { IconSeries = series with { Columns = cells.Width, Rows = cells.Height } } };
+            var area = _metrics.MemberRect(item.Bounds, placement.Bounds.X, membersY);
+            var title = WallMemberVisualFactory.ResolveTitle(source);
             if (!_recentViews.TryGetValue(source.Id, out var prior) ||
                 !MemberPresentationRules.CanReuseVisualScene(prior.Member, member))
             {
                 RemoveRecentItemView(source.Id);
                 var transition = ResolveRecentTransition?.Invoke(source.Id);
-                var view = WallMemberVisualFactory.Create(member, transition?.NextFrame, _metrics,
-                    _renderScale, _document!.Settings.VisualStyle, (button, _) =>
+                var tile = new MemberTile(null, null, _metrics, _document!.Settings.VisualStyle, _renderScale,
+                    hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Wall);
+                tile.PartitionCreated += (button, _) =>
+                {
+                    AutomationProperties.SetAutomationId(button,
+                        (item.IsRecentlyAdded ? "recently-added-member-" : "recently-used-member-") + source.Id);
+                    button.Click += (_, _) =>
                     {
-                        AutomationProperties.SetAutomationId(button,
-                            (item.IsRecentlyAdded ? "recently-added-member-" : "recently-used-member-") + source.Id);
-                        if (item.IsRecentlyAdded) HoverTip.Set(button, WallMemberVisualFactory.ResolveTitle(source), isTile: true);
-                        button.Click += (_, _) =>
-                        {
-                            if (CanInteractWithRecentItem(source.Id))
-                                MemberInvoked?.Invoke(source.Id);
-                        };
-                        AttachMemberContextMenu(button, source, recentlyUsed: true,
-                            canOpen: () => CanInteractWithRecentItem(source.Id));
-                    });
-                prior = new(member, default, view, placement.GroupId);
-                if (transition is not null) view.UpdateTransition(transition);
+                        if (CanInteractWithRecentItem(source.Id)) MemberInvoked?.Invoke(source.Id);
+                    };
+                    AttachMemberContextMenu(button, source, recentlyUsed: true,
+                        canOpen: () => CanInteractWithRecentItem(source.Id));
+                };
+                tile.Apply(member, title, ResolveTargetCommand?.Invoke(source.Id), null, area.Width, area.Height, true, null);
+                if (transition?.NextFrame is { } next) tile.SetFrame(next);
+                if (item.IsRecentlyAdded) tile.SetTooltipText(title);
+                prior = new(member, area, tile, placement.GroupId);
+                if (transition is not null) tile.UpdateTransition(transition);
                 VisualCreationCount++;
             }
-            var area = _metrics.MemberRect(item.Bounds, placement.Bounds.X, membersY);
-            if (!item.IsRecentlyAdded) prior.View.SetTargetCommand(ResolveTargetCommand?.Invoke(source.Id));
-            AddAt(prior.View, area);
+            else
+            {
+                prior.Tile.Apply(member, title, ResolveTargetCommand?.Invoke(source.Id), null,
+                    area.Width, area.Height, true, null);
+                if (item.IsRecentlyAdded) prior.Tile.SetTooltipText(title);
+            }
+            AddAt(prior.Tile.Root, area);
             _recentViews[source.Id] = prior with { Member = member, Area = area, GroupId = placement.GroupId };
         }
     }
 
     private bool CanInteractWithRecentItem(string id) =>
-        _recentViews.TryGetValue(id, out var current) && current.View.IsHitTestVisible;
+        _recentViews.TryGetValue(id, out var current) && current.Tile.Root.IsHitTestVisible;
 
     private void UpdateRecentItemInteraction()
     {
@@ -120,30 +128,31 @@ public sealed partial class WallSurface
         {
             var matches = _searchNonMatches?.Contains(id) != true;
             var acceptsInput = !dragging && matches;
-            if (!acceptsInput && item.View.IsHitTestVisible) item.View.StopTransientFeedback();
-            item.View.IsHitTestVisible = acceptsInput;
+            if (!acceptsInput && item.Tile.Root.IsHitTestVisible) item.Tile.View?.StopTransientFeedback();
+            item.Tile.Root.IsHitTestVisible = acceptsInput;
             var dragOpacity = !dragging ? 1 : item.GroupId == _dragGroupId ? 0 : 0.42;
-            item.View.Opacity = dragOpacity * (matches ? 1 : UnmatchedSearchOpacity);
+            item.Tile.Root.Opacity = dragOpacity * (matches ? 1 : UnmatchedSearchOpacity);
         }
     }
 
     internal void UpdateRecentFrame(string id, MemberTransition transition)
     {
-        if (_recentViews.TryGetValue(id, out var recent)) recent.View.UpdateTransition(transition);
+        if (_recentViews.TryGetValue(id, out var recent)) recent.Tile.UpdateTransition(transition);
     }
 
     private void RemoveRecentItemView(string id)
     {
         if (!_recentViews.Remove(id, out var item)) return;
-        item.View.StopTransientFeedback();
-        Children.Remove(item.View);
+        item.Tile.View?.StopTransientFeedback();
+        item.Tile.Release();
+        Children.Remove(item.Tile.Root);
     }
 
     private WallMemberVisualFactory.ButtonInteraction? RecentMemberInteractionAt(Point position)
     {
         foreach (var item in _recentViews.Values)
-            if (item.View.IsHitTestVisible && Contains(item.Area, position))
-                return item.View.InteractionAt(new(position.X - item.Area.X, position.Y - item.Area.Y));
+            if (item.Tile.Root.IsHitTestVisible && Contains(item.Area, position))
+                return item.Tile.View?.InteractionAt(new(position.X - item.Area.X, position.Y - item.Area.Y));
         return null;
     }
 

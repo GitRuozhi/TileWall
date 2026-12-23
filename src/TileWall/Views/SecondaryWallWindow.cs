@@ -428,6 +428,7 @@ internal sealed partial class SecondaryWallWindow : Window
         if (_document is null || !_preparedToShow || _closing || requireSnapshot &&
             (!HasPreparedSnapshotCover || _committedCoverPlacement != (AppWindow.Position, AppWindow.Size))) return false;
         AppWindow.Show(activateWindow: false);
+        _sidebar.OnWallShown();
         _preparedToShow = false;
         RefreshScale();
         UpdateZOrder();
@@ -457,6 +458,7 @@ internal sealed partial class SecondaryWallWindow : Window
 
     internal void HideView()
     {
+        _sidebar.OnWallHidden();
         _focusSearchOnActivation = false;
         if (!IsVisible && !_preparedToShow) return;
         _preparedToShow = false;

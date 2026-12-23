@@ -1,5 +1,6 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
-
 using TileWall.Core.Shell;
 using TileWall.Shell.Interop;
 
@@ -19,8 +20,8 @@ internal static class AppLogSetup
     /// <summary>Application 事件日志的源注册键（源存在性检查：不存在则跳过——创建源需管理员）。</summary>
     private const string EventLogSourceKeyPath = @"SYSTEM\CurrentControlSet\Services\EventLog\Application\" + EventLogSource;
 
-    /// <summary>初始化滚动文件日志（1 MB × 当前+3 份历史；INFO 默认关）。</summary>
-    public static void InitializeForCurrentProcess(string logsDirectory)
+    /// <summary>初始化滚动文件日志（1 MB × 当前+3 份历史；INFO/TRACE 默认关）并写入结构化启动头。</summary>
+    public static void InitializeForCurrentProcess(string logsDirectory, bool isTestRoot = false)
     {
         try
         {
@@ -30,10 +31,28 @@ internal static class AppLogSetup
             var trustedRoot = Directory.GetParent(fullLogsDirectory)?.FullName
                 ?? throw new IOException("The process log directory has no trusted data root.");
 
-            // TILEWALL_LOG_INFO=1：主实例诊断期开启INFO；默认仍只WARN+。
-            AppLog.Initialize(new RollingFileSink(fullLogsDirectory, "tilewall", trustedRoot: trustedRoot),
-                infoEnabled: AppLog.InfoEnabledByDefault
-                    || Environment.GetEnvironmentVariable("TILEWALL_LOG_INFO") == "1");
+            var traceFilter = AppLogTraceFilter.FromEnvironment(includeTestInput: isTestRoot);
+            var infoEnabled = AppLog.InfoEnabledByDefault
+                || Environment.GetEnvironmentVariable("TILEWALL_LOG_INFO") == "1";
+
+            AppLog.Initialize(
+                new RollingFileSink(fullLogsDirectory, "tilewall", trustedRoot: trustedRoot),
+                infoEnabled: infoEnabled,
+                traceFilter: traceFilter);
+
+            var assembly = typeof(AppLogSetup).Assembly;
+            var productVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? assembly.GetName().Version?.ToString()
+                ?? "unknown";
+#if TILEWALL_PACKAGED
+            const string channel = "MSIX";
+#else
+            const string channel = "Unpackaged";
+#endif
+            AppLog.WriteHeader("Startup",
+                $"version={productVersion} arch={RuntimeInformation.ProcessArchitecture} " +
+                $"os={Environment.OSVersion.Version} channel={channel} pid={Environment.ProcessId} " +
+                $"testRoot={isTestRoot} trace={traceFilter.Describe()}");
         }
         catch (Exception)
         {
@@ -62,5 +81,4 @@ internal static class AppLogSetup
             // 事件日志同样不可用：彻底放弃（该场景下无任何观测通道可救）
         }
     }
-
 }

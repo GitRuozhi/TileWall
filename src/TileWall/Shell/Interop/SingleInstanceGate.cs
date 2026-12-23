@@ -136,10 +136,9 @@ public sealed class SingleInstanceGate : IDisposable
     {
         if (mutexName is null) return true;
         if (!_owned || _dataMutex != IntPtr.Zero) return false;
-        var mutex = Win32Api.CreateMutexW(IntPtr.Zero, bInitialOwner: true, mutexName);
-        var error = Marshal.GetLastWin32Error();
+        var mutex = ScopedMutexSecurity.CreateCurrentUserMutex(mutexName, initialOwner: true, out var createdNew);
         if (mutex == IntPtr.Zero) return false;
-        if (error != Win32Api.ErrorAlreadyExists)
+        if (createdNew)
         {
             _dataMutex = mutex;
             return true;

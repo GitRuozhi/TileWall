@@ -6,12 +6,15 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell;
 using Windows.Foundation;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
 namespace TileWall.Views;
 
@@ -21,7 +24,7 @@ internal sealed class WindowsSidebar : Panel
     internal const double ExpandedWidth = WallViewportPolicy.MenuWidthDip;
     private const double CollapsedWidth = 48;
     private const double RowHeight = 48;
-    private sealed record Row(string Key, WindowsShortcut? Shortcut, Button Button, Grid Content, TextBlock Label);
+    private sealed record Row(string Key, WindowsShortcut? Shortcut, Button Button, Grid Content, TextBlock Label, Ellipse? Badge);
     private readonly List<Row> _rows = [];
     private readonly StackPanel _items = new();
     private readonly Grid _itemsHost = new();
@@ -39,6 +42,10 @@ internal sealed class WindowsSidebar : Panel
     private AnchorCorner? _anchor;
     private WallLanguageMode? _language;
     private bool _expanded, _pointerInside, _menuOpen;
+    private bool _updateAvailable;
+    private MenuFlyoutItem? _updateMenuItem;
+    private UpdateBadge? _updateBadge;
+    private DispatcherQueueTimer? _updateProbeDelay;
 
     internal WindowsSidebar(Action<string> status, Action<bool> menuVisibility, Func<bool> showUnavailableControls,
         Func<bool>? canInteract = null)
@@ -111,11 +118,15 @@ internal sealed class WindowsSidebar : Panel
             SetExpanded(false); args.Handled = true;
         };
         ActualThemeChanged += (_, _) => RefreshBrush();
-        Loaded += (_, _) => RefreshBrush();
+        Loaded += (_, _) =>
+        {
+            RefreshBrush();
+        };
         VisualStyles.TrackChrome(this, _ => RebuildMenus());
         Unloaded += (_, _) =>
         {
             foreach (var row in _rows) row.Button.Flyout?.Hide();
+            _updateProbeDelay?.Stop();
             StopPointerTracking();
             _pointerInside = false; SetExpanded(false);
         };
@@ -130,7 +141,28 @@ internal sealed class WindowsSidebar : Panel
             new Image { Width = 16, Height = 16, Source = BrandSource() } : ActionIcon.Glyph(glyph);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.VerticalAlignment = VerticalAlignment.Center;
-        content.Children.Add(icon);
+        var iconHost = new Grid
+        {
+            Width = 24, Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        iconHost.Children.Add(icon);
+        Ellipse? badge = null;
+        if (key == "Power")
+        {
+            badge = new Ellipse
+            {
+                Width = 8, Height = 8,
+                Fill = new SolidColorBrush(Color.FromArgb(255, 232, 17, 35)),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false,
+            };
+            iconHost.Children.Add(badge);
+        }
+        content.Children.Add(iconHost);
         var label = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0),
@@ -146,7 +178,7 @@ internal sealed class WindowsSidebar : Panel
         AutomationProperties.SetAutomationId(button, "windows-sidebar-" + key.ToLowerInvariant());
         if (key == "TileWall") { button.IsTabStop = false; button.AllowFocusOnInteraction = false; }
         if (shortcut is { } action) button.Click += async (_, _) => await InvokeAsync(action);
-        _rows.Add(new Row(key, shortcut, button, content, label));
+        _rows.Add(new Row(key, shortcut, button, content, label, badge));
     }
 
     private static PersonPicture CreateUserIcon()
@@ -216,6 +248,7 @@ internal sealed class WindowsSidebar : Panel
             AutomationProperties.SetName(row.Button, text);
             ActionIcon.SetTip(row.Button, text);
         }
+        UpdatePowerAccessibility(_rows.Single(row => row.Key == "Power"));
         RebuildMenus();
     }
 
@@ -246,32 +279,61 @@ internal sealed class WindowsSidebar : Panel
             presenterStyle.BasedOn = baseStyle;
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top, MenuFlyoutPresenterStyle = presenterStyle };
         var actions = power
-            ? new[] { WindowsShortcut.Sleep, WindowsShortcut.Hibernate, WindowsShortcut.ShutDown, WindowsShortcut.Restart }
-            : [WindowsShortcut.AccountSettings, WindowsShortcut.Lock, WindowsShortcut.SignOut];
-        foreach (var action in actions)
+            ? new (WindowsShortcut Action, string Key)[]
+            {
+                (WindowsShortcut.Lock, "Sidebar.ReturnToLogin"),
+                (WindowsShortcut.Sleep, "Sidebar.Sleep"),
+                (WindowsShortcut.Hibernate, "Sidebar.Hibernate"),
+                (WindowsShortcut.ShutDown, "Sidebar.ShutDown"),
+                (WindowsShortcut.Restart, "Sidebar.Restart"),
+            }
+            : [
+                (WindowsShortcut.AccountSettings, "Sidebar.AccountSettings"),
+                (WindowsShortcut.Lock, "Sidebar.Lock"),
+                (WindowsShortcut.SignOut, "Sidebar.SignOut"),
+            ];
+        var actionItems = new List<(WindowsShortcut Action, MenuFlyoutItem Item)>();
+        if (power)
         {
-            var key = action.ToString();
-            var item = new MenuFlyoutItem { Text = ProductStrings.Get("Sidebar." + key), Icon = ActionIcon.Glyph(action switch
+            var updateItem = new MenuFlyoutItem
+            {
+                Text = ProductStrings.Get("Sidebar.WindowsUpdate"),
+                Icon = UpdateIcon(),
+                Visibility = Visibility.Visible,
+            };
+            _updateBadge = new UpdateBadge(updateItem);
+            _updateBadge.SetVisible(_updateAvailable);
+            AutomationProperties.SetAutomationId(updateItem, "windows-sidebar-windowsupdate");
+            AutomationProperties.SetName(updateItem, updateItem.Text);
+            updateItem.Click += async (_, _) => await OpenWindowsUpdateAsync();
+            menu.Items.Add(updateItem);
+            _updateMenuItem = updateItem;
+            ApplyUpdateItemState(updateItem);
+        }
+        foreach (var (action, key) in actions)
+        {
+            var item = new MenuFlyoutItem { Text = ProductStrings.Get(key), Icon = ActionIcon.Glyph(action switch
             {
                 WindowsShortcut.Sleep or WindowsShortcut.Hibernate => "\uE708", WindowsShortcut.ShutDown => "\uE7E8", WindowsShortcut.Restart => "\uE72C",
                 WindowsShortcut.AccountSettings => "\uE713", WindowsShortcut.Lock => "\uE72E", _ => "\uF3B1",
             }) };
-            AutomationProperties.SetAutomationId(item, "windows-sidebar-" + key.ToLowerInvariant());
+            AutomationProperties.SetAutomationId(item, "windows-sidebar-" + key["Sidebar.".Length..].ToLowerInvariant());
             AutomationProperties.SetName(item, item.Text);
             item.Click += async (_, _) => await InvokeAsync(action);
             menu.Items.Add(item);
+            actionItems.Add((action, item));
         }
         menu.Opening += (_, _) =>
         {
-            for (var i = 0; i < actions.Length; i++)
+            foreach (var (action, item) in actionItems)
             {
-                var item = (MenuFlyoutItem)menu.Items[i];
-                item.IsEnabled = WindowsShortcutLauncher.IsAvailable(actions[i]);
+                item.IsEnabled = WindowsShortcutLauncher.IsAvailable(action);
                 UnavailableControls.Project(item, _showUnavailableControls());
                 var tip = item.IsEnabled ? item.Text : ProductStrings.Get("Sidebar.Unavailable");
                 ActionIcon.SetTip(item, tip);
                 AutomationProperties.SetHelpText(item, item.IsEnabled ? "" : tip);
             }
+            if (power && _updateMenuItem is { } update) ApplyUpdateItemState(update);
             _menuOpen = true; SetExpanded(true); _menuVisibility(true);
         };
         menu.Opened += (_, _) =>
@@ -291,6 +353,83 @@ internal sealed class WindowsSidebar : Panel
         if (_canInteract?.Invoke() == false) return;
         var error = await WindowsShortcutLauncher.OpenAsync(action);
         if (error is not null) _status(string.Format(ProductStrings.Get("Sidebar.OpenFailed"), error));
+    }
+
+    private async Task RefreshUpdateStateAsync()
+    {
+        try
+        {
+            var state = await WindowsUpdateProbe.GetAsync();
+            if (XamlRoot is null) return;
+            DispatcherQueue.TryEnqueue(() => SetUpdateAvailable(state.HasUpdates));
+        }
+        catch (Exception) { }
+    }
+
+    internal void OnWallShown()
+    {
+        _updateProbeDelay ??= DispatcherQueue.CreateTimer();
+        _updateProbeDelay.Stop();
+        _updateProbeDelay.Interval = TimeSpan.FromSeconds(2);
+        _updateProbeDelay.IsRepeating = false;
+        _updateProbeDelay.Tick -= OnUpdateProbeDelayTick;
+        _updateProbeDelay.Tick += OnUpdateProbeDelayTick;
+        _updateProbeDelay.Start();
+    }
+
+    internal void OnWallHidden() => _updateProbeDelay?.Stop();
+
+    private void OnUpdateProbeDelayTick(DispatcherQueueTimer sender, object args)
+    {
+        sender.Stop();
+        _ = RefreshUpdateStateAsync();
+    }
+
+    private void SetUpdateAvailable(bool available)
+    {
+        if (_updateAvailable == available) return;
+        _updateAvailable = available;
+        var power = _rows.Single(row => row.Key == "Power");
+        if (power.Badge is not null)
+            power.Badge.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        _updateBadge?.SetVisible(available);
+        if (_updateMenuItem is { } update) ApplyUpdateItemState(update);
+        UpdatePowerAccessibility(power);
+    }
+
+    private void ApplyUpdateItemState(MenuFlyoutItem item)
+    {
+        item.IsEnabled = _updateAvailable;
+        UnavailableControls.Project(item, _showUnavailableControls());
+        var tip = item.IsEnabled ? item.Text : ProductStrings.Get("Sidebar.Unavailable");
+        ActionIcon.SetTip(item, tip);
+        AutomationProperties.SetHelpText(item, item.IsEnabled ? "" : tip);
+    }
+
+    private static PathIcon UpdateIcon() => AppIcons.WindowsUpdate();
+
+    private void UpdatePowerAccessibility(Row power)
+    {
+        var text = ProductStrings.Get("Sidebar.Power");
+        if (_updateAvailable) text += " · " + ProductStrings.Get("Sidebar.UpdateAvailable");
+        AutomationProperties.SetName(power.Button, text);
+        ActionIcon.SetTip(power.Button, text);
+        AutomationProperties.SetHelpText(power.Button, _updateAvailable
+            ? ProductStrings.Get("Sidebar.UpdateAvailable") : "");
+    }
+
+    private async Task OpenWindowsUpdateAsync()
+    {
+        if (_canInteract?.Invoke() == false) return;
+        try
+        {
+            if (!await Launcher.LaunchUriAsync(new Uri("ms-settings:windowsupdate")))
+                _status(ProductStrings.Get("Sidebar.WindowsUpdateFailed"));
+        }
+        catch (Exception)
+        {
+            _status(ProductStrings.Get("Sidebar.WindowsUpdateFailed"));
+        }
     }
 
     protected override Size MeasureOverride(Size availableSize)

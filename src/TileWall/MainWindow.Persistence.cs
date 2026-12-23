@@ -321,7 +321,9 @@ public sealed partial class MainWindow
         TraceInput("Shutdown complete");
     }
 
-    private async void StopPersistenceAfterClose()
+    private Task? _closePersistenceTask;
+
+    private async Task StopPersistenceAfterCloseAsync()
     {
         // Normal exit has already drained. This also closes an idle worker if a
         // window is closed through an unexpected path; never join from the UI.

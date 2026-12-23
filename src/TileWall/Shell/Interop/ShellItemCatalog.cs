@@ -772,7 +772,7 @@ internal static class ShellItemCatalog
     internal sealed class SourceReadTrace : IDisposable
     {
         private static long _nextId;
-        private readonly bool _enabled = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1";
+        private readonly bool _enabled = AppLog.IsTraceEnabled("ImportSourcesPerf");
         private readonly long _id = Interlocked.Increment(ref _nextId);
         private readonly long _started = Stopwatch.GetTimestamp();
         private readonly object _sync = new();
@@ -818,7 +818,7 @@ internal static class ShellItemCatalog
             }
         }
 
-        private void Write(string stage, string detail) => AppLog.Warn("ImportSourcesPerf",
+        private void Write(string stage, string detail) => AppLog.Trace("ImportSourcesPerf",
             $"scan={_id} elapsedMs={Stopwatch.GetElapsedTime(_started).TotalMilliseconds:F2} event={stage} {detail}");
 
         public void Dispose()

@@ -37,6 +37,14 @@ internal sealed record StartupIntent(bool Background, ExplorerAddMessage? Add)
             intent = new(startupTask, null);
             return true;
         }
+        if (launchArguments.Count == 1 &&
+            launchArguments[0].Equals("--background", StringComparison.OrdinalIgnoreCase))
+        {
+            // V1.72 renamed the tray switch. Keep the previously registered login
+            // command working so an upgraded build can start once and repair the Run value.
+            intent = new(true, null);
+            return true;
+        }
         if (!LaunchCommand.TryParse(launchArguments, out var launch, out error)) return false;
 
         intent = new(startupTask || launch.Action == LaunchAction.Background, null) { Launch = launch };

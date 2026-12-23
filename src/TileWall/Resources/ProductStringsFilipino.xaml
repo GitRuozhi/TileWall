@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Power</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Mga setting ng account</x:String>
     <x:String x:Key="Sidebar.Lock">I-lock</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Bumalik sa screen ng pag-sign in</x:String>
     <x:String x:Key="Sidebar.SignOut">Mag-sign out</x:String>
     <x:String x:Key="Sidebar.Sleep">Pagtulog</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernate</x:String>
     <x:String x:Key="Sidebar.ShutDown">Mag-shut down</x:String>
     <x:String x:Key="Sidebar.Restart">I-restart</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Buksan ang Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">May available na Windows update</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Hindi mabuksan ang mga setting ng Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Ang pagkilos na ito ay hindi sinusuportahan o hindi magagamit sa account na ito.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Hindi ma-access ang shortcut ng Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Ang minimum na halaga {0} ay naabot</x:String>

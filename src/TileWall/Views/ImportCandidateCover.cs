@@ -14,6 +14,6 @@ internal sealed class ImportCandidateCover : Grid
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
 
-    internal void SetReason(string? reason, FrameworkElement preview, FrameworkElement? host = null) =>
+    internal void SetReason(string? reason, FrameworkElement? preview, FrameworkElement? host = null) =>
         HoverTip.Set(this, reason, hoverRegion: preview, decorationHost: host, isTile: true);
 }

@@ -23,7 +23,7 @@ All three distributions share `%LOCALAPPDATA%\TileWall` and single-instance owne
 
 ### Environment and dependencies
 
-On Windows x64, install Git, the .NET 10 SDK, and PowerShell 7, available as `pwsh`. Visual Studio users need .NET desktop and WinUI build tools that support this SDK. The command-line build uses `dotnet`. Native components also need the C++ x64 tools and corresponding Windows SDK from Visual Studio or Build Tools. To cross-compile for ARM64, also install `Microsoft.VisualStudio.Component.VC.Tools.ARM64` and the SDK's ARM64 libraries.
+On Windows x64, install Git, the .NET 10 SDK (pinned via root `global.json` to `10.0.x`), and PowerShell 7, available as `pwsh`. Visual Studio users need .NET desktop and WinUI build tools that support this SDK. The command-line build uses `dotnet`. Native components also need the C++ x64 tools and corresponding Windows SDK from Visual Studio or Build Tools. To cross-compile for ARM64, also install `Microsoft.VisualStudio.Component.VC.Tools.ARM64` and the SDK's ARM64 libraries.
 
 Use a short local checkout path, such as `D:\TileWall`. Real Shell integration fixtures create several nested directories under the test output. Deep checkout or output paths can reach native shortcut IO limits even when managed compilation succeeds. If that happens, retain the error details and retry from a shorter path. Record skipped cases separately from passing results.
 
@@ -78,10 +78,11 @@ When changing the corresponding system integration, run these scripts from the r
 
 ```powershell
 pwsh -NoProfile -File tools/BuildExplorerExtension.ps1 -OutputDirectory artifacts/.build/native-shell
+pwsh -NoProfile -File tools/BuildStartInterception.ps1 -OutputDirectory artifacts/.build/native-start-interception
 pwsh -NoProfile -File tools/BuildUninstallBroker.ps1 -OutputDirectory artifacts/.build/native-uninstall
 ```
 
-The scripts locate installed MSVC and Windows SDK tools. Output directories must be under the current repository's `artifacts/` directory. They produce `TileWall.ExplorerExtension.dll` and `TileWall.UninstallBroker.exe`. COM registration, package installation, and uninstallation are separate deployment operations. The Explorer extension is declared in the MSIX manifest. The uninstall broker handles cleanup handed off to the ordinary user by the EXE installer. Launch the tile wall through `TileWall.exe`.
+The scripts locate installed MSVC and Windows SDK tools through the shared `tools/FindNativeToolchain.ps1`. Output directories must be under the current repository's `artifacts/` directory. They produce `TileWall.ExplorerExtension.dll`, `TileWall.StartInterception.dll`, and `TileWall.UninstallBroker.exe`. COM registration, package installation, and uninstallation are separate deployment operations. The Explorer extension is declared in the MSIX manifest. The uninstall broker handles cleanup handed off to the ordinary user by the EXE installer. Launch the tile wall through `TileWall.exe`.
 
 ## Follow a tile edit through the code
 
@@ -151,13 +152,13 @@ The current writer uses format 6 and wall schema 6. The reader supports formats 
 | EXE uninstall broker | [TileWall.UninstallBroker](../src/TileWall.UninstallBroker/). The native ordinary-user broker authenticates the handoff and cleans up user registrations belonging to this installation. The installer handles program files. Cleanup uses the original user's registrations and preserves personal wall data. |
 | Localized UI text and language selection | [Resources](../src/TileWall/Resources/) and [WallLanguages.cs](../src/TileWall.Core/Settings/WallLanguages.cs). Missing keys fall back to English. User titles, paths, and entry names retain their original text. |
 
-The app supports English, Simplified Chinese, Traditional Chinese, Japanese, Korean, German, French, Spanish, and following the system language. App-owned strings are in `Resources/ProductStrings*.xaml`. The settings language enum preserves existing values. The six added languages require root-manifest and settings format 6, with trusted older data upgraded in a joint transaction when opened. Share packages and the active wall remain at schema 6. Writing newer data back to an older format is unsupported. Language-resource changes must preserve existing data readability.
+The app supports 18 UI languages (English, Simplified Chinese, Traditional Chinese, Japanese, Korean, German, French, Spanish, Brazilian Portuguese, Russian, Polish, Italian, Turkish, Vietnamese, Indonesian, Thai, Malay, and Filipino) plus following the system language. App-owned strings live in `Resources/ProductStrings*.xaml`. The settings language enum preserves existing values, trusted older data is upgraded in a joint transaction when opened, and writing newer data back to an older format is unsupported. Language-resource changes must preserve existing data readability.
 
 [RuntimeScope.cs](../src/TileWall/Application/RuntimeScope.cs) resolves the physical user data root and runtime scope. [Storage](../src/TileWall.Core/Storage/) commits a unified generation through the data root's `state.json` manifest, pointing to immutable settings, wall, and Recycle Bin DTOs. `Objects` stores managed entries, `Media` stores single images, backgrounds, and native icon series, and `Sources` stores managed albums. `Snapshots`, `Staging`, and `Recovery` hold snapshots and transaction recovery material. `Cache` is rebuildable, and `logs` holds local logs.
 
 Saving and recovery verify actual byte digests and keep generations consistent. Every actual IO operation checks real ancestors and reparse boundaries. New versions automatically upgrade recognized older formats. Unknown higher formats block opening and preserve the data for investigation. Recovery material, entry rereading, and committed media are required for correct recovery. Manual backup and restore require exiting the app and handling the complete data root. A share ZIP covers only the exchange content described above.
 
-External shortcuts, programs, images, and documents are read-only inputs. App-owned code currently runs without background version checks, cloud synchronization, or automatic diagnostic uploads. Windows Shell, UNC or mapped drives, sync-file providers, and bundled SDKs may perform their own network or diagnostic operations.
+External shortcuts, programs, images, and documents are read-only inputs. TileWall has no cloud synchronization or automatic diagnostic uploads. An optional automatic update check in Settings queries GitHub release metadata only (it never auto-downloads or silently installs and can be turned off in Settings), and optional weather tiles query weather services when configured. Windows Shell, UNC or mapped drives, sync-file providers, and bundled SDKs may also perform their own network or diagnostic operations.
 
 ## Validate changes and report problems
 
@@ -173,7 +174,7 @@ When submitting a contribution, explain the problem and scope, and include targe
 
 The public repository is open to everyone, and anyone is welcome to submit issues and pull requests. If you would like to get more involved and explore the full product design, development history, lessons learned, and showcase work, you are welcome to join the development team.
 
-Contact me by email, [Discussions](https://github.com/GitRuozhi/TileWall/discussions), the [QQ group](../README.md#chat-and-feedback), or any other way you can reach me, and let me know you would like to join the TileWall development team. I will invite you to become a developer in the private repository. I look forward to welcoming you.
+Contact me by email, [Discussions](https://github.com/GitRuozhi/TileWall/discussions), the [QQ group](../README.md#discussion--feedback), or any other way you can reach me, and let me know you would like to join the TileWall development team. I will invite you to become a developer in the private repository. I look forward to welcoming you.
 
 ## License and asset attribution
 

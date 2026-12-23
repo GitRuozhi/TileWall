@@ -43,7 +43,7 @@ public sealed class ContextMenuUserCommandTests
         new[] { "--context-menu-user" },
         new[] { "--context-menu-user", "enable" },
         new[] { "--context-menu-user", "ENABLE", "en" },
-        new[] { "--context-menu-user", "enable", "fr" },
+        new[] { "--context-menu-user", "enable", "xx" },
         new[] { "--CONTEXT-MENU-USER", "enable", "en" },
         new[] { "--context-menu-user", "enable", "en", "--background" },
         new[] { "--add", "--context-menu-user", "enable", "zh" },

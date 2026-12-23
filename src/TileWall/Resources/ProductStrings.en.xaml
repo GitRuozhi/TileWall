@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Power</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Account settings</x:String>
     <x:String x:Key="Sidebar.Lock">Lock</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Back to sign-in page</x:String>
     <x:String x:Key="Sidebar.SignOut">Sign out</x:String>
     <x:String x:Key="Sidebar.Sleep">Sleep</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernate</x:String>
     <x:String x:Key="Sidebar.ShutDown">Shut down</x:String>
     <x:String x:Key="Sidebar.Restart">Restart</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Open Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Windows updates are available</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Couldn't open Windows Update settings</x:String>
     <x:String x:Key="Sidebar.Unavailable">This action is unsupported or unavailable to this account.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Unable to open Windows shortcut: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Minimum value {0} reached</x:String>

@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 
 namespace TileWall.Core.Shell;
 
-/// <summary>日志等级（C4/F-07）：WARN/ERROR 默认落盘，INFO 由开关显式开启。</summary>
+/// <summary>日志等级（C4/F-07）：WARN/ERROR 默认落盘，INFO/TRACE 由开关显式开启。</summary>
 public enum AppLogLevel
 {
+    Trace = -1,
     Info = 0,
     Warn = 1,
     Error = 2,
@@ -23,6 +25,81 @@ public interface ILogSink
 }
 
 /// <summary>
+/// 统一诊断 Trace 过滤器：由单一环境变量 <c>TILEWALL_TRACE=cat1,cat2|*</c> 控制，
+/// 过渡期兼容既有分散开关（TILEWALL_TRACE_INPUT / BACKDROP / SETTINGS / TILEWALL_PERF）。
+/// </summary>
+public sealed class AppLogTraceFilter
+{
+    public static AppLogTraceFilter None { get; } = new(false, FrozenSet<string>.Empty, "none");
+    public static AppLogTraceFilter All { get; } = new(true, FrozenSet<string>.Empty, "*");
+
+    private static readonly FrozenDictionary<string, string[]> GroupAliases =
+        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["input"] = ["Phase2Input", "OwnedDialogInput", "SettingsInput", "EditorHover", "MemberEditorImage", "Phase3Puzzle", "Phase4Tray", "WindowFocus"],
+            ["backdrop"] = ["BackdropTransition", "BackdropDiagnostic"],
+            ["perf"] = ["ImportSources", "ImportSourcesPerf", "CommitPerformance", "ImageCandidatePerf", "ImagePreparationPerf", "ImportPreviewImagePerf", "WindowsStartImportPerformance", "UnpinTiming", "MemberEditorImage"],
+            ["settings"] = ["SettingsInput"],
+            ["import"] = ["ImportSources", "ImportSourcesPerf", "ImportPreviewImagePerf", "WindowsStartImportPerformance"],
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private readonly bool _all;
+    private readonly FrozenSet<string> _categories;
+    private readonly string _description;
+
+    private AppLogTraceFilter(bool all, FrozenSet<string> categories, string description)
+    {
+        _all = all;
+        _categories = categories;
+        _description = description;
+    }
+
+    public bool IsAnyEnabled => _all || _categories.Count > 0;
+
+    public bool IsEnabled(string? category)
+    {
+        if (!_all && _categories.Count == 0) return false;
+        if (_all) return true;
+        return !string.IsNullOrWhiteSpace(category) && _categories.Contains(category);
+    }
+
+    public string Describe() => _description;
+
+    public static AppLogTraceFilter Parse(string? specification)
+    {
+        if (string.IsNullOrWhiteSpace(specification)) return None;
+        var categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tokens = new List<string>();
+        foreach (var raw in specification.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (raw is "*" or "all" or "1") return All;
+            tokens.Add(raw);
+            if (GroupAliases.TryGetValue(raw, out var expanded))
+            {
+                foreach (var item in expanded) categories.Add(item);
+            }
+            categories.Add(raw);
+        }
+        return categories.Count == 0
+            ? None
+            : new AppLogTraceFilter(false, categories.ToFrozenSet(StringComparer.OrdinalIgnoreCase), string.Join(',', tokens));
+    }
+
+    public static AppLogTraceFilter FromEnvironment(Func<string, string?>? readEnv = null, bool includeTestInput = false)
+    {
+        readEnv ??= Environment.GetEnvironmentVariable;
+        var parts = new List<string>();
+        var unified = readEnv("TILEWALL_TRACE");
+        if (!string.IsNullOrWhiteSpace(unified)) parts.Add(unified);
+        if (includeTestInput || readEnv("TILEWALL_TRACE_INPUT") == "1") parts.Add("input");
+        if (readEnv("TILEWALL_TRACE_BACKDROP") == "1") parts.Add("backdrop");
+        if (readEnv("TILEWALL_TRACE_SETTINGS") == "1") parts.Add("settings");
+        if (readEnv("TILEWALL_PERF") == "1" || readEnv("TILEWALL_PERF_DETAIL") == "1") parts.Add("perf");
+        return parts.Count == 0 ? None : Parse(string.Join(',', parts));
+    }
+}
+
+/// <summary>
 /// 日志引擎（C4/F-07）：线程安全队列 + 专用后台写线程。Write 永不抛出（失败路径记录日志时
 /// 不得引入新的失败面），未初始化的静态门面同理为无操作。Flush 同步排空队列（测试确定性）。
 /// 热路径约束：轮播 tick 等每秒路径不打常规日志，仅失败分支调用。
@@ -34,6 +111,7 @@ public sealed class AppLogEngine : IDisposable
 
     private readonly ILogSink _sink;
     private readonly bool _infoEnabled;
+    private readonly AppLogTraceFilter _traceFilter;
     private readonly ConcurrentQueue<AppLogEntry> _queue = new();
     private readonly object _gate = new(); // 排空互斥：Flush 与后台线程互斥进入 sink
     private readonly object _lifecycleGate = new(); // 串行化入队与关闭，不受 sink IO 阻塞
@@ -42,11 +120,12 @@ public sealed class AppLogEngine : IDisposable
     private volatile bool _stopRequested;
     private volatile bool _disposed;
 
-    public AppLogEngine(ILogSink sink, bool infoEnabled = AppLog.InfoEnabledByDefault)
+    public AppLogEngine(ILogSink sink, bool infoEnabled = AppLog.InfoEnabledByDefault, AppLogTraceFilter? traceFilter = null)
     {
         ArgumentNullException.ThrowIfNull(sink);
         _sink = sink;
         _infoEnabled = infoEnabled;
+        _traceFilter = traceFilter ?? AppLogTraceFilter.None;
         _worker = new Thread(WorkerLoop)
         {
             IsBackground = true, // 进程退出不因日志线程挂起
@@ -58,12 +137,23 @@ public sealed class AppLogEngine : IDisposable
     /// <summary>待落盘条数（诊断用）。</summary>
     public int PendingCount => _queue.Count;
 
-    /// <summary>记一条日志：入队即返回；Info 受开关抑制。category/message 为空时按占位值兜底，绝不抛出。</summary>
-    public void Write(AppLogLevel level, string category, string message)
+    /// <summary>判断某分类是否开启 Trace（用于跳过昂贵的序列化与计时器分配）。</summary>
+    public bool IsTraceEnabled(string category) => _traceFilter.IsEnabled(category);
+
+    /// <summary>记一条日志：入队即返回；Info/Trace 受开关抑制。category/message 为空时按占位值兜底，绝不抛出。</summary>
+    public void Write(AppLogLevel level, string category, string message) =>
+        WriteCore(level, category, message, force: false);
+
+    /// <summary>写入不受默认等级抑制的单条摘要（如进程启动头）。</summary>
+    public void WriteHeader(string category, string message) =>
+        WriteCore(AppLogLevel.Info, category, message, force: true);
+
+    private void WriteCore(AppLogLevel level, string category, string message, bool force)
     {
-        if (level == AppLogLevel.Info && !_infoEnabled)
+        if (!force)
         {
-            return;
+            if (level == AppLogLevel.Info && !_infoEnabled) return;
+            if (level == AppLogLevel.Trace && !_traceFilter.IsEnabled(category)) return;
         }
 
         lock (_lifecycleGate)
@@ -201,13 +291,13 @@ public static class AppLog
     }
 
     /// <summary>初始化（幂等：重复调用释放旧引擎换新）。必须在任何可能失败的装配步骤之前调用。</summary>
-    public static void Initialize(ILogSink sink, bool infoEnabled = InfoEnabledByDefault)
+    public static void Initialize(ILogSink sink, bool infoEnabled = InfoEnabledByDefault, AppLogTraceFilter? traceFilter = null)
     {
         ArgumentNullException.ThrowIfNull(sink);
         lock (Gate)
         {
             _engine?.Dispose();
-            _engine = new AppLogEngine(sink, infoEnabled);
+            _engine = new AppLogEngine(sink, infoEnabled, traceFilter);
         }
     }
 
@@ -228,6 +318,33 @@ public static class AppLog
         lock (Gate)
         {
             _engine?.Flush();
+        }
+    }
+
+    /// <summary>检查某诊断分类是否启用了 Trace。</summary>
+    public static bool IsTraceEnabled(string category)
+    {
+        lock (Gate)
+        {
+            return _engine?.IsTraceEnabled(category) == true;
+        }
+    }
+
+    /// <summary>记 TRACE（默认关：需 TILEWALL_TRACE 或兼容环境变量显式开启）。</summary>
+    public static void Trace(string category, string message)
+    {
+        lock (Gate)
+        {
+            _engine?.Write(AppLogLevel.Trace, category, message);
+        }
+    }
+
+    /// <summary>写入不受默认抑制的启动摘要行。</summary>
+    public static void WriteHeader(string category, string message)
+    {
+        lock (Gate)
+        {
+            _engine?.WriteHeader(category, message);
         }
     }
 

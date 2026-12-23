@@ -553,15 +553,15 @@ internal sealed class OwnedDialogWindow : Window
                 var raw = input.Text;
                 var oldValue = number.Value;
                 number.Text = raw;
-                if (Environment.GetEnvironmentVariable("TILEWALL_TRACE_INPUT") == "1")
-                    AppLog.Warn("OwnedDialogInput", $"NumberCommit input={raw} old={oldValue} value={number.Value} text={number.Text}");
+                if (AppLog.IsTraceEnabled("OwnedDialogInput"))
+                    AppLog.Trace("OwnedDialogInput", $"NumberCommit input={raw} old={oldValue} value={number.Value} text={number.Text}");
                 break;
             }
         }
         dialog.IsTabStop = true;
         var moved = dialog.Focus(FocusState.Programmatic);
-        if (Environment.GetEnvironmentVariable("TILEWALL_TRACE_INPUT") == "1")
-            AppLog.Warn("OwnedDialogInput", $"CloseFocus previous={previous} moved={moved} current={FocusManager.GetFocusedElement(root)?.GetType().Name ?? "none"}");
+        if (AppLog.IsTraceEnabled("OwnedDialogInput"))
+            AppLog.Trace("OwnedDialogInput", $"CloseFocus previous={previous} moved={moved} current={FocusManager.GetFocusedElement(root)?.GetType().Name ?? "none"}");
     }
 
     internal static Size ContentBudget(Window owner, bool previewPage = false)
@@ -1265,12 +1265,12 @@ internal sealed class OwnedDialogWindow : Window
 
     private void TraceDrag(string phase, uint pointer, string kind, int edges, NativePoint? point)
     {
-        if (!_traceInput) return;
+        if (!_traceInput && !AppLog.IsTraceEnabled("OwnedDialogInput")) return;
         try
         {
             var position = AppWindow.Position;
             var size = AppWindow.Size;
-            AppLog.Warn("OwnedDialogInput", $"{phase} pointer={pointer} kind={kind} edges={edges} " +
+            AppLog.Trace("OwnedDialogInput", $"{phase} pointer={pointer} kind={kind} edges={edges} " +
                 $"point={(point is { } p ? $"{p.X},{p.Y}" : "none")} start={_dragStart.X},{_dragStart.Y} " +
                 $"rect={position.X},{position.Y},{size.Width},{size.Height} root={_root.ActualWidth},{_root.ActualHeight} scale={Scale}");
         }

@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Potenza</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Impostazioni dell'account</x:String>
     <x:String x:Key="Sidebar.Lock">Blocca</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Torna alla schermata di accesso</x:String>
     <x:String x:Key="Sidebar.SignOut">Disconnetti</x:String>
     <x:String x:Key="Sidebar.Sleep">Dormire</x:String>
     <x:String x:Key="Sidebar.Hibernate">Iberna</x:String>
     <x:String x:Key="Sidebar.ShutDown">Spegni.</x:String>
     <x:String x:Key="Sidebar.Restart">Riavvia</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Apri Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Sono disponibili aggiornamenti di Windows</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Impossibile aprire le impostazioni di Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Questa azione non è supportata o non è disponibile per questo account.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Impossibile aprire il collegamento di Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Valore minimo {0} raggiunto</x:String>

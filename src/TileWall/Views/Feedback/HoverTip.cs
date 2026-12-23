@@ -16,7 +16,7 @@ namespace TileWall.Views.Feedback;
 /// <summary>One tooltip per XAML root, including its dialogs and flyouts.</summary>
 internal static class HoverTip
 {
-    private const double TileTipWidth = 330;
+    private const double TileTipMaxWidth = 330;
 
     private sealed class Registration
     {
@@ -113,6 +113,7 @@ internal static class HoverTip
         private Func<Point?>? _readPointer;
         private FrameworkElement? _owner;
         private Point? _lastPointer;
+        private Rect _ownerBounds;
         private bool _keyboard, _menuPointer;
 
         internal Host(XamlRoot root)
@@ -160,7 +161,21 @@ internal static class HoverTip
                 XamlRoot = root, Child = popupContent, IsHitTestVisible = false, IsLightDismissEnabled = false,
                 ShouldConstrainToRootBounds = false,
             };
-            root.Changed += (_, _) => Dismiss();
+            root.Changed += (_, _) =>
+            {
+                if (_owner is not { } owner) return;
+                if (!CanShow(owner, out _) || _menuPointer) { Dismiss(); return; }
+                if (_keyboard) return;
+                if (_lastPointer is not { } point || !ReferenceEquals(FindOwner(point), owner))
+                    Dismiss();
+                else if (_popup.IsOpen)
+                {
+                    Rect bounds;
+                    try { bounds = Bounds(owner); }
+                    catch { Dismiss(); return; }
+                    if (bounds != _ownerBounds) Dismiss();
+                }
+            };
             AttachInput(content);
         }
 
@@ -358,11 +373,13 @@ internal static class HoverTip
         {
             if (!CanShow(owner, out var registration) || !_root.IsHostVisible) return;
             _panel.CornerRadius = new CornerRadius(VisualStyles.Rounded ? 6 : 0);
-            _panel.Width = registration.IsTile ? TileTipWidth : double.NaN;
+            _panel.Width = double.NaN;
+            _panel.MaxWidth = registration.IsTile ? TileTipMaxWidth : 520;
             _panel.RequestedTheme = owner.ActualTheme;
             _text.Text = registration.Text;
             _popup.DesiredPlacement = registration.IsTile ? PopupPlacementMode.Top : PopupPlacementMode.TopEdgeAlignedLeft;
             _popup.PlacementTarget = owner;
+            _ownerBounds = Bounds(owner);
             _popup.IsOpen = true;
         }
 

@@ -4,7 +4,7 @@ namespace TileWall;
 
 /// <summary>
 /// 自有入口（M9 设计 §1.2）：csproj 定义 DISABLE_XAML_GENERATED_MAIN 后，XAML 生成 Main 让位于本类。
-/// 管理命令在 WinUI 初始化前处理；普通命令行（含 --background / --add）按生成代码的原序列启动应用。
+/// 管理命令在 WinUI 初始化前处理；普通命令行（含 --tray / --add）按生成代码的原序列启动应用。
 /// 打包版 Explorer 命令由独立原生 DLL 承担，只通过系统应用激活进入 --add。
 /// </summary>
 public static class Program

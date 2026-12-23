@@ -56,6 +56,14 @@ internal sealed partial class IntegerStepper : UserControl
             if (e.Key is VirtualKey.Up or VirtualKey.Down) { Step(e.Key == VirtualKey.Up ? 1 : -1); e.Handled = true; }
             else if (e.Key == VirtualKey.Enter) { CommitPendingInput(); e.Handled = true; }
         }), true);
+        Loaded += (_, _) =>
+        {
+            var prefix = AutomationProperties.GetAutomationId(this);
+            if (string.IsNullOrWhiteSpace(prefix)) prefix = "stepper";
+            AutomationProperties.SetAutomationId(_minus, prefix + "-minus");
+            AutomationProperties.SetAutomationId(_input, prefix + "-input");
+            AutomationProperties.SetAutomationId(_plus, prefix + "-plus");
+        };
         Sync();
     }
     internal void SetNames(string name, string decrease, string increase)

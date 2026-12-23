@@ -356,9 +356,13 @@ static int CleanupRegistry(const Installation& install, const Acknowledge& ackno
                 status = RegQueryValueExW(key.value, L"TileWall", nullptr, &type, nullptr, &size);
                 if (status != ERROR_FILE_NOT_FOUND) { Win(status); Require(size <= 65536); startup = {L"TileWall", type, std::vector<BYTE>(size)};
                     Win(RegQueryValueExW(key.value, L"TileWall", nullptr, &type, startup.Bytes.data(), &size));
-                    wstring expected = L"\"" + install.Executable + L"\" --background";
-                    startupOwned = (type == REG_SZ || type == REG_EXPAND_SZ) && size == (expected.size() + 1) * sizeof(wchar_t) &&
-                        memcmp(startup.Bytes.data(), expected.c_str(), size) == 0;
+                    wstring expected = L"\"" + install.Executable + L"\" --tray";
+                    wstring legacy = L"\"" + install.Executable + L"\" --background";
+                    startupOwned = (type == REG_SZ || type == REG_EXPAND_SZ) &&
+                        (size == (expected.size() + 1) * sizeof(wchar_t) &&
+                         memcmp(startup.Bytes.data(), expected.c_str(), size) == 0 ||
+                         size == (legacy.size() + 1) * sizeof(wchar_t) &&
+                         memcmp(startup.Bytes.data(), legacy.c_str(), size) == 0);
                 }
             }
         }

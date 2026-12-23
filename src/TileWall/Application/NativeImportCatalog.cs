@@ -229,8 +229,9 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
             trace.Mark("facts-ready", $"fresh={observed.Count} total={result.Count} complete={complete} targets={targets.Count} companies={companies.Count} skipped={skipped}");
             Publish(result, refreshing: false);
             Save(kind, result, scope, token);
-            AppLog.Warn("ImportSources", JsonSerializer.Serialize(new { source = kind.ToString(), firstFactsMs,
-                factsReadyMs, completeMs = clock.Elapsed.TotalMilliseconds, count = result.Count, targetReads = targets.Count, complete, skipped }));
+            if (AppLog.IsTraceEnabled("ImportSources"))
+                AppLog.Trace("ImportSources", JsonSerializer.Serialize(new { source = kind.ToString(), firstFactsMs,
+                    factsReadyMs, completeMs = clock.Elapsed.TotalMilliseconds, count = result.Count, targetReads = targets.Count, complete, skipped }));
             return Snapshot(kind);
         }
         finally

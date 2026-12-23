@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Kuasa</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Tetapan Akaun</x:String>
     <x:String x:Key="Sidebar.Lock">Kunci</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Kembali ke skrin log masuk</x:String>
     <x:String x:Key="Sidebar.SignOut">Log keluar</x:String>
     <x:String x:Key="Sidebar.Sleep">Tidur</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernasi</x:String>
     <x:String x:Key="Sidebar.ShutDown">Matikan</x:String>
     <x:String x:Key="Sidebar.Restart">Mula Semula</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Buka Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Kemas kini Windows tersedia</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Tidak dapat membuka tetapan Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Tindakan ini tidak disokong atau tidak tersedia bagi akaun ini.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Tidak dapat membuka pintasan Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Nilai minimum {0} telah dicapai</x:String>

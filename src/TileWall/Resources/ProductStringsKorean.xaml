@@ -506,11 +506,15 @@
   <x:String x:Key="Sidebar.Power">전원</x:String>
   <x:String x:Key="Sidebar.AccountSettings">계정 설정</x:String>
   <x:String x:Key="Sidebar.Lock">잠금</x:String>
+  <x:String x:Key="Sidebar.ReturnToLogin">로그인 화면으로 돌아가기</x:String>
   <x:String x:Key="Sidebar.SignOut">로그아웃</x:String>
   <x:String x:Key="Sidebar.Sleep">절전</x:String>
   <x:String x:Key="Sidebar.Hibernate">최대 절전 모드</x:String>
   <x:String x:Key="Sidebar.ShutDown">시스템 종료</x:String>
   <x:String x:Key="Sidebar.Restart">다시 시작</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdate">시스템 업데이트 열기</x:String>
+  <x:String x:Key="Sidebar.UpdateAvailable">사용 가능한 Windows 업데이트가 있습니다</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdateFailed">Windows 업데이트 설정을 열 수 없습니다</x:String>
   <x:String x:Key="Sidebar.Unavailable">지원하지 않거나 이 계정에서 사용할 수 없는 작업입니다.</x:String>
   <x:String x:Key="Sidebar.OpenFailed">Windows 바로 가기를 열 수 없습니다: {0}</x:String>
   <x:String x:Key="Common.MinimumReached">최솟값 {0}에 도달했습니다</x:String>

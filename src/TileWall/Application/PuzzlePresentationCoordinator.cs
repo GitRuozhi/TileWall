@@ -1308,8 +1308,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         left.ManagedGallery == right.ManagedGallery && AutomaticIconSeriesRules.SameSelectedFrame(left.IconSeries, right.IconSeries);
     private void Trace(string message)
     {
-        if (!_trace) return;
-        AppLog.Warn("Phase3Puzzle", message);
+        if (!_trace && !AppLog.IsTraceEnabled("Phase3Puzzle")) return;
+        AppLog.Trace("Phase3Puzzle", message);
         AppLog.Flush();
     }
 

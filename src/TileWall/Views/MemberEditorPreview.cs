@@ -18,13 +18,13 @@ internal sealed partial class MemberEditorPreview : Grid
 {
     private readonly Canvas _viewport = new();
     private readonly Canvas _scene = new();
-    private readonly PuzzleCanvasView _formal = new() { PreviewHover = true };
+    private MemberTile? _tile;
     private readonly Microsoft.UI.Xaml.Shapes.Path _underlay = new() { IsHitTestVisible = false, Opacity = 0.4 };
     private readonly Canvas _guides = new() { IsHitTestVisible = false }, _hint = new() { IsHitTestVisible = false };
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _wheelTimer;
     private readonly WallMetrics _metrics = new();
     private WallMember? _member;
-    private string? _targetText;
+    private string? _targetCommand;
     private PuzzleFrame? _frame;
     private PuzzleFrame? _latestFrame;
     private double _rasterScale = 1, _cameraScale = 1, _cameraX, _cameraY, _unionX, _unionY;
@@ -64,7 +64,7 @@ internal sealed partial class MemberEditorPreview : Grid
     internal MemberEditorPreview()
     {
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _scene.Children.Add(_underlay); _scene.Children.Add(_formal);
+        _scene.Children.Add(_underlay);
         _scene.Children.Add(_guides); _scene.Children.Add(_hint);
         _viewport.Children.Add(_scene); Children.Add(_viewport);
         _wheelTimer = DispatcherQueue.CreateTimer(); _wheelTimer.IsRepeating = false;
@@ -88,7 +88,7 @@ internal sealed partial class MemberEditorPreview : Grid
         string targetText)
     {
         _member = member; _latestFrame = frame;
-        _targetText = WallMemberVisualFactory.TargetTooltip(member, targetText);
+        _targetCommand = targetText;
         if (!IsGestureActive) _frame = frame;
         _rasterScale = Math.Max(0.1, rasterScale);
         _visualStyle = visualStyle;
@@ -100,7 +100,7 @@ internal sealed partial class MemberEditorPreview : Grid
         _latestFrame = frame;
         if (IsGestureActive) return;
         _frame = frame;
-        _formal.UpdateFrame(frame);
+        _tile?.SetFrame(frame);
         RefreshUnderlay();
     }
 
@@ -137,9 +137,17 @@ internal sealed partial class MemberEditorPreview : Grid
         _scene.RenderTransform = new ScaleTransform { ScaleX = _cameraScale, ScaleY = _cameraScale };
         Canvas.SetLeft(_scene, _cameraX); Canvas.SetTop(_scene, _cameraY);
         _viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Math.Max(0, ActualWidth), Math.Max(0, ActualHeight)) };
-        var projected = WallMemberVisualFactory.Project(member);
-        _formal.SetScene(projected, _frame, _metrics, _rasterScale, _visualStyle);
-        foreach (var layer in new UIElement[] { _formal, _guides, _hint })
+        if (_tile is null)
+        {
+            _tile = new MemberTile(null, this, _metrics, _visualStyle, _rasterScale,
+                hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Editor);
+            _scene.Children.Insert(1, _tile.Root);
+        }
+        _tile.Apply(member, WallMemberVisualFactory.ResolveTitle(member), _targetCommand, null,
+            width, height, true, null);
+        _tile.SetFrame(_frame);
+        _tile.SetTargetSuppressed(IsGestureActive || Tool is not null);
+        foreach (var layer in new UIElement[] { _tile.Root, _guides, _hint })
         {
             Canvas.SetLeft(layer, -_unionX); Canvas.SetTop(layer, -_unionY);
         }
@@ -167,7 +175,8 @@ internal sealed partial class MemberEditorPreview : Grid
 
     private void RefreshUnderlay()
     {
-        if (_frame is not { } frame || _formal.SharpTransform is not { } transform)
+        var view = _tile?.View;
+        if (_frame is not { } frame || view?.SharpTransform is not { } transform)
         {
             _placement = null;
             _underlay.Fill = null;
@@ -182,7 +191,7 @@ internal sealed partial class MemberEditorPreview : Grid
         // snapped viewport cuts a hole so the image cannot affect tile alpha.
         var mask = new PathGeometry { FillRule = FillRule.EvenOdd };
         AddRectangle(0, 0, image.Width, image.Height);
-        foreach (var part in _formal.SnappedViewports)
+        foreach (var part in view.SnappedViewports)
         {
             var left = Math.Max(0, part.X - image.X);
             var top = Math.Max(0, part.Y - image.Y);
@@ -237,7 +246,7 @@ internal sealed partial class MemberEditorPreview : Grid
     internal bool OwnsPointer(Point point)
     {
         var objectPoint = ObjectPoint(point);
-        if (_stroke || _scaling || _formal.PartitionAt(objectPoint) is not null ||
+        if (_stroke || _scaling || _tile?.View?.PartitionAt(objectPoint) is not null ||
             Tool is not null && EdgeAt(point) is not null) return true;
         if (_placement is not { } image) return false;
         var bounds = image.Bounds;
@@ -341,7 +350,8 @@ internal sealed partial class MemberEditorPreview : Grid
             TraceHover(reason, null); return;
         }
         ClearAffectedEdges();
-        _formal.SetHoveredPartition(_formal.PartitionAt(ObjectPoint(point)));
+        if (_tile?.View is { } view)
+            view.SetHoveredPartition(view.PartitionAt(ObjectPoint(point)));
         var edge = EdgeAt(point);
         if (Tool is { } activeTool && edge is { } previewEdge && PreviewStroke?.Invoke(previewEdge, activeTool) is { } proposal)
         {
@@ -349,7 +359,7 @@ internal sealed partial class MemberEditorPreview : Grid
             // even when the selected button's action is already satisfied.
             var opposite = PreviewStroke?.Invoke(previewEdge, Opposite(activeTool)) ?? proposal;
             var feedback = proposal.AffectedEdges.Count > 0 ? proposal : opposite;
-            _formal.SetPreviewTargetTooltips(null, this);
+            _tile?.SetTargetSuppressed(true);
             ShowAffected(feedback);
             if (proposal.Outcome == StrokeOutcome.SizeLimit)
                 SetCursor(InputSystemCursorShape.UniversalNo);
@@ -385,13 +395,12 @@ internal sealed partial class MemberEditorPreview : Grid
 
     private void ClearHover()
     {
-        _formal.SetHoveredPartition(null);
+        _tile?.View?.SetHoveredPartition(null);
         UpdateTargetTooltips();
         ClearAffectedEdges();
     }
 
-    private void UpdateTargetTooltips() => _formal.SetPreviewTargetTooltips(
-        IsGestureActive || Tool is not null ? null : _targetText, this);
+    private void UpdateTargetTooltips() => _tile?.SetTargetSuppressed(IsGestureActive || Tool is not null);
 
     private void ClearAffectedEdges()
     {
@@ -409,7 +418,7 @@ internal sealed partial class MemberEditorPreview : Grid
         var state = $"{Tool}:{edge}:{IsGestureActive}:{_hoverPoint is not null}:{_hint.Children.Count}";
         if (_hoverTraceState == state) return;
         _hoverTraceState = state;
-        AppLog.Warn("EditorHover", $"{reason} point={_hoverPoint} tool={Tool} edge={edge} gesture={IsGestureActive} lines={_hint.Children.Count}");
+        AppLog.Trace("EditorHover", $"{reason} point={_hoverPoint} tool={Tool} edge={edge} gesture={IsGestureActive} lines={_hint.Children.Count}");
     }
 
     private void SetCursor(InputSystemCursorShape? shape)

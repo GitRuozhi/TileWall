@@ -89,7 +89,7 @@ internal sealed class WallBackdrop(DispatcherQueue queue, Action<bool, bool> fal
             BackdropTrace.Write($"Material {message} intent={_intentGeneration} active={_active} snapshot={_snapshotAvailable} selected={_selectedMaterial?.Mode}");
             return;
         }
-        if (_diagnosticTrace) AppLog.Warn("BackdropDiagnostic", message);
+        if (_diagnosticTrace || AppLog.IsTraceEnabled("BackdropDiagnostic")) AppLog.Trace("BackdropDiagnostic", message);
     }
 
     internal void SetFocusIntent(bool active)
@@ -625,7 +625,7 @@ internal sealed partial class AlphaBackdropTarget(ICompositionSupportsSystemBack
             BackdropTrace.Write($"Native {message} enabled={_enabled} ready={_ready} revision={_revision} sourceId={(_source is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_source))} alpha={_opacity:F3}");
             return;
         }
-        if (trace) AppLog.Warn("BackdropDiagnostic", message);
+        if (trace || AppLog.IsTraceEnabled("BackdropDiagnostic")) AppLog.Trace("BackdropDiagnostic", message);
     }
 
     internal void SetEnabled(bool enabled)

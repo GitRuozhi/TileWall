@@ -508,11 +508,15 @@
     <x:String x:Key="Sidebar.Power">電源</x:String>
     <x:String x:Key="Sidebar.AccountSettings">更改帳戶設定</x:String>
     <x:String x:Key="Sidebar.Lock">鎖定</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">返回登入頁面</x:String>
     <x:String x:Key="Sidebar.SignOut">登出</x:String>
     <x:String x:Key="Sidebar.Sleep">睡眠</x:String>
     <x:String x:Key="Sidebar.Hibernate">休眠</x:String>
     <x:String x:Key="Sidebar.ShutDown">關機</x:String>
     <x:String x:Key="Sidebar.Restart">重啟</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">進入系統更新</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">有可用的 Windows 更新</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">無法開啟 Windows 更新設定</x:String>
     <x:String x:Key="Sidebar.Unavailable">系統不支援此操作或許可權不足。</x:String>
     <x:String x:Key="Sidebar.OpenFailed">無法開啟系統入口：{0}</x:String>
     <x:String x:Key="Common.MinimumReached">已達到最小值 {0}</x:String>

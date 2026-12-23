@@ -371,8 +371,9 @@ internal sealed class StartMenuImportCoordinator
             var complete = StartMenuSourceCache.Merge(previous, scan, observed);
             Publish(complete);
             TryWriteIndex(complete);
-            AppLog.Warn("ImportSources", JsonSerializer.Serialize(new { source = "StartMenu", firstFactsMs, factsReadyMs, completeMs = elapsed.Elapsed.TotalMilliseconds,
-                count = complete.Sources.Count, targetReads, iconsPrepared = icons.Count }));
+            if (AppLog.IsTraceEnabled("ImportSources"))
+                AppLog.Trace("ImportSources", JsonSerializer.Serialize(new { source = "StartMenu", firstFactsMs, factsReadyMs, completeMs = elapsed.Elapsed.TotalMilliseconds,
+                    count = complete.Sources.Count, targetReads, iconsPrepared = icons.Count }));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or JsonException)

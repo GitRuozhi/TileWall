@@ -475,6 +475,7 @@ LONG WINAPI DetourTransactionAbort(VOID);
 LONG WINAPI DetourTransactionCommit(VOID);
 LONG WINAPI DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer);
 
+LONG WINAPI DetourReserveThreads(_In_ ULONG cThreads);
 LONG WINAPI DetourUpdateThread(_In_ HANDLE hThread);
 
 LONG WINAPI DetourAttach(_Inout_ PVOID *ppPointer,

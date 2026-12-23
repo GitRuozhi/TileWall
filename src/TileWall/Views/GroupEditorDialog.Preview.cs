@@ -25,6 +25,8 @@ internal sealed partial class GroupEditorDialog
     private bool _previewFramesQueued;
     private readonly Dictionary<string, PreviewRequest> _previewRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (PreviewDemand Demand, PuzzleFrame? Frame)> _settledPreviewFrames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MemberTile> _previewTiles = new(StringComparer.Ordinal);
+    private Border? _marqueeBorder;
 
     private sealed record PreviewRequest(PreviewDemand Demand, CancellationTokenSource Cancellation);
     private readonly record struct PreviewDemand(MemberImageSource Source, ManagedEntryReference? Entry,
@@ -49,12 +51,12 @@ internal sealed partial class GroupEditorDialog
 
     private void RefreshPreview()
     {
-        _preview.Children.Clear();
         var members = _dropPreview ?? Members();
         _preview.Width = _metrics.LaneWidth;
         var rows = Math.Max(_group.ReservedRows ?? 0, members.Select(member => member.LocalBounds.Bottom).DefaultIfEmpty().Max());
         _preview.Height = _metrics.HeightOf(Math.Max(5, rows + 1));
         var scale = _dialog.XamlRoot?.RasterizationScale ?? 1;
+        var live = new HashSet<string>(StringComparer.Ordinal);
         foreach (var layoutMember in members)
         {
             var detail = _details.GetValueOrDefault(layoutMember.Id);
@@ -65,39 +67,34 @@ internal sealed partial class GroupEditorDialog
                 settled.Frame is { } prepared && settled.Demand == GetPreviewDemand(draft, member, detail))
                 frame = prepared;
             var rect = _metrics.MemberRect(member.LocalBounds, 0, 0);
-            var tile = new Grid { Width = rect.Width, Height = rect.Height };
             var title = WallMemberVisualFactory.ResolveTitle(member);
-            AutomationProperties.SetAutomationId(tile, $"batch-member-{member.Id}");
-            AutomationProperties.SetName(tile, title);
+            if (!_previewTiles.TryGetValue(member.Id, out var tile))
+            {
+                tile = new MemberTile(null, null, _metrics, _settings.VisualStyle, scale,
+                    hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Batch);
+                _previewTiles.Add(member.Id, tile);
+                _preview.Children.Add(tile.Root);
+            }
+            live.Add(member.Id);
+            tile.Apply(member, title, null, null, rect.Width, rect.Height, true, null);
+            tile.SetSelected(_selected.Contains(member.Id));
+            tile.SetFrame(frame);
+            AutomationProperties.SetAutomationId(tile.Root, $"batch-member-{member.Id}");
             UpdateDetailTitle(member.Id, title);
-            IReadOnlyList<Grid> selectionSurfaces = [tile];
-            if (member is ClockMember clock)
-                tile.Children.Add(new ClockMemberView(clock, _metrics, _settings.VisualStyle));
-            else if (member is CalendarMember calendar)
-                tile.Children.Add(WallMemberVisualFactory.CreateCalendar(calendar, _metrics, _settings.VisualStyle));
-            else if (member is WeatherMember weather)
-                tile.Children.Add(WallMemberVisualFactory.CreateWeather(weather, _metrics, _settings.VisualStyle));
-            else if (member is SearchMember)
-                tile.Children.Add(new SearchMemberView(_settings.VisualStyle, interactive: false));
-            else
-            {
-                var view = WallMemberVisualFactory.Create(member, frame,
-                    _metrics, scale, _settings.VisualStyle, interactive: false, previewHover: true);
-                tile.Children.Add(view);
-                if (view.PreviewPartitions is { Count: > 0 } partitions)
-                    selectionSurfaces = partitions;
-            }
-            if (_selected.Contains(member.Id))
-            {
-                foreach (var surface in selectionSurfaces)
-                {
-                    var (outline, check) = WallMemberVisualFactory.AddSelection(surface, WallCornerStyle.TileCorners(_settings.VisualStyle));
-                    outline.Visibility = check.Visibility = Visibility.Visible;
-                }
-            }
-            Canvas.SetLeft(tile, rect.X);
-            Canvas.SetTop(tile, rect.Y);
-            _preview.Children.Add(tile);
+            Canvas.SetLeft(tile.Root, rect.X);
+            Canvas.SetTop(tile.Root, rect.Y);
+        }
+        foreach (var id in _previewTiles.Keys.Where(id => !live.Contains(id)).ToArray())
+        {
+            var tile = _previewTiles[id];
+            _previewTiles.Remove(id);
+            _preview.Children.Remove(tile.Root);
+            tile.Release();
+        }
+        if (_marqueeBorder is not null)
+        {
+            _preview.Children.Remove(_marqueeBorder);
+            _marqueeBorder = null;
         }
         if (_marquee is { } area)
         {
@@ -112,6 +109,7 @@ internal sealed partial class GroupEditorDialog
             Canvas.SetLeft(border, area.X);
             Canvas.SetTop(border, area.Y);
             _preview.Children.Add(border);
+            _marqueeBorder = border;
         }
         QueuePreviewFrames();
     }

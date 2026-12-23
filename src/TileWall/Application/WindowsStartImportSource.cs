@@ -69,12 +69,12 @@ internal sealed class WindowsStartImportSource(NativeImportCatalog catalog)
         }
     }
 
-    internal static long StartTiming() => Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1"
+    internal static long StartTiming() => AppLog.IsTraceEnabled("WindowsStartImportPerformance")
         ? Stopwatch.GetTimestamp() : 0;
 
     internal static void TraceTiming(long start, string stage)
     {
-        if (start != 0) AppLog.Warn("WindowsStartImportPerformance",
+        if (start != 0) AppLog.Trace("WindowsStartImportPerformance",
             FormattableString.Invariant($"stage={stage} elapsedMs={Stopwatch.GetElapsedTime(start).TotalMilliseconds:F3}"));
     }
 

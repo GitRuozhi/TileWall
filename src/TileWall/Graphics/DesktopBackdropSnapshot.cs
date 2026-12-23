@@ -252,11 +252,11 @@ internal static class DesktopBackdropSnapshot
 /// <summary>Optional transition markers using the existing buffered application log.</summary>
 internal static class BackdropTrace
 {
-    internal static readonly bool Enabled = Environment.GetEnvironmentVariable("TILEWALL_TRACE_BACKDROP") == "1";
+    internal static bool Enabled => AppLog.IsTraceEnabled("BackdropTransition");
 
     internal static void Write(string message)
     {
         if (Enabled)
-            AppLog.Warn("BackdropTransition", $"qpc={Stopwatch.GetTimestamp()} tid={Environment.CurrentManagedThreadId} {message}");
+            AppLog.Trace("BackdropTransition", $"qpc={Stopwatch.GetTimestamp()} tid={Environment.CurrentManagedThreadId} {message}");
     }
 }

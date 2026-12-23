@@ -23,7 +23,7 @@ TileWall 是一款可编辑的图片磁贴启动墙：把程序、文件夹、�
 
 ### 环境和依赖
 
-在 Windows x64 上准备 Git、.NET 10 SDK 和 PowerShell 7（`pwsh`）。使用 Visual Studio 时需要支持该 SDK 的 .NET 桌面／WinUI 构建工具，命令行也可直接调用 `dotnet`。原生组件另需 Visual Studio 或 Build Tools 中的 C++ x64 工具及对应 Windows SDK。交叉构建 ARM64 时另装 `Microsoft.VisualStudio.Component.VC.Tools.ARM64` 和 SDK 的 ARM64 库。
+在 Windows x64 上准备 Git、.NET 10 SDK（仓库根目录 `global.json` 固定选用 `10.0.x` SDK）和 PowerShell 7（`pwsh`）。使用 Visual Studio 时需要支持该 SDK 的 .NET 桌面／WinUI 构建工具，命令行也可直接调用 `dotnet`。原生组件另需 Visual Studio 或 Build Tools 中的 C++ x64 工具及对应 Windows SDK。交叉构建 ARM64 时另装 `Microsoft.VisualStudio.Component.VC.Tools.ARM64` 和 SDK 的 ARM64 库。
 
 建议检出到较短的本地路径，例如 `D:\TileWall`。真实 Shell 集成夹具会在测试输出下再创建多层目录，过深的检出／输出路径可能触及原生快捷方式 IO 的路径限制，即使托管编译已经成功。遇到这类失败先保留错误信息并在短路径复验，不通过跳过用例来宣告通过。
 
@@ -78,10 +78,11 @@ dotnet test src/TileWall.Core.Tests/TileWall.Core.Tests.csproj -c Release --arti
 
 ```powershell
 pwsh -NoProfile -File tools/BuildExplorerExtension.ps1 -OutputDirectory artifacts/.build/native-shell
+pwsh -NoProfile -File tools/BuildStartInterception.ps1 -OutputDirectory artifacts/.build/native-start-interception
 pwsh -NoProfile -File tools/BuildUninstallBroker.ps1 -OutputDirectory artifacts/.build/native-uninstall
 ```
 
-脚本自动定位已安装的 MSVC 和 Windows SDK；输出目录必须位于当前仓库 `artifacts/` 下。分别生成 `TileWall.ExplorerExtension.dll` 和 `TileWall.UninstallBroker.exe`。单独构建不会注册 COM、安装包或执行卸载；Explorer 扩展通过 MSIX 的清单声明使用，卸载辅助程序服务于 EXE 安装器的普通用户清理交接。它们不是平时运行磁贴墙所需的独立启动入口。
+脚本通过共享的 `tools/FindNativeToolchain.ps1` 自动定位已安装的 MSVC 和 Windows SDK；输出目录必须位于当前仓库 `artifacts/` 下，分别生成 `TileWall.ExplorerExtension.dll`、`TileWall.StartInterception.dll` 和 `TileWall.UninstallBroker.exe`。单独构建不会注册 COM、安装包或执行卸载；Explorer 扩展通过 MSIX 的清单声明使用，卸载辅助程序服务于 EXE 安装器的普通用户清理交接。它们不是平时运行磁贴墙所需的独立启动入口。
 
 ## 沿一次磁贴编辑找到代码
 
@@ -151,13 +152,13 @@ pwsh -NoProfile -File tools/BuildUninstallBroker.ps1 -OutputDirectory artifacts/
 | EXE 卸载辅助程序 | [TileWall.UninstallBroker](../src/TileWall.UninstallBroker/)。原生普通用户 broker 认证交接并清理精确属于本安装的个人注册，安装器负责程序文件；不以提升账户的 HKCU 替代原用户，也不删除个人墙数据。 |
 | 多语界面文案与语言选择 | [Resources](../src/TileWall/Resources/)、[WallLanguages.cs](../src/TileWall.Core/Settings/WallLanguages.cs)。逐键回退到英文，用户自己的标题、路径和入口名保留原文。 |
 
-应用支持英语、简中、繁中、日、韩、德、法、西语及跟随系统。自有文案在 `Resources/ProductStrings*.xaml`。设置语言枚举保留旧值，新增六语需要根清单及 settings 格式 6，可信旧数据打开后联合升级。分享包和运行墙 schema 保持 6，不提供新版数据降级写回。修改语言资源时也要保留已有数据的读取兼容。
+应用支持 18 种界面语言（英语、简体中文、繁体中文、日语、韩语、德语、法语、西班牙语、巴西葡萄牙语、俄语、波兰语、意大利语、土耳其语、越南语、印尼语、泰语、马来语、菲律宾语）及跟随系统。自有文案在 `Resources/ProductStrings*.xaml`，设置语言枚举保留旧值，可信旧数据打开后联合升级，不提供新版数据降级写回。修改语言资源时也要保留已有数据的读取兼容。
 
 [RuntimeScope.cs](../src/TileWall/Application/RuntimeScope.cs) 解析物理用户数据根及运行作用域。[存储实现](../src/TileWall.Core/Storage/) 以数据根的 `state.json` 清单提交统一代次，指向设置、墙和回收站三份不可变 DTO；`Objects` 存托管入口，`Media` 存单图、背景和原生系列，`Sources` 存受管图库，`Snapshots`、`Staging` 与 `Recovery` 保存快照和事务恢复材料。`Cache` 是可重建缓存，`logs` 是本机日志。
 
 保存和恢复按实际字节摘要核验，不跨代拼接；每次实际 IO 检查真实祖先和 reparse 边界。新版只自动升级可识别旧格式，未知较高格式阻断并保留现场。不要通过删除恢复材料、跳过入口重读或把正式媒体视为缓存来“修好”打开失败。手动备份／恢复需要退出应用并处理完整数据根；分享 ZIP 不能代替它。
 
-外部快捷方式、程序、图片与文档只读，不向原件写回。应用自有代码没有后台版本检查、云同步或自动诊断上传，但 Shell、UNC／映射盘、同步文件提供者及随包 SDK 可能触发各自的网络与诊断行为，不能把本地工作方式解释为绝对零网络。
+外部快捷方式、程序、图片与文档只读，不向原件写回。应用没有云同步或自动诊断上传；「设置 → 系统」提供可选的「自动检查更新」（仅读取 GitHub 最新发行元数据，不自动下载或静默安装，可在设置中关闭），天气磁贴在用户启用后会请求天气接口。此外，Windows Shell、UNC／映射盘、同步文件提供者及随包 SDK 可能触发各自的网络与诊断行为，不能把本地工作方式解释为绝对零网络。
 
 ## 怎样验证和反馈
 

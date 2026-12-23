@@ -11,9 +11,9 @@ public sealed partial class WallSurface
 
     internal void PresentAnimatedPuzzleFrame(string id, PuzzleFrame? frame)
     {
-        if (!_puzzles.TryGetValue(id, out var view) ||
+        if (!_puzzles.TryGetValue(id, out var tile) ||
             _puzzleFrames.TryGetValue(id, out var previous) && ReferenceEquals(previous, frame)) return;
-        view.UpdateFrame(frame);
+        tile.SetFrame(frame);
         _puzzleFrames[id] = frame;
     }
 }

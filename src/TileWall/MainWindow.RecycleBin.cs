@@ -11,7 +11,7 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
-    private async void BeginUnpinMembers(IReadOnlyList<string> ids, SecondaryWallWindow? origin)
+    private async Task BeginUnpinMembersAsync(IReadOnlyList<string> ids, SecondaryWallWindow? origin)
     {
         if (PersistenceInteractionBlocked || _modal || _viewBlocked || !_hasDocument) return;
         try

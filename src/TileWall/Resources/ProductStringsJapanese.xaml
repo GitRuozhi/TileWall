@@ -506,11 +506,15 @@
   <x:String x:Key="Sidebar.Power">電源</x:String>
   <x:String x:Key="Sidebar.AccountSettings">アカウント設定</x:String>
   <x:String x:Key="Sidebar.Lock">ロック</x:String>
+  <x:String x:Key="Sidebar.ReturnToLogin">サインイン画面に戻る</x:String>
   <x:String x:Key="Sidebar.SignOut">サインアウト</x:String>
   <x:String x:Key="Sidebar.Sleep">スリープ</x:String>
   <x:String x:Key="Sidebar.Hibernate">休止状態</x:String>
   <x:String x:Key="Sidebar.ShutDown">シャットダウン</x:String>
   <x:String x:Key="Sidebar.Restart">再起動</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdate">システム更新を開く</x:String>
+  <x:String x:Key="Sidebar.UpdateAvailable">利用可能な Windows 更新プログラムがあります</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdateFailed">Windows Update の設定を開けませんでした</x:String>
   <x:String x:Key="Sidebar.Unavailable">この操作は非対応か、このアカウントでは利用できません。</x:String>
   <x:String x:Key="Sidebar.OpenFailed">Windows ショートカットを開けません: {0}</x:String>
   <x:String x:Key="Common.MinimumReached">最小値 {0} に達しました</x:String>

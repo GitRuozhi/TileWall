@@ -5,7 +5,7 @@
     <TargetPlatformMinVersion>10.0.18362.0</TargetPlatformMinVersion>
     <RootNamespace>TileWall</RootNamespace>
     <DefaultLanguage>en-US</DefaultLanguage>
-    <Version>1.7.2</Version>
+    <Version>1.7.3</Version>
     <!-- exe 内嵌 Win32 图标：任务栏/资源管理器显示用（托盘走运行时加载 Assets/AppIcon.ico，两者同源） -->
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -21,12 +21,6 @@
     <!-- publish 时自动带上 Content/资源项（PRI、Assets），缺了会启动即崩 0xC000027B -->
     <AutoIncludeCopyToPublishDirectoryItems>true</AutoIncludeCopyToPublishDirectoryItems>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <!-- D2（F-06）：与 Core 同级的分析器纪律——警告即错误，浮出的警告一律修复而非压制 -->
-    <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- 自有 Main 处理管理命令和打包激活参数，再按生成入口顺序启动 WinUI。
          生成文件 App.g.i.cs 的 #if !DISABLE_XAML_GENERATED_MAIN 分支实证该开关存在。 -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>

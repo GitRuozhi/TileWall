@@ -398,6 +398,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         Id(_redirectTaskbarStartButton, "redirect-taskbar-start-button");
         Id(_retryTaskbarStart, "taskbar-start-replacement-retry");
         Id(_interceptSystemStartMenu, "intercept-system-start-menu");
+        Id(_systemStartMenuUnavailable, "intercept-system-start-menu-status");
         // A switch has no separate double-tap action. Treat two quick clicks as
         // two taps rather than letting the second click disappear into DoubleTapped.
         var toggles = new[] { _showGrid, _runAtLogin, _topmost, _stayVisible, _layoutLocked, _activateTaskbar, _menuStart,
@@ -1543,8 +1544,8 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private void TraceSettings(string phase, string? detail = null)
     {
-        if (!_traceInput) return;
-        AppLog.Warn("SettingsInput", $"sequence={_inputSequence} phase={phase} busy={_busy} refreshing={_refreshing} " +
+        if (!_traceInput && !AppLog.IsTraceEnabled("SettingsInput")) return;
+        AppLog.Trace("SettingsInput", $"sequence={_inputSequence} phase={phase} busy={_busy} refreshing={_refreshing} " +
             $"ui=({_showGrid.IsOn},{_runAtLogin.IsOn},{_topmost.IsOn}) model=({SettingsFlags(_state.Settings)}) {detail}");
     }
 

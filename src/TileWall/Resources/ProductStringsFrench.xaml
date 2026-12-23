@@ -502,11 +502,15 @@
   <x:String x:Key="Sidebar.Power">Alimentation</x:String>
   <x:String x:Key="Sidebar.AccountSettings">Paramètres du compte</x:String>
   <x:String x:Key="Sidebar.Lock">Verrouiller</x:String>
+  <x:String x:Key="Sidebar.ReturnToLogin">Revenir à l’écran de connexion</x:String>
   <x:String x:Key="Sidebar.SignOut">Se déconnecter</x:String>
   <x:String x:Key="Sidebar.Sleep">Veille</x:String>
   <x:String x:Key="Sidebar.Hibernate">Mettre en veille prolongée</x:String>
   <x:String x:Key="Sidebar.ShutDown">Arrêter</x:String>
   <x:String x:Key="Sidebar.Restart">Redémarrer</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdate">Ouvrir Windows Update</x:String>
+  <x:String x:Key="Sidebar.UpdateAvailable">Des mises à jour Windows sont disponibles</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdateFailed">Impossible d’ouvrir les paramètres Windows Update</x:String>
   <x:String x:Key="Sidebar.Unavailable">Cette action n’est pas prise en charge ou n’est pas disponible pour ce compte.</x:String>
   <x:String x:Key="Sidebar.OpenFailed">Impossible d’ouvrir le raccourci Windows : {0}</x:String>
   <x:String x:Key="Common.MinimumReached">Valeur minimale {0} atteinte</x:String>

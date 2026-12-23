@@ -35,7 +35,13 @@ internal sealed partial class WallApplicationLifetime
     private async Task PrepareAndEnableSystemStartInterceptionAsync(CancellationToken cancellationToken = default)
     {
         if (!CanActivateSystemStartInterception || cancellationToken.IsCancellationRequested ||
-            _systemStartInterception.IsActive || !_systemStartInterception.RefreshAvailability()) return;
+            _systemStartInterception.IsActive) return;
+        if (!_systemStartInterception.RefreshAvailability())
+        {
+            AppLog.Warn("StartInterception",
+                $"System Start menu interception unavailable on this Windows image (status={_systemStartInterception.LastSupportStatus}); falling back to native Start menu.");
+            return;
+        }
 
         await _systemStartInterception.PrepareAsync();
         if (!CanActivateSystemStartInterception || cancellationToken.IsCancellationRequested)

@@ -196,6 +196,49 @@ public sealed class AppLogTests
         var line = RollingFileSink.FormatLine(Entry(AppLogLevel.Warn, "第一行\n第二行\r\n第三行"));
         Assert.EndsWith("[WARN ] [Test] 第一行\\n第二行\\n第三行\n", line);
         Assert.Equal(1, line.Count(c => c == '\n'));
+
+        var traceLine = RollingFileSink.FormatLine(Entry(AppLogLevel.Trace, "trace-body"));
+        Assert.EndsWith("[TRACE] [Test] trace-body\n", traceLine);
+    }
+
+    [Fact]
+    public void Trace_默认关闭_按统一开关与兼容开关按类别过滤()
+    {
+        var sink = new CapturingSink();
+        using var disabled = new AppLogEngine(sink);
+        disabled.Write(AppLogLevel.Trace, "ImportSources", "should-not-log");
+        disabled.WriteHeader("Startup", "version=1.7.3");
+        disabled.Flush();
+        var header = Assert.Single(sink.Entries);
+        Assert.Equal(AppLogLevel.Info, header.Level);
+        Assert.Equal("Startup", header.Category);
+
+        var filteredSink = new CapturingSink();
+        var filter = AppLogTraceFilter.Parse("ImportSources,backdrop");
+        using var filtered = new AppLogEngine(filteredSink, traceFilter: filter);
+        Assert.True(filtered.IsTraceEnabled("ImportSources"));
+        Assert.True(filtered.IsTraceEnabled("BackdropTransition"));
+        Assert.False(filtered.IsTraceEnabled("SettingsInput"));
+        filtered.Write(AppLogLevel.Trace, "ImportSources", "hit-1");
+        filtered.Write(AppLogLevel.Trace, "BackdropTransition", "hit-2");
+        filtered.Write(AppLogLevel.Trace, "SettingsInput", "miss");
+        filtered.Flush();
+        Assert.Equal(2, filteredSink.Entries.Count);
+        Assert.All(filteredSink.Entries, e => Assert.Equal(AppLogLevel.Trace, e.Level));
+
+        var legacy = AppLogTraceFilter.FromEnvironment(name => name switch
+        {
+            "TILEWALL_PERF" => "1",
+            "TILEWALL_TRACE_SETTINGS" => "1",
+            _ => null,
+        });
+        Assert.True(legacy.IsEnabled("ImportSources"));
+        Assert.True(legacy.IsEnabled("CommitPerformance"));
+        Assert.True(legacy.IsEnabled("SettingsInput"));
+        Assert.False(legacy.IsEnabled("BackdropTransition"));
+
+        var wildcard = AppLogTraceFilter.Parse("*");
+        Assert.True(wildcard.IsEnabled("AnyCustomCategory"));
     }
 
     private sealed class CapturingSink : ILogSink, IDisposable

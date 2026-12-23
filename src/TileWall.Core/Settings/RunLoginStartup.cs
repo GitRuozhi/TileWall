@@ -18,7 +18,7 @@ public sealed class RunLoginStartup(IRunKeyValueStore store)
             if (enabled)
             {
                 ArgumentException.ThrowIfNullOrEmpty(executablePath);
-                var command = $"\"{executablePath}\" --background";
+                var command = $"\"{executablePath}\" --tray";
                 if (testRoot is not null) command += $" --test-root \"{testRoot}\"";
                 store.Write(command);
             }
@@ -33,5 +33,37 @@ public sealed class RunLoginStartup(IRunKeyValueStore store)
             var actual = Read();
             return actual with { Error = ex.Message };
         }
+    }
+
+    /// <summary>
+    /// V1.72 replaced the tray switch with --tray but login startup still wrote the
+    /// removed --background form. Rewrite one matching legacy value so the next
+    /// sign-in runs the current executable.
+    /// </summary>
+    public RunLoginState RepairLegacyBackgroundCommand(string executablePath)
+    {
+        try
+        {
+            var current = store.Read();
+            if (current is null || !TryRepairLegacyCommand(current, executablePath, out var repaired))
+                return new(current is not null);
+            store.Write(repaired);
+            return Read();
+        }
+        catch (Exception ex) { return new(null, ex.Message); }
+    }
+
+    private static bool TryRepairLegacyCommand(string value, string executablePath, out string repaired)
+    {
+        repaired = string.Empty;
+        var prefix = $"\"{executablePath}\"";
+        if (!value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+        var rest = value[prefix.Length..];
+        var index = rest.IndexOf("--background", StringComparison.OrdinalIgnoreCase);
+        if (index < 0 || rest[..index].Trim().Length != 0) return false;
+        var end = index + "--background".Length;
+        if (end < rest.Length && !char.IsWhiteSpace(rest[end])) return false;
+        repaired = prefix + rest[..index] + "--tray" + rest[end..];
+        return true;
     }
 }

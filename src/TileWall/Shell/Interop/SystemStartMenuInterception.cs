@@ -20,20 +20,31 @@ internal sealed class SystemStartMenuInterception(DispatcherQueue dispatcher, Ac
     private Task<uint>? _stopTask;
 
     internal bool IsAvailable { get; private set; }
+    internal uint LastSupportStatus { get; private set; }
 
     private static bool CanLoadComponent =>
         RuntimeInformation.ProcessArchitecture == RuntimeInformation.OSArchitecture &&
         RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64 &&
         File.Exists(Path.Combine(AppContext.BaseDirectory, LibraryName));
 
-    internal bool RefreshAvailability() => IsAvailable = CheckSupport();
-
-    private static bool CheckSupport()
+    internal bool RefreshAvailability()
     {
-        if (!CanLoadComponent) return false;
-        try { return NativeGetSupportStatus() == 0; }
+        var (available, status) = CheckSupport();
+        LastSupportStatus = status;
+        IsAvailable = available;
+        return available;
+    }
+
+    private static (bool Available, uint Status) CheckSupport()
+    {
+        if (!CanLoadComponent) return (false, 50);
+        try
+        {
+            var status = NativeGetSupportStatus();
+            return (status == 0, status);
+        }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
-        { return false; }
+        { return (false, 50); }
     }
 
     internal bool IsActive => _enabled && !_stopping;

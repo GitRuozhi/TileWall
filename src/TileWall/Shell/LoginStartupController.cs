@@ -26,6 +26,11 @@ internal sealed class LoginStartupController(RuntimeScope scope)
 #endif
             await Task.CompletedTask;
             var state = _run.Read();
+            if (!scope.IsTest && state.Enabled == true && Environment.ProcessPath is { } executable)
+            {
+                var repaired = _run.RepairLegacyBackgroundCommand(executable);
+                return new(repaired.Enabled, repaired.Error);
+            }
             return new(state.Enabled, state.Error);
         }
         catch (Exception ex) { return new(null, ex.Message); }
@@ -59,4 +64,3 @@ internal sealed class LoginStartupController(RuntimeScope scope)
         }
     }
 }
-

@@ -27,6 +27,7 @@ public sealed partial class MainWindow
         internal double Threshold { get; } = threshold;
         internal double Scale { get; } = wall.RasterizationScale;
         internal bool Announced { get; set; }
+        internal bool PreviewActive { get; set; }
         internal WallAction? LastAction { get; set; }
         internal WallLayoutResult? LastResult { get; set; }
     }
@@ -133,7 +134,11 @@ public sealed partial class MainWindow
             var result = drag.LastResult;
             if (_traceInput)
                 TraceInput($"SecondaryDrop release x={point.X:F1} y={point.Y:F1} member={memberId} action={action} rejection={result?.Rejection} detail={result?.Detail}");
-            CancelSecondaryPointerGesture(wall);
+            var drop = dragging && action is not null && result is { Proposal: not null }
+                ? new WallDropPlan(drag.Basis, result, action, PrependLane: false) : null;
+            if (drop is { HasChange: false }) drop = null;
+            if (drop is not null) _presentedSecondaryDocument = drop.Proposal.Document;
+            CancelSecondaryPointerGesture(wall, keepPreview: drop is not null);
             if (!dragging)
             {
                 if (memberId is not null) LaunchMember(memberId, elevated: false, wall.ShowStatus, wall);
@@ -141,13 +146,12 @@ public sealed partial class MainWindow
                 return;
             }
             SuppressMemberClick(memberId);
-            if (action is null || result is not { Proposal: not null })
+            if (drop is null)
             {
                 wall.ShowStatus(DescribeDropFailure(result));
                 return;
             }
-            var drop = new WallDropPlan(drag.Basis, result, action, PrependLane: false);
-            if (drop.HasChange) EnqueueDrop(drop, wall);
+            EnqueueDrop(drop, wall);
         }
         catch (Exception error) { ReportSecondaryGestureFailure(wall, error); }
     }
@@ -193,6 +197,18 @@ public sealed partial class MainWindow
         }
         drag.LastAction = action;
         var allowed = drag.LastResult?.Proposal is not null;
+        if (targetChanged)
+        {
+            if (drag.LastResult?.Proposal is { } proposal)
+            {
+                wall.Surface.Render(proposal.Document, proposal.Geometry);
+            }
+            else
+            {
+                wall.Surface.Render(drag.Basis);
+            }
+            drag.PreviewActive = drag.LastResult?.Proposal is not null;
+        }
         drag.MemberDrop?.SetDisplayed(allowed && action is MoveMemberAction member ? member.SnappedSlot : null);
         wall.Surface.ShowDragCue(gesture.MemberId, allowed, gesture.GroupId);
         if (gesture.GroupId is not null && targetChanged)
@@ -246,18 +262,19 @@ public sealed partial class MainWindow
         return new MoveGroupAction(basis.Generation, groupId, lane, index) { RequireFreeSpace = true };
     }
 
-    private bool CancelSecondaryPointerGesture(SecondaryWallWindow? wall = null)
+    private bool CancelSecondaryPointerGesture(SecondaryWallWindow? wall = null, bool keepPreview = false)
     {
         if (_secondaryDrag is not { } drag || wall is not null && !ReferenceEquals(drag.Wall, wall)) return false;
         _secondaryDrag = null;
         var surface = drag.Wall.Surface;
+        if (!keepPreview && drag.PreviewActive) surface.Render(drag.Basis);
         if (drag.Gesture.GhostHost is { } ghost) drag.Wall.DragOverlay.Children.Remove(ghost);
-        drag.Gesture.End();
         surface.ShowGroupDropTarget(null);
         surface.ShowDragCue(null, false);
+        drag.Gesture.End();
         surface.ReleasePointerCaptures();
         UpdatePuzzleGate();
-        QueueSecondaryPresentation();
+        if (!keepPreview) QueueSecondaryPresentation();
         ResumeEnvironmentAdaptation();
         ImportReadinessChanged?.Invoke();
         return true;

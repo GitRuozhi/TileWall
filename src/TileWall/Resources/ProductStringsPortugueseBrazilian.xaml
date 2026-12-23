@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Potência</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Configurações da conta</x:String>
     <x:String x:Key="Sidebar.Lock">Bloquear</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Voltar à tela de entrada</x:String>
     <x:String x:Key="Sidebar.SignOut">Sign out</x:String>
     <x:String x:Key="Sidebar.Sleep">Dormir</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernar</x:String>
     <x:String x:Key="Sidebar.ShutDown">Desligar</x:String>
     <x:String x:Key="Sidebar.Restart">Reiniciar</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Abrir o Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Atualizações do Windows disponíveis</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Não foi possível abrir as configurações do Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Esta ação não é suportada ou não está disponível para esta conta.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Não é possível abrir o atalho do Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Valor mínimo {0} atingido</x:String>

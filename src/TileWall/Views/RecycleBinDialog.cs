@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
@@ -24,6 +25,7 @@ internal sealed class RecycleBinConfirmationDialog : IWallDialogSession
             PrimaryButtonText = ProductStrings.Get("Recycle.Continue"), CloseButtonText = ProductStrings.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Close };
         ActionIcon.DecorateDialog(_dialog, ActionIcon.Confirm, ActionIcon.Delete, ActionIcon.Cancel);
+        AutomationProperties.SetAutomationId(_dialog, "recycle-bin-confirmation-dialog");
     }
     internal async Task<bool> ShowAsync() =>
         await ConfirmationPrompt.ShowAsync(_dialog) == ContentDialogResult.Primary;

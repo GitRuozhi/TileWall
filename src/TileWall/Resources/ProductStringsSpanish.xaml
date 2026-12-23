@@ -506,11 +506,15 @@ Nuevo destino:
   <x:String x:Key="Sidebar.Power">Inicio/Apagado</x:String>
   <x:String x:Key="Sidebar.AccountSettings">Configuración de la cuenta</x:String>
   <x:String x:Key="Sidebar.Lock">Bloquear</x:String>
+  <x:String x:Key="Sidebar.ReturnToLogin">Volver a la pantalla de inicio de sesión</x:String>
   <x:String x:Key="Sidebar.SignOut">Cerrar sesión</x:String>
   <x:String x:Key="Sidebar.Sleep">Suspender</x:String>
   <x:String x:Key="Sidebar.Hibernate">Hibernar</x:String>
   <x:String x:Key="Sidebar.ShutDown">Apagar</x:String>
   <x:String x:Key="Sidebar.Restart">Reiniciar</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdate">Abrir Windows Update</x:String>
+  <x:String x:Key="Sidebar.UpdateAvailable">Hay actualizaciones de Windows disponibles</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdateFailed">No se pudo abrir la configuración de Windows Update</x:String>
   <x:String x:Key="Sidebar.Unavailable">Esta acción no es compatible o no está disponible para esta cuenta.</x:String>
   <x:String x:Key="Sidebar.OpenFailed">No se puede abrir el acceso directo de Windows: {0}</x:String>
   <x:String x:Key="Common.MinimumReached">Se ha alcanzado el valor mínimo {0}</x:String>

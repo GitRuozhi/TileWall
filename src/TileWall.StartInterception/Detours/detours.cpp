@@ -1343,6 +1343,23 @@ static LONG                 s_nPendingError         = NO_ERROR;
 static PVOID *              s_ppPendingError        = NULL;
 static DetourThread *       s_pPendingThreads       = NULL;
 static DetourOperation *    s_pPendingOperations    = NULL;
+static DetourThread *       s_pReservedThreads      = NULL;
+static ULONG                s_nReservedThreads      = 0;
+static ULONG                s_nReservedThreadsUsed  = 0;
+
+static void detour_free_threads(DetourThread *pHead, DetourThread *pReserved, ULONG nReserved)
+{
+    for (DetourThread *t = pHead; t != NULL;) {
+        DetourThread *n = t->pNext;
+        bool isReserved = pReserved != NULL &&
+            t >= pReserved && t < pReserved + nReserved;
+        if (!isReserved) {
+            delete t;
+        }
+        t = n;
+    }
+    delete[] pReserved;
+}
 
 //////////////////////////////////////////////////////////////////////////////
 //
@@ -1399,6 +1416,9 @@ _Benign_race_end_
     s_pPendingOperations = NULL;
     s_pPendingThreads = NULL;
     s_ppPendingError = NULL;
+    s_pReservedThreads = NULL;
+    s_nReservedThreads = 0;
+    s_nReservedThreadsUsed = 0;
 
     // Make sure the trampoline pages are writable.
     s_nPendingError = detour_writable_trampoline_regions();
@@ -1412,8 +1432,8 @@ LONG WINAPI DetourTransactionAbort()
         return ERROR_INVALID_OPERATION;
     }
 
-    // Restore all of the page permissions.
-    for (DetourOperation *o = s_pPendingOperations; o != NULL;) {
+    // Restore all of the page permissions without heap frees while threads are suspended.
+    for (DetourOperation *o = s_pPendingOperations; o != NULL; o = o->pNext) {
         // We don't care if this fails, because the code is still accessible.
         DWORD dwOld;
         VirtualProtect(o->pbTarget, o->pTrampoline->cbRestore,
@@ -1425,26 +1445,33 @@ LONG WINAPI DetourTransactionAbort()
                 o->pTrampoline = NULL;
             }
         }
+    }
 
+    // Make sure the trampoline pages are no longer writable before resuming threads.
+    detour_runnable_trampoline_regions();
+
+    DetourOperation *pOperations = s_pPendingOperations;
+    DetourThread *pThreads = s_pPendingThreads;
+    DetourThread *pReserved = s_pReservedThreads;
+    ULONG nReserved = s_nReservedThreads;
+    s_pPendingOperations = NULL;
+    s_pPendingThreads = NULL;
+    s_pReservedThreads = NULL;
+    s_nReservedThreads = 0;
+    s_nReservedThreadsUsed = 0;
+
+    // Resume every suspended thread before touching CRT heap deallocations.
+    for (DetourThread *t = pThreads; t != NULL; t = t->pNext) {
+        // There is nothing we can do if this fails.
+        ResumeThread(t->hThread);
+    }
+
+    for (DetourOperation *o = pOperations; o != NULL;) {
         DetourOperation *n = o->pNext;
         delete o;
         o = n;
     }
-    s_pPendingOperations = NULL;
-
-    // Make sure the trampoline pages are no longer writable.
-    detour_runnable_trampoline_regions();
-
-    // Resume any suspended threads.
-    for (DetourThread *t = s_pPendingThreads; t != NULL;) {
-        // There is nothing we can do if this fails.
-        ResumeThread(t->hThread);
-
-        DetourThread *n = t->pNext;
-        delete t;
-        t = n;
-    }
-    s_pPendingThreads = NULL;
+    detour_free_threads(pThreads, pReserved, nReserved);
     s_nPendingThreadId = 0;
 
     return NO_ERROR;
@@ -1697,9 +1724,9 @@ typedef ULONG_PTR DETOURS_EIP_TYPE;
 #undef DETOURS_EIP
     }
 
-    // Restore all of the page permissions and flush the icache.
+    // Restore all of the page permissions and flush the icache without heap frees while threads are suspended.
     HANDLE hProcess = GetCurrentProcess();
-    for (o = s_pPendingOperations; o != NULL;) {
+    for (o = s_pPendingOperations; o != NULL; o = o->pNext) {
         // We don't care if this fails, because the code is still accessible.
         DWORD dwOld;
         VirtualProtect(o->pbTarget, o->pTrampoline->cbRestore, o->dwPerm, &dwOld);
@@ -1710,31 +1737,38 @@ typedef ULONG_PTR DETOURS_EIP_TYPE;
             o->pTrampoline = NULL;
             freed = true;
         }
-
-        DetourOperation *n = o->pNext;
-        delete o;
-        o = n;
     }
+
+    // Make sure the trampoline pages are no longer writable before resuming threads.
+    detour_runnable_trampoline_regions();
+
+    DetourOperation *pOperations = s_pPendingOperations;
+    DetourThread *pThreads = s_pPendingThreads;
+    DetourThread *pReserved = s_pReservedThreads;
+    ULONG nReserved = s_nReservedThreads;
     s_pPendingOperations = NULL;
+    s_pPendingThreads = NULL;
+    s_pReservedThreads = NULL;
+    s_nReservedThreads = 0;
+    s_nReservedThreadsUsed = 0;
+
+    // Resume every suspended thread before touching CRT heap deallocations.
+    for (t = pThreads; t != NULL; t = t->pNext) {
+        // There is nothing we can do if this fails.
+        ResumeThread(t->hThread);
+    }
 
     // Free any trampoline regions that are now unused.
     if (freed && !s_fRetainRegions) {
         detour_free_unused_trampoline_regions();
     }
 
-    // Make sure the trampoline pages are no longer writable.
-    detour_runnable_trampoline_regions();
-
-    // Resume any suspended threads.
-    for (t = s_pPendingThreads; t != NULL;) {
-        // There is nothing we can do if this fails.
-        ResumeThread(t->hThread);
-
-        DetourThread *n = t->pNext;
-        delete t;
-        t = n;
+    for (o = pOperations; o != NULL;) {
+        DetourOperation *n = o->pNext;
+        delete o;
+        o = n;
     }
-    s_pPendingThreads = NULL;
+    detour_free_threads(pThreads, pReserved, nReserved);
     s_nPendingThreadId = 0;
 
     if (pppFailedPointer != NULL) {
@@ -1742,6 +1776,34 @@ typedef ULONG_PTR DETOURS_EIP_TYPE;
     }
 
     return s_nPendingError;
+}
+
+LONG WINAPI DetourReserveThreads(_In_ ULONG cThreads)
+{
+    if (s_nPendingThreadId != (LONG)GetCurrentThreadId()) {
+        return ERROR_INVALID_OPERATION;
+    }
+    if (s_nPendingError != NO_ERROR) {
+        return s_nPendingError;
+    }
+    if (s_pPendingThreads != NULL) {
+        return ERROR_INVALID_OPERATION;
+    }
+    delete[] s_pReservedThreads;
+    s_pReservedThreads = NULL;
+    s_nReservedThreads = 0;
+    s_nReservedThreadsUsed = 0;
+    if (cThreads == 0) {
+        return NO_ERROR;
+    }
+    s_pReservedThreads = new NOTHROW DetourThread[cThreads];
+    if (s_pReservedThreads == NULL) {
+        s_nPendingError = ERROR_NOT_ENOUGH_MEMORY;
+        s_ppPendingError = NULL;
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+    s_nReservedThreads = cThreads;
+    return NO_ERROR;
 }
 
 LONG WINAPI DetourUpdateThread(_In_ HANDLE hThread)
@@ -1758,12 +1820,25 @@ LONG WINAPI DetourUpdateThread(_In_ HANDLE hThread)
         return NO_ERROR;
     }
 
-    DetourThread *t = new NOTHROW DetourThread;
+    bool fromPool = false;
+    DetourThread *t = NULL;
+    if (s_pReservedThreads != NULL && s_nReservedThreadsUsed < s_nReservedThreads) {
+        t = &s_pReservedThreads[s_nReservedThreadsUsed++];
+        fromPool = true;
+    }
+    else {
+        t = new NOTHROW DetourThread;
+    }
     if (t == NULL) {
         error = ERROR_NOT_ENOUGH_MEMORY;
       fail:
         if (t != NULL) {
-            delete t;
+            if (fromPool) {
+                --s_nReservedThreadsUsed;
+            }
+            else {
+                delete t;
+            }
             t = NULL;
         }
         s_nPendingError = error;

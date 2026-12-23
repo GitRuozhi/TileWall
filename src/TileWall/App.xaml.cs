@@ -20,14 +20,32 @@ public partial class App : Application
         InitializeComponent();
         UnhandledException += (_, e) =>
         {
-            var message = e.Exception?.ToString() ?? e.Message;
-            if (_ownsInstance)
-            {
-                AppLog.Error("UnhandledXaml", message);
-                AppLog.Flush();
-            }
-            else Shell.AppLogSetup.WriteWindowsEventLogError($"TileWall startup: {message}");
+            var state = _lifetime?.DiagnosticStateSummary ?? "lifetime=uninitialized";
+            var message = $"state=({state}) {e.Exception?.ToString() ?? e.Message}";
+            ReportFatalCrash("UnhandledXaml", message);
         };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            var state = _lifetime?.DiagnosticStateSummary ?? "lifetime=uninitialized";
+            var detail = e.ExceptionObject is Exception ex ? ex.ToString() : e.ExceptionObject?.ToString() ?? "unknown";
+            ReportFatalCrash("UnhandledDomain", $"terminating={e.IsTerminating} state=({state}) {detail}");
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            var state = _lifetime?.DiagnosticStateSummary ?? "lifetime=uninitialized";
+            ReportFatalCrash("UnobservedTask", $"state=({state}) {e.Exception}");
+            e.SetObserved();
+        };
+    }
+
+    private void ReportFatalCrash(string category, string message)
+    {
+        if (_ownsInstance)
+        {
+            AppLog.Error(category, message);
+            AppLog.Flush();
+        }
+        else Shell.AppLogSetup.WriteWindowsEventLogError($"TileWall {category}: {message}");
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
@@ -67,7 +85,7 @@ public partial class App : Application
                 return;
             }
             _ownsInstance = true;
-            Shell.AppLogSetup.InitializeForCurrentProcess(_scope.LogRoot);
+            Shell.AppLogSetup.InitializeForCurrentProcess(_scope.LogRoot, isTestRoot: _scope.IsTest);
             _lifetime = new WallApplicationLifetime(_scope, gate, this);
             _ = _lifetime.StartAsync(_intent);
         }

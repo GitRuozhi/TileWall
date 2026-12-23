@@ -17,6 +17,7 @@ public sealed class PuzzleCanvasView : Canvas
 {
     private readonly List<WallMemberVisualFactory.ButtonInteraction> _interactions = [];
     private readonly List<(Border Band, TextBlock Title, double ViewportWidth)> _externalTitles = [];
+    private readonly List<TextBlock> _titleLabels = [];
     private readonly List<Action<bool, bool>> _partitionHover = [];
     private readonly List<Grid> _previewPartitions = [];
     private static readonly Windows.UI.ViewManagement.UISettings MotionSettings = new();
@@ -34,9 +35,6 @@ public sealed class PuzzleCanvasView : Canvas
     private DipRect[] _viewports = [];
     private DipRect[] _snappedViewports = [];
     private int? _hoveredPartition;
-    private string? _previewTargetTip;
-    private FrameworkElement? _previewTipRegion;
-    private string? _targetCommand;
     private double _rasterScale = 1;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _scrollTimer;
     private TextBlock? _scrollTitle;
@@ -73,18 +71,19 @@ public sealed class PuzzleCanvasView : Canvas
     public void SetScene(PuzzleMember member, PuzzleFrame? frame, WallMetrics metrics, double rasterScale,
         WallVisualStyle? visualStyle = null, bool? targetIsFolder = null)
     {
+        if (!double.IsFinite(rasterScale) || rasterScale <= 0) rasterScale = 1;
         var corners = WallCornerStyle.TileCorners(visualStyle ?? WallVisualStyle.Win10);
         StopTransientFeedback();
         Children.Clear();
         _interactions.Clear();
         _externalTitles.Clear();
+        _titleLabels.Clear();
         _partitionHover.Clear();
         _previewPartitions.Clear();
         FirstPreviewPartition = null;
         _planes.Clear();
         _transition = null;
         _member = member;
-        _targetCommand = null;
         _rasterScale = rasterScale;
         Width = member.LocalBounds.Width * metrics.Pitch - metrics.Gap;
         Height = member.LocalBounds.Height * metrics.Pitch - metrics.Gap;
@@ -130,6 +129,7 @@ public sealed class PuzzleCanvasView : Canvas
                     Visibility = RevealTitles ? Visibility.Visible : Visibility.Collapsed,
                     Padding = new Thickness(5, 2, 5, 2), IsHitTestVisible = false, Child = titleViewport };
                 content.Children.Add(band);
+                _titleLabels.Add(label);
                 if (ExternalInteraction) _externalTitles.Add((band, label, width - 10));
             }
             void SetTitleHover(bool hover)
@@ -152,7 +152,6 @@ public sealed class PuzzleCanvasView : Canvas
                 };
                 AutomationProperties.SetAutomationId(button, $"member-{member.Id}-partition-{index}");
                 AutomationProperties.SetName(button, title);
-                WallMemberVisualFactory.SetTargetTooltip(button, member);
                 _interactions.Add(WallMemberVisualFactory.ConfigureInteraction(button, content, content.CornerRadius, SetTitleHover));
                 part = button;
                 PartitionCreated?.Invoke(button, index);
@@ -162,7 +161,6 @@ public sealed class PuzzleCanvasView : Canvas
                 var showCue = WallMemberVisualFactory.ConfigurePreviewHover(content, content.CornerRadius);
                 _partitionHover.Add((hover, immediate) => { showCue(hover, immediate); SetTitleHover(hover); });
                 _previewPartitions.Add(content);
-                HoverTip.Set(content, _previewTargetTip, hoverRegion: _previewTipRegion, isTile: true);
             }
             SetLeft(part, x);
             SetTop(part, y);
@@ -191,21 +189,22 @@ public sealed class PuzzleCanvasView : Canvas
     internal WallMemberVisualFactory.ButtonInteraction? InteractionAt(Point point) =>
         PartitionAt(point) is { } index && index < _interactions.Count ? _interactions[index] : null;
 
-    internal void SetPreviewTargetTooltips(string? text, FrameworkElement? hoverRegion = null)
+    /// <summary>Updates the member shown by an existing preview scene without rebuilding partitions or controls.</summary>
+    internal bool UpdateMember(PuzzleMember member, bool? targetIsFolder = null)
     {
-        if (string.IsNullOrWhiteSpace(text)) text = null;
-        if (_previewTargetTip == text && _previewTipRegion == hoverRegion) return;
-        _previewTargetTip = text;
-        _previewTipRegion = hoverRegion;
-        foreach (var partition in _previewPartitions) HoverTip.Set(partition, text, hoverRegion: hoverRegion, isTile: true);
-    }
-
-    internal void SetTargetCommand(string? command)
-    {
-        if (!Interactive || _member is not { } member || _targetCommand == command) return;
-        _targetCommand = command;
-        foreach (var part in Children.OfType<Button>())
-            WallMemberVisualFactory.SetTargetTooltip(part, member, command);
+        if (_member is not { } previous) return false;
+        if (previous.LocalBounds.Size != member.LocalBounds.Size ||
+            !previous.Partitions.SequenceEqual(member.Partitions) ||
+            previous.Visual.ShowTitle != member.Visual.ShowTitle)
+            return false;
+        var title = WallMemberVisualFactory.ResolveTitle(member, targetIsFolder);
+        if (member.Visual.ShowTitle && !string.IsNullOrWhiteSpace(title) && _titleLabels.Count == 0)
+            return false;
+        _member = member;
+        foreach (var label in _titleLabels) label.Text = title;
+        foreach (var external in _externalTitles)
+            if (string.IsNullOrWhiteSpace(title)) external.Band.Visibility = Visibility.Collapsed;
+        return true;
     }
 
     public void UpdateFrame(PuzzleFrame? frame)

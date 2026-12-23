@@ -506,11 +506,15 @@ Fortfahren?</x:String>
   <x:String x:Key="Sidebar.Power">Ein/Aus</x:String>
   <x:String x:Key="Sidebar.AccountSettings">Kontoeinstellungen</x:String>
   <x:String x:Key="Sidebar.Lock">Sperren</x:String>
+  <x:String x:Key="Sidebar.ReturnToLogin">Zurück zum Anmeldebildschirm</x:String>
   <x:String x:Key="Sidebar.SignOut">Abmelden</x:String>
   <x:String x:Key="Sidebar.Sleep">Energie sparen</x:String>
   <x:String x:Key="Sidebar.Hibernate">Ruhezustand</x:String>
   <x:String x:Key="Sidebar.ShutDown">Herunterfahren</x:String>
   <x:String x:Key="Sidebar.Restart">Neu starten</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdate">Windows-Update öffnen</x:String>
+  <x:String x:Key="Sidebar.UpdateAvailable">Windows-Updates sind verfügbar</x:String>
+  <x:String x:Key="Sidebar.WindowsUpdateFailed">Windows-Update-Einstellungen konnten nicht geöffnet werden</x:String>
   <x:String x:Key="Sidebar.Unavailable">Diese Aktion wird nicht unterstützt oder ist für dieses Konto nicht verfügbar.</x:String>
   <x:String x:Key="Sidebar.OpenFailed">Windows-Verknüpfung kann nicht geöffnet werden: {0}</x:String>
   <x:String x:Key="Common.MinimumReached">Mindestwert {0} erreicht</x:String>

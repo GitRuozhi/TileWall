@@ -1661,7 +1661,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     }
     private void TraceImage(string message)
     {
-        if (_traceImages) AppLog.Warn("MemberEditorImage", $"{message} generation={_generation} revision={_sourceRevision} kind={_draft.Images.Kind} dirty={_sourceDirty} candidates={_candidates.Count} frame={_frame is not null}");
+        if (_traceImages || AppLog.IsTraceEnabled("MemberEditorImage")) AppLog.Trace("MemberEditorImage", $"{message} generation={_generation} revision={_sourceRevision} kind={_draft.Images.Kind} dirty={_sourceDirty} candidates={_candidates.Count} frame={_frame is not null}");
     }
     private void ShowOperationReminder(string message, FeedbackKind kind = FeedbackKind.Information)
     {

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         surface.CanLocateRecent = CanLocateRecentlyAdded;
         surface.MemberPinRequested += id => _ = PinMemberToWallAsync(id, origin);
         surface.MemberEditRequested += id => _ = EditMemberAsync(id, origin: origin);
-        surface.MemberRemoveRequested += id => BeginUnpinMembers([id], origin);
+        surface.MemberRemoveRequested += id => _ = BeginUnpinMembersAsync([id], origin);
         surface.MemberLocationRequested += id => ShowMemberLocation(id, origin);
         surface.MemberSizeRequested += (id, size) => ResizeMemberPreset(id, size, origin);
         surface.SecondaryCalendarRequested += (id, identifier) => ChangeSecondaryCalendar(id, identifier, origin);

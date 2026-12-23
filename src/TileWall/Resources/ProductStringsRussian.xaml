@@ -506,11 +506,15 @@
     <x:String x:Key="Sidebar.Power">Мощность</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Настройки аккаунта</x:String>
     <x:String x:Key="Sidebar.Lock">Замок</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Вернуться к экрану входа</x:String>
     <x:String x:Key="Sidebar.SignOut">Выход</x:String>
     <x:String x:Key="Sidebar.Sleep">Сон</x:String>
     <x:String x:Key="Sidebar.Hibernate">Гибернация</x:String>
     <x:String x:Key="Sidebar.ShutDown">Выключить</x:String>
     <x:String x:Key="Sidebar.Restart">Перезагрузка</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Открыть Центр обновления Windows</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Доступны обновления Windows</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Не удалось открыть параметры Центра обновления Windows</x:String>
     <x:String x:Key="Sidebar.Unavailable">Это действие не поддерживается или недоступно для этой учетной записи.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Не удалось открыть ярлык Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Минимальное значение {0} достигнуто</x:String>

@@ -209,7 +209,7 @@ public sealed partial class MainWindow : Window
             _windowClosing = true;
             _statusOverlay.TransientExpired -= RestoreStatusAfterTransient;
             _statusOverlay.Clear();
-            StopPersistenceAfterClose();
+            _closePersistenceTask = StopPersistenceAfterCloseAsync();
             DisposeNativeSizingPrototype();
             DisposeInteractionScheduling();
             _viewportTransition = null;
@@ -1457,8 +1457,8 @@ public sealed partial class MainWindow : Window
                 BackdropTrace.Write($"{message} generation={_snapshotGeneration}");
             return;
         }
-        if (!_traceInput) return;
-        AppLog.Warn("Phase2Input", message);
+        if (!_traceInput && !AppLog.IsTraceEnabled("Phase2Input")) return;
+        AppLog.Trace("Phase2Input", message);
         AppLog.Flush();
     }
 

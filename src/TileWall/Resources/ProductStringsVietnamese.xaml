@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Điện</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Thiết lập tài khoản</x:String>
     <x:String x:Key="Sidebar.Lock">Khoá</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Quay lại màn hình đăng nhập</x:String>
     <x:String x:Key="Sidebar.SignOut">Thoát ra</x:String>
     <x:String x:Key="Sidebar.Sleep">Ngủ đi.</x:String>
     <x:String x:Key="Sidebar.Hibernate">Ngủ</x:String>
     <x:String x:Key="Sidebar.ShutDown">Tắt máy đi.</x:String>
     <x:String x:Key="Sidebar.Restart">Khởi động lại</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Mở Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Có bản cập nhật Windows</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Không thể mở cài đặt Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Hành động này không được hỗ trợ hoặc không có sẵn cho tài khoản này.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Không thể mở đường tắt Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Đã đạt giá trị tối thiểu {0}</x:String>

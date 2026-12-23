@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Güç</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Hesap ayarları</x:String>
     <x:String x:Key="Sidebar.Lock">Kilitle</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Oturum açma ekranına dön</x:String>
     <x:String x:Key="Sidebar.SignOut">Oturumu kapat</x:String>
     <x:String x:Key="Sidebar.Sleep">Uyku.</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hazırda beklet</x:String>
     <x:String x:Key="Sidebar.ShutDown">Kapat</x:String>
     <x:String x:Key="Sidebar.Restart">Yeniden Başlat</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Windows Update'i aç</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Kullanılabilir Windows güncelleştirmeleri var</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Windows Update ayarları açılamadı</x:String>
     <x:String x:Key="Sidebar.Unavailable">Bu işlem desteklenmiyor veya bu hesap için kullanılamaz.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Windows kısayolunu açılamadı: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">En düşük değer {0}</x:String>

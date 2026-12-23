@@ -25,18 +25,18 @@ public sealed partial class WallImageService
         private ImageCandidateTrace(string kind, string? source, int width, int height)
         {
             _kind = kind; _source = source; _width = width; _height = height;
-            AppLog.Warn("ImageCandidatePerf", JsonSerializer.Serialize(new { id = _id, kind, source, width, height, stage = "begin" }));
+            AppLog.Trace("ImageCandidatePerf", JsonSerializer.Serialize(new { id = _id, kind, source, width, height, stage = "begin" }));
         }
         internal static ImageCandidateTrace? Start(string kind, string? source, int width, int height) =>
-            Environment.GetEnvironmentVariable("TILEWALL_PERF_DETAIL") == "1" ? new(kind, source, width, height) : null;
+            Environment.GetEnvironmentVariable("TILEWALL_PERF_DETAIL") == "1" || AppLog.IsTraceEnabled("ImageCandidatePerf") ? new(kind, source, width, height) : null;
         internal IDisposable Measure(string stage, string? key = null)
         {
-            AppLog.Warn("ImageCandidatePerf", JsonSerializer.Serialize(new { id = _id, stage, key, state = "enter" }));
+            AppLog.Trace("ImageCandidatePerf", JsonSerializer.Serialize(new { id = _id, stage, key, state = "enter" }));
             return new Stage(this, stage, key);
         }
-        internal void Mark(string stage, string detail) => AppLog.Warn("ImageCandidatePerf",
+        internal void Mark(string stage, string detail) => AppLog.Trace("ImageCandidatePerf",
             JsonSerializer.Serialize(new { id = _id, stage, detail }));
-        public void Dispose() => AppLog.Warn("ImageCandidatePerf", JsonSerializer.Serialize(new
+        public void Dispose() => AppLog.Trace("ImageCandidatePerf", JsonSerializer.Serialize(new
         {
             id = _id, kind = _kind, source = _source, width = _width, height = _height,
             stage = "end", totalMs = Stopwatch.GetElapsedTime(_started).TotalMilliseconds, stagesMs = _stages,
@@ -48,7 +48,7 @@ public sealed partial class WallImageService
             {
                 var elapsedMs = Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
                 owner._stages[stage] = owner._stages.GetValueOrDefault(stage) + elapsedMs;
-                AppLog.Warn("ImageCandidatePerf", JsonSerializer.Serialize(new { id = owner._id, stage, key, state = "leave", elapsedMs }));
+                AppLog.Trace("ImageCandidatePerf", JsonSerializer.Serialize(new { id = owner._id, stage, key, state = "leave", elapsedMs }));
             }
         }
     }
@@ -57,8 +57,8 @@ public sealed partial class WallImageService
     // decode work, not presentation latency; no per-frame logging in the hot path.
     internal void TraceImageWork(string stage)
     {
-        if (Environment.GetEnvironmentVariable("TILEWALL_PERF") != "1") return;
-        AppLog.Warn("ImagePreparationPerf", JsonSerializer.Serialize(new
+        if (!AppLog.IsTraceEnabled("ImagePreparationPerf")) return;
+        AppLog.Trace("ImagePreparationPerf", JsonSerializer.Serialize(new
         {
             stage, automaticSourceObservations = Interlocked.Read(ref _automaticSourceObservations),
             resourceStampRequests = Interlocked.Read(ref _resourceStampRequests),

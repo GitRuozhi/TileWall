@@ -171,6 +171,18 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
 
     public Task StartAsync(StartupIntent intent) => _startup ??= StartCoreAsync(intent);
 
+    internal string DiagnosticStateSummary
+    {
+        get
+        {
+            var started = System.Threading.Volatile.Read(ref _started);
+            var exiting = System.Threading.Volatile.Read(ref _exitPending);
+            var tearingDown = System.Threading.Volatile.Read(ref _tearingDown);
+            var modal = _window.ModalActiveSnapshot;
+            return $"started={started} exiting={exiting} tearingDown={tearingDown} modal={modal}";
+        }
+    }
+
     private async Task StartCoreAsync(StartupIntent intent)
     {
         try
@@ -277,10 +289,21 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _show.Request(trigger);
     }
 
-    private async void OpenSettings() => await OpenLaunchPageAsync(LaunchAction.Settings);
+    private void OpenSettings() => ObserveTask(OpenLaunchPageAsync(LaunchAction.Settings), "OpenSettings");
 
-    private async void OpenSettingsFromWall(SecondaryWallWindow? origin) =>
-        await OpenLaunchPageAsync(LaunchAction.Settings, origin);
+    private void OpenSettingsFromWall(SecondaryWallWindow? origin) =>
+        ObserveTask(OpenLaunchPageAsync(LaunchAction.Settings, origin), "OpenSettings");
+
+    private static void ObserveTask(Task task, string category)
+    {
+        _ = ObserveAsync(task, category);
+
+        static async Task ObserveAsync(Task pending, string scope)
+        {
+            try { await pending; }
+            catch (Exception ex) { AppLog.Error(scope, ex.ToString()); }
+        }
+    }
 
     private void QueueWindowsStartInvitation()
     {

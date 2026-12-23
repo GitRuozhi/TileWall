@@ -14,13 +14,13 @@ public sealed class RunLoginStartupTests
     }
 
     [Fact]
-    public void EnableWritesQuotedExecutableAndBackgroundArgumentThenReadsRegistryTruth()
+    public void EnableWritesQuotedExecutableAndTrayArgumentThenReadsRegistryTruth()
     {
         var store = new FakeRunKeyStore();
         var login = new RunLoginStartup(store);
         Assert.False(login.Read().Enabled);
         Assert.Equal(new RunLoginState(true), login.Set(true, Exe));
-        Assert.Equal($"\"{Exe}\" --background", store.Value);
+        Assert.Equal($"\"{Exe}\" --tray", store.Value);
         Assert.True(login.Read().Enabled);
     }
 
@@ -31,7 +31,28 @@ public sealed class RunLoginStartupTests
         var login = new RunLoginStartup(store);
         var root = @"C:\Temp\tilewall-test";
         Assert.True(login.Set(true, Exe, root).Enabled);
-        Assert.Equal($"\"{Exe}\" --background --test-root \"{root}\"", store.Value);
+        Assert.Equal($"\"{Exe}\" --tray --test-root \"{root}\"", store.Value);
+    }
+
+    [Fact]
+    public void LegacyBackgroundCommandIsRepairedWithoutLosingTestRoot()
+    {
+        var store = new FakeRunKeyStore { Value = $"\"{Exe}\" --background --test-root \"C:\\Temp\\tilewall-test\"" };
+        var result = new RunLoginStartup(store).RepairLegacyBackgroundCommand(Exe);
+        Assert.True(result.Enabled);
+        Assert.Equal($"\"{Exe}\" --tray --test-root \"C:\\Temp\\tilewall-test\"", store.Value);
+    }
+
+    [Fact]
+    public void RepairLeavesAnotherExecutableOrCurrentCommandUntouched()
+    {
+        var other = new FakeRunKeyStore { Value = $"\"C:\\Apps\\Other\\TileWall.exe\" --background" };
+        Assert.True(new RunLoginStartup(other).RepairLegacyBackgroundCommand(Exe).Enabled);
+        Assert.Equal($"\"C:\\Apps\\Other\\TileWall.exe\" --background", other.Value);
+
+        var current = new FakeRunKeyStore { Value = $"\"{Exe}\" --tray" };
+        Assert.True(new RunLoginStartup(current).RepairLegacyBackgroundCommand(Exe).Enabled);
+        Assert.Equal($"\"{Exe}\" --tray", current.Value);
     }
 
     [Fact]

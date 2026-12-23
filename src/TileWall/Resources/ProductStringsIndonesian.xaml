@@ -502,11 +502,15 @@
     <x:String x:Key="Sidebar.Power">Daya</x:String>
     <x:String x:Key="Sidebar.AccountSettings">Pengaturan akun</x:String>
     <x:String x:Key="Sidebar.Lock">Kunci</x:String>
+    <x:String x:Key="Sidebar.ReturnToLogin">Kembali ke layar masuk</x:String>
     <x:String x:Key="Sidebar.SignOut">Keluar dari akun</x:String>
     <x:String x:Key="Sidebar.Sleep">Tidur</x:String>
     <x:String x:Key="Sidebar.Hibernate">Hibernasi</x:String>
     <x:String x:Key="Sidebar.ShutDown">Matikan</x:String>
     <x:String x:Key="Sidebar.Restart">Mulai ulang</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdate">Buka Windows Update</x:String>
+    <x:String x:Key="Sidebar.UpdateAvailable">Pembaruan Windows tersedia</x:String>
+    <x:String x:Key="Sidebar.WindowsUpdateFailed">Tidak dapat membuka pengaturan Windows Update</x:String>
     <x:String x:Key="Sidebar.Unavailable">Aksi ini tidak didukung atau tidak tersedia untuk akun ini.</x:String>
     <x:String x:Key="Sidebar.OpenFailed">Tidak dapat membuka jalan pintas Windows: {0}</x:String>
     <x:String x:Key="Common.MinimumReached">Nilai minimum {0} telah dicapai</x:String>

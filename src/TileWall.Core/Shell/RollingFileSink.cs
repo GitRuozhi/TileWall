@@ -513,6 +513,7 @@ public sealed class RollingFileSink : ILogSink, IDisposable
         {
             AppLogLevel.Error => "ERROR",
             AppLogLevel.Warn => "WARN ",
+            AppLogLevel.Trace => "TRACE",
             _ => "INFO ",
         };
         var message = entry.Message
