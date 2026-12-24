@@ -6,6 +6,7 @@ public static class AutoGroupRules
 {
     public const int DefaultRecentlyUsedRows = 2;
     public const int DefaultRecentlyAddedRows = 1;
+    public const int DefaultFolderRows = 4;
     public const int MaxRows = 8;
     public const int DefaultRecentlyAddedDays = 7;
     public const int MaxRecentlyAddedDays = 30;

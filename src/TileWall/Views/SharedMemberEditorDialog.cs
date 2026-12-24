@@ -24,6 +24,8 @@ namespace TileWall.Views;
 /// <summary>One property/layout draft and one save transaction for ordinary tiles and puzzles.</summary>
 internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
 {
+    private const double FourIconGroupWidth = 140;
+
     internal static IReadOnlyList<(TileSizePreset Preset, string Glyph)> TilePresets { get; } =
         [(TileSizePreset.Small, ActionIcon.PresetSmall), (TileSizePreset.Medium, ActionIcon.PresetMedium),
          (TileSizePreset.Wide, ActionIcon.PresetWide), (TileSizePreset.Large, ActionIcon.PresetLarge)];
@@ -67,8 +69,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private readonly IntegerStepper _width = new() { Minimum = 1, Maximum = 8 }, _height = new() { Minimum = 1, Maximum = 256 };
     private readonly NumberBox _transparencyInput = CreateTransparencyInput();
     private readonly Slider _transparency = CreateTransparencySlider();
-    private readonly Button _autoTitle = new(), _targetBrowse = new(), _targetConfirm = new(), _titleConfirm = new(), _undo = new(), _redo = new();
-    private readonly ToggleButton _followExecutableIcon = new();
+    private readonly Button _autoTitle = new(), _targetBrowse = new(), _targetConfirm = new(), _titleConfirm = new(), _resetTransparency = new(), _undo = new(), _redo = new();
     private readonly ToggleButton _draw = new(), _erase = new();
     private readonly List<(ToggleButton Button, string Key, string Glyph)> _actions = [];
     private readonly List<(ToggleButton Button, string Key, int Width, int Height)> _puzzlePresetActions = [];
@@ -140,6 +141,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private long _targetRecognitionRevision;
     private TargetImageSourceResult? _verifiedRecognition;
     private PreparedMediaAsset? _preparedSourceAsset;
+    private PreparedMediaAsset? _preparedLightSourceAsset;
     private PreparedAutomaticIconSeries? _preparedAutomaticSeries;
     private AutomaticIconSeries? _previewIconSeries;
     private string? _galleryVersion;
@@ -173,7 +175,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         PreparedAutomaticIconSeries? initialAutomaticSeries = null, bool isNew = false,
         (LinkFields? Link, string? Url, string Sha256)? managedEntry = null, int defaultIconFitPercent = 100,
         bool showUnavailableControls = false, Func<double>? wallRasterizationScale = null, WallSettings? creationSettings = null,
-        string? detailField = null, PreparedMediaAsset? initialSourceAsset = null, string? originalArguments = null)
+        string? detailField = null, PreparedMediaAsset? initialSourceAsset = null, string? originalArguments = null,
+        PreparedMediaAsset? initialLightSourceAsset = null)
     {
         if (original is not (TileMember or PuzzleMember)) throw new ArgumentException("A tile or puzzle is required.", nameof(original));
         _owner = owner; _original = original; _draft = original; _images = images; _isNew = isNew;
@@ -185,7 +188,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _wallRasterizationScale = wallRasterizationScale;
         _showUnavailableControls = showUnavailableControls;
         _frame = initialFrame;
+        if (initialFrame is not null && original.Images.Kind == MemberImageSourceKind.Single)
+            _previewPath = initialFrame.CanonicalPath ?? original.Images.Path;
         _preparedSourceAsset = initialSourceAsset;
+        _preparedLightSourceAsset = initialLightSourceAsset;
         _preparedAutomaticSeries = initialAutomaticSeries;
         _previewIconSeries = initialAutomaticSeries?.Series ?? original.Images.IconSeries;
         _managedEntryPath = managedEntryPath; _links = links; _save = save;
@@ -223,28 +229,17 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         var titleValue = FieldRow(_autoTitle, _title, _titleConfirm);
         _targetBrowse.Click += (_, _) => RunFieldInput(PickTargetAsync());
         var targetValue = FieldRow(_targetBrowse, _target, _targetConfirm);
-        var sourceValue = new Grid { ColumnSpacing = 8 };
-        sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        sourceValue.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        sourceValue.Children.Add(_source); Grid.SetColumn(_sourcePath, 1); sourceValue.Children.Add(_sourcePath);
-        Grid.SetColumn(_followExecutableIcon, 2); sourceValue.Children.Add(_followExecutableIcon);
-        Id(_followExecutableIcon, "follow-executable-icon");
-        _followExecutableIcon.Click += (_, _) => RunFieldInput(SelectExecutableIconAsync());
         _sourcePath.VerticalAlignment = VerticalAlignment.Center;
-        var right = Form();
-        if (detailField is null)
-        {
-            AddRow(right, "Editor.Target", targetValue);
-            AddRow(right, "Editor.Title", titleValue);
-            AddRow(right, "Editor.Foreground", sourceValue);
-            AddRow(right, "Tile.Background", _background);
-            AddRow(right, "Editor.Opacity", TransparencyRow(_transparencyInput, _transparency));
-            AddRow(right, "Editor.Interval", _interval);
-        }
+        var sourceValue = AppearanceActionRow(_source, _sourcePath);
 
-        var tools = Form();
-        var shapeActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // Card 01: 类型
+        var typeForm = Form();
+        var typeRow = AddRow(typeForm, "Editor.Type", _memberType);
+        var typeCard = VisualStyles.Card(typeForm);
+
+        // Card 02: 目标、标题、拼图编辑、磁贴大小、拼图预设、宽、高
+        var targetAndGeometry = Form();
+        var shapeActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         _undo.Click += (_, _) => { _preview.FinishGesture(notifyCompleted: false); if (_layout?.Undo() == true) LayoutChanged(); };
         _redo.Click += (_, _) => { _preview.FinishGesture(notifyCompleted: false); if (_layout?.Redo() == true) LayoutChanged(); };
         shapeActions.Children.Add(_undo); shapeActions.Children.Add(_redo); shapeActions.Children.Add(_draw); shapeActions.Children.Add(_erase);
@@ -258,8 +253,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _preview.StrokeCompleted += () => { _layout?.EndStroke(); RefreshFields(); };
         _preview.StrokeCanceled += () => { if (_layout?.CancelStroke() == true) LayoutChanged(); };
         _preview.StrokeRejected += outcome => { if (outcome == StrokeOutcome.SizeLimit) ShowOperationReminder(T("Layout.PartitionSizeLimit"), FeedbackKind.Failure); };
-        AddRow(tools, "Editor.PuzzleTools", shapeActions);
-        var presets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _preview.SlotSelected += OnPreviewSlotSelected;
+        _preview.CanEditImageDisplay = EnsureManualAppearanceOrPrompt;
+
+        var presets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (preset, glyph) in TilePresets)
         {
             var bounds = MemberSizeRules.TileBounds(preset);
@@ -267,25 +264,39 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             _presets.Add((button, bounds.Width, bounds.Height, false));
             presets.Children.Add(button);
         }
-        AddRow(tools, "Editor.TileSize", presets);
-        var puzzlePresets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var puzzlePresets = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (key, width, height) in new[] { ("Editor.PuzzleDefault", 4, 4),
             ("Editor.PuzzleWide", 6, 4), ("Editor.PuzzleTall", 4, 6) })
         {
             var button = PuzzlePreset(key, width, height, () => SetPuzzlePreset(width, height));
             _presets.Add((button, width, height, true)); puzzlePresets.Children.Add(button);
         }
-        AddRow(tools, "Editor.PuzzlePreset", puzzlePresets);
         _width.HorizontalAlignment = _height.HorizontalAlignment = HorizontalAlignment.Left;
-        AddRow(tools, "Editor.Width", _width); AddRow(tools, "Editor.Height", _height);
-        var imageActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (detailField is null)
+        {
+            AddRow(targetAndGeometry, "Editor.Target", targetValue);
+            AddRow(targetAndGeometry, "Editor.Title", titleValue);
+            AddRow(targetAndGeometry, "Editor.PuzzleTools", shapeActions);
+            AddRow(targetAndGeometry, "Editor.TileSize", presets);
+            AddRow(targetAndGeometry, "Editor.PuzzlePreset", puzzlePresets);
+            AddRow(targetAndGeometry, "Editor.Width", _width);
+            AddRow(targetAndGeometry, "Editor.Height", _height);
+        }
+
+        // Card 03: 外观与画面（自动外观、契合度、前景、后景、响应模式、图标来源）
+        var imageActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var (mode, key, glyph) in ImageModes)
         {
             var button = new ToggleButton(); ActionIcon.SetIcon(button, T(key), glyph);
             _imageActions.Add((button, key, mode)); button.Click += (_, _) => SetDisplayMode(mode); imageActions.Children.Add(button);
         }
-        AddRow(tools, "Editor.ImageFit", imageActions);
-        AddRow(tools, "Editor.ImageRatio", ImageRatioRow(_imageRatio));
+        var appearanceCard = BuildAppearanceCard(
+            AppearanceActionRow(imageActions, ImageRatioRow(_imageRatio)),
+            sourceValue,
+            AppearanceActionRow(_background, BuildHoverTransparencyControl()),
+            includeMaterialRows: detailField is null);
+
+        // Card 05: 相册 + 轮换间隔
         _thumbnails.Content = _thumbnailStrip;
         _galleryCountBadge.Child = _galleryCount;
         _thumbnails.SizeChanged += (_, _) =>
@@ -306,6 +317,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         gallery.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         gallery.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         gallery.Children.Add(thumbnailViewport); Grid.SetRow(_galleryScrollBar, 1); gallery.Children.Add(_galleryScrollBar);
+        var galleryBody = new StackPanel { Spacing = 10 };
+        galleryBody.Children.Add(gallery);
+        var intervalForm = Form();
+        AddRow(intervalForm, "Editor.Interval", _interval, watchAvailability: false);
+        galleryBody.Children.Add(intervalForm);
+        var galleryCard = VisualStyles.Card(galleryBody); galleryCard.Padding = new Thickness(12, 8, 12, 8);
+
         var cards = new StackPanel { Spacing = 12 };
         AutomationProperties.SetAutomationId(_memberType, "member-editor-type");
         ActionIcon.SetTip(_memberType, T(_isNew ? "Editor.TypeHelp" : "Editor.ExistingType"));
@@ -314,14 +332,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             if (!_refreshing && _memberType.SelectedIndex is 0 or 1)
                 ChangeType(_memberType.SelectedIndex == 1);
         };
-        var typeForm = Form();
-        var typeRow = AddRow(typeForm, "Editor.Type", _memberType);
-        var typeCard = VisualStyles.Card(typeForm);
-        if (detailField is null) cards.Children.Add(typeCard);
-        cards.Children.Add(VisualStyles.Card(right));
-        if (detailField is null) cards.Children.Add(VisualStyles.Card(tools));
-        var galleryCard = VisualStyles.Card(gallery); galleryCard.Padding = new Thickness(12, 6, 12, 6);
-        if (detailField is null) cards.Children.Add(galleryCard);
+        if (detailField is null)
+        {
+            cards.Children.Add(typeCard);
+            cards.Children.Add(VisualStyles.Card(targetAndGeometry));
+            cards.Children.Add(appearanceCard);
+            cards.Children.Add(galleryCard);
+        }
         if (!_showUnavailableControls)
         {
             void UpdateTypeCard() => typeCard.Visibility = typeRow.Visibility;
@@ -335,6 +352,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (detailField is null)
             viewport.Children.Add(new FeedbackHost(_status, _operationStatus));
         var page = VisualStyles.ResizablePreviewPage(viewport, cards, 780, _saveButton, _cancelButton);
+        page.ActualThemeChanged += (_, _) =>
+        {
+            if (_closed || _previewClosing) return;
+            RefreshAppearanceCard();
+            if (_draft.Images.IsResponsiveEnabled)
+                _pending = LoadPreviewAsync();
+        };
         DialogActionFeedback.Attach(page, message => ShowOperationReminder(message), () => T("Common.ActionUnavailable"));
         page.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         { if (e.Key == Windows.System.VirtualKey.Escape && _preview.IsGestureActive) { _preview.CancelGesture(); e.Handled = true; } }), true);
@@ -346,7 +370,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _cancelButton.Click += (_, _) => RequestDismiss();
         Id(_saveButton, "save"); Id(_cancelButton, "cancel"); Id(_status, "status");
         Id(_dialog, "dialog"); Id(_title, "title"); Id(_target, "target"); Id(_width, "width"); Id(_height, "height"); Id(_source, "source");
-        Id(_background, "background"); Id(_transparencyInput, "transparency-input"); Id(_transparency, "transparency"); Id(_interval, "interval"); Id(_preview, "preview"); Id(_thumbnails, "thumbnails");
+        Id(_background, "background"); Id(_resetTransparency, "transparency-reset"); Id(_transparencyInput, "transparency-input"); Id(_transparency, "transparency"); Id(_interval, "interval"); Id(_preview, "preview"); Id(_thumbnails, "thumbnails");
         Id(_autoTitle, "auto-title"); Id(_targetBrowse, "target-browse"); Id(_undo, "undo"); Id(_redo, "redo"); Id(_draw, "draw"); Id(_erase, "erase");
         Id(_sourcePath, "source-path"); Id(_imageRatio, "image-ratio"); Id(_galleryCount, "gallery-count");
         Id(_targetConfirm, "target-confirm"); Id(_titleConfirm, "title-confirm");
@@ -379,7 +403,19 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _source.SelectionChanged += (_, _) =>
         {
             if (_refreshing) return;
-            var kind = (MemberImageSourceKind)_source.SelectedIndex;
+            if (!EnsureManualAppearanceOrPrompt()) { RefreshFields(); return; }
+            var kind = ManualSourceKindFromIndex(_source.SelectedIndex);
+            if (kind == MemberImageSourceKind.Automatic && _draft is PuzzleMember)
+            {
+                RefreshFields();
+                return;
+            }
+            if (kind == MemberImageSourceKind.Automatic &&
+                _draft.Images.Kind == MemberImageSourceKind.Automatic &&
+                _draft.Images.IconSource != IconSourcePreference.None)
+            {
+                return;
+            }
             if (kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder)
             {
                 RunFieldInput(PickSourceAsync(kind));
@@ -394,8 +430,11 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _background.SelectionChanged += (_, _) =>
         {
             if (_refreshing) return;
-            if (_background.SelectedIndex == (int)MemberBackgroundMode.Color &&
-                _draft.Visual.BackgroundMode == MemberBackgroundMode.Color)
+            if (!EnsureManualAppearanceOrPrompt()) { RefreshFields(); return; }
+            if (_backgroundPicker.SelectedMode is not { } mode) return;
+            var currentEffectiveMode = _draft.Visual.BackgroundMode == MemberBackgroundMode.Default
+                ? MemberBackgroundMode.Color : _draft.Visual.BackgroundMode;
+            if (mode == MemberBackgroundMode.Color && currentEffectiveMode == MemberBackgroundMode.Color)
             {
                 _backgroundPicker.ShowColorPicker();
                 return;
@@ -403,8 +442,39 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             _backgroundExplicit = true;
             _appearanceRevision++;
             var neededBlur = _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur;
-            _draft = _draft with { Visual = _draft.Visual with { BackgroundMode = (MemberBackgroundMode)_background.SelectedIndex,
-                BackgroundColor = _background.SelectedIndex == (int)MemberBackgroundMode.Color ? MemberBackgroundPicker.ColorText(_color.Color) : _draft.Visual.BackgroundColor } };
+            var colorHex = MemberBackgroundPicker.ColorText(_color.Color);
+            var nextImages = _draft.Images with { AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance };
+            var nextVisual = _draft.Visual with
+            {
+                BackgroundMode = mode,
+                BackgroundColor = mode == MemberBackgroundMode.Color
+                    ? (_draft.Visual.BackgroundMode == MemberBackgroundMode.Color ? _draft.Visual.BackgroundColor ?? colorHex : colorHex)
+                    : _draft.Visual.BackgroundColor,
+            };
+            if (mode == MemberBackgroundMode.Color)
+            {
+                if (IsEditingLightSlot)
+                {
+                    var light = nextImages.GetVariant(SlotLight) ?? new AppearanceVariant();
+                    nextImages = nextImages.WithVariant(SlotLight, light with { BackgroundColor = light.BackgroundColor ?? colorHex });
+                }
+                else if (IsEditingDarkSlotOnly)
+                {
+                    var light = nextImages.GetVariant(SlotLight);
+                    if (string.IsNullOrWhiteSpace(light?.BackgroundColor))
+                        nextImages = nextImages.WithVariant(SlotLight, (light ?? new AppearanceVariant()) with
+                        {
+                            BackgroundColor = _draft.Visual.BackgroundMode == MemberBackgroundMode.Color && _draft.Visual.BackgroundColor is not null
+                                ? _draft.Visual.BackgroundColor
+                                : MemberBackgroundRules.DefaultLightColor,
+                        });
+                }
+                else if (nextImages.GetVariant(SlotLight) is { } existingLight && !string.IsNullOrWhiteSpace(existingLight.BackgroundColor))
+                {
+                    nextImages = nextImages.WithVariant(SlotLight, existingLight with { BackgroundColor = null });
+                }
+            }
+            _draft = _draft with { Visual = nextVisual, Images = nextImages };
             var needsBlur = _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur;
             Changed(); RefreshFields();
             // The first folder enumeration owns this generation. Cancelling it
@@ -412,8 +482,16 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             // that enumeration loads the preview and thumbnails when it returns.
             if (neededBlur != needsBlur && !_enumeratingCandidates)
             {
-                CancelRequest();
-                _pending = LoadPreviewAsync();
+                if (needsBlur && _frame is { BlurredUnderfill: null } retained && FrameCoversDraftDemand(retained))
+                {
+                    CancelRequest();
+                    _pending = EnsureAutomaticPreviewBlurAsync(retained);
+                }
+                else if (needsBlur && _frame?.BlurredUnderfill is null)
+                {
+                    CancelRequest();
+                    _pending = LoadPreviewAsync();
+                }
                 RestartThumbnailBatch();
             }
             if (_draft.Visual.BackgroundMode == MemberBackgroundMode.Color) _backgroundPicker.ShowColorPicker();
@@ -421,16 +499,18 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _color.ColorChanged += color =>
         {
             if (_refreshing) return;
+            if (!EnsureManualAppearanceOrPrompt()) { RefreshFields(); return; }
             _backgroundExplicit = true;
             _appearanceRevision++;
-            _draft = _draft with { Visual = _draft.Visual with { BackgroundColor = MemberBackgroundPicker.ColorText(color) } };
+            ApplySlotBackgroundColor(color);
             Changed();
             RefreshPreview();
         };
+        _resetTransparency.Click += (_, _) => SetTransparency(50);
         _transparencyInput.ValueChanged += (_, e) => { if (!_refreshing && !double.IsNaN(e.NewValue)) SetTransparency(e.NewValue); };
         _transparency.ValueChanged += (_, e) => { if (!_refreshing) SetTransparency(e.NewValue); };
         _interval.SelectionChanged += (_, _) => { if (!_refreshing && _interval.SelectedIndex >= 0) { _draft = _draft with { RotationInterval = _intervals[_interval.SelectedIndex] }; Changed(); } };
-        _preview.DisplayChanged += display => { _displayExplicit = true; _automaticFitRequested = false; _ratioDirty = false; _draft = _draft with { ImageDisplay = display }; Changed(); RefreshPreview(); EnsurePreviewQuality(); };
+        _preview.DisplayChanged += display => { _displayExplicit = true; _automaticFitRequested = false; _ratioDirty = false; _draft = _draft with { ImageDisplay = display, Images = _draft.Images with { AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance } }; Changed(); RefreshPreview(); EnsurePreviewQuality(); };
         _preview.GestureCompleted += EnsurePreviewQuality;
         _dialog.Closing += (_, e) =>
         {
@@ -453,9 +533,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                 _previewClosing = !e.Cancel;
                 if (_previewClosing)
                 {
+                    CloseTransparencyPopup();
                     _targetFeedbackFrame?.TrySetResult();
                     StopPreviewAnimation();
-                    CancelRequest(); CancelThumbnailRequests();
+                    CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests();
                     _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
                 }
             }
@@ -472,8 +553,18 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         };
         if (detailField is not null)
         {
-            EmbeddedContent = detailField switch { "Editor.Target" => targetValue, "Editor.Title" => titleValue, _ => sourceValue };
-            if (detailField == "Editor.Foreground") EmbeddedSupplement = galleryCard;
+            if (detailField == "Editor.Foreground")
+            {
+                EmbeddedContent = sourceValue;
+                var supplement = new StackPanel { Spacing = 8 };
+                supplement.Children.Add(appearanceCard);
+                supplement.Children.Add(galleryCard);
+                EmbeddedSupplement = supplement;
+            }
+            else
+            {
+                EmbeddedContent = detailField switch { "Editor.Target" => targetValue, _ => titleValue };
+            }
             EmbeddedContent.Loaded += (_, _) =>
             {
                 if (_closed) return;
@@ -497,9 +588,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     {
         _closed = true;
         _previewClosing = true;
+        CloseTransparencyPopup();
         ObservePreviewRoot(null);
         _targetFeedbackFrame?.TrySetResult();
-        CancelRequest(); CancelThumbnailRequests(); _status.Clear(); _operationStatus.Clear();
+        CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); _status.Clear(); _operationStatus.Clear();
         try { await Task.WhenAll(_pendingOperations.Append(_pickerPending).Append(_embeddedEdit)); }
         catch (OperationCanceledException) { }
     }
@@ -540,10 +632,11 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         finally
         {
             _closed = true;
+            CloseTransparencyPopup();
             _targetFeedbackFrame?.TrySetResult();
             ObservePreviewRoot(null);
             StopObservingPreviewAnimations();
-            CancelRequest(); CancelThumbnailRequests(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
+            CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
             // Replaced previews, source confirmations and thumbnail batches still
             // own UI continuations. Keep this page alive until all have returned.
             try { await Task.WhenAll(_pendingOperations.Append(_pickerPending)); }
@@ -653,21 +746,26 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             ActionIcon.SetTip(button, T(key)); AutomationProperties.SetName(button, T(key));
         }
         AutomationProperties.SetName(_galleryScrollBar, T("Editor.Gallery"));
-        ActionIcon.SetTip(_galleryScrollBar, T("Editor.Gallery"));
         foreach (var (button, key, _) in _imageActions) { ActionIcon.SetTip(button, T(key)); AutomationProperties.SetName(button, T(key)); }
         ActionIcon.SetIcon(_autoTitle, T("Editor.AutoTitle"), ActionIcon.Reset); ActionIcon.SetIcon(_targetBrowse, T("Entry.Browse"), ActionIcon.OpenFolderHorizontal);
+        ActionIcon.SetIcon(_resetTransparency, T("Editor.ResetOpacity"), ActionIcon.Reset);
         ActionIcon.SetIcon(_targetConfirm, T("Editor.ConfirmTarget"), ActionIcon.Confirm); ActionIcon.SetIcon(_titleConfirm, T("Editor.ConfirmTitle"), ActionIcon.Confirm);
         ActionIcon.SetIcon(_undo, T("Layout.Undo"), ActionIcon.Undo); ActionIcon.SetIcon(_redo, T("Layout.Redo"), ActionIcon.Redo);
         ActionIcon.SetIcon(_draw, T("Layout.Draw"), ActionIcon.Draw); ActionIcon.SetIcon(_erase, T("Layout.Erase"), ActionIcon.Erase);
+        ActionIcon.SetTip(_target, T("Editor.TargetHint"));
+        ActionIcon.SetTip(_title, T("Editor.TitleHint"));
+        AutomationProperties.SetName(_transparencyInput, T("Editor.Opacity"));
+        AutomationProperties.SetHelpText(_transparencyInput, T("Editor.OpacityHint"));
+        AutomationProperties.SetName(_transparency, T("Editor.Opacity"));
         SetForegroundNames(_source);
-        ActionIcon.SetIcon(_followExecutableIcon, T("Editor.FollowExecutableIcon"), ActionIcon.Link);
+        RefreshAppearanceStrings();
         _backgroundPicker.RefreshStrings();
         var componentType = T("Editor.TypeComponent");
         _memberType.SetItems(new[] { T("Editor.TypeTile"), T("Editor.TypePuzzle"), componentType.Split(['(', '（'])[0].TrimEnd() },
             showLabels: true, notifyOnReselect: false, iconFactoryIndex: 1, iconFactory: CreatePuzzleTypeIcon);
         if (_memberType.Children[2] is ToggleButton componentTypeButton)
         {
-            ActionIcon.SetTip(componentTypeButton, componentType);
+            ActionIcon.SetTip(componentTypeButton, T("Editor.ComponentUnavailable"));
             AutomationProperties.SetName(componentTypeButton, componentType);
         }
         _width.SetNames(T("Editor.Width"), T("Layout.RemoveColumn"), T("Layout.AddColumn"));
@@ -692,17 +790,36 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (!_titleDirty) _title.Text = WallMemberVisualFactory.ResolveTitle(_draft, _foregroundActivated ? null : false);
         if (!_targetDirty) _target.Text = LaunchCommandText.Format(_draft.TargetInput, _targetArguments);
         _width.Value = _draft.LocalBounds.Width; _height.Value = _draft.LocalBounds.Height;
-        _source.SelectedIndex = _draft.Images.Kind == MemberImageSourceKind.None ? -1 : (int)_draft.Images.Kind;
-        _followExecutableIcon.IsChecked = _draft.Images.FollowedIcon?.Kind == FollowedIconKind.Executable;
-        _followExecutableIcon.IsEnabled = !_targetDirty && !_confirmingTarget && !_pickerBusy && !_saving &&
-            ExecutableIconTarget() is not null;
-        _followExecutableIcon.Visibility = _showUnavailableControls || _followExecutableIcon.IsEnabled
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (!_sourceDirty) _sourcePath.Text = _draft.Images.Path ?? string.Empty;
+        var isAuto = _draft.Images.Kind == MemberImageSourceKind.Automatic;
+        _source.SetEnabled(!_saving && !_pickerBusy);
+        if (_draft is PuzzleMember) _source.SetItemEnabled(0, false);
+        _source.SelectedIndex = _draft.Images.Kind switch
+        {
+            MemberImageSourceKind.Automatic => _draft.Images.IconSource == IconSourcePreference.None ? 3 : 0,
+            MemberImageSourceKind.Single => 1,
+            MemberImageSourceKind.Folder => 2,
+            _ => 3,
+        };
+        _sourcePath.IsEnabled = !_saving && !_pickerBusy && _draft.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder;
+        if (!_sourceDirty)
+        {
+            if (isAuto)
+            {
+                var resolved = _draft.Images.IconSource == IconSourcePreference.None
+                    ? IconSourcePreference.None
+                    : WallImageService.ClassifyAutomaticIconSource(EffectiveAutomaticSeries(), EffectiveAutomaticFollowedIcon());
+                _sourcePath.Text = resolved == IconSourcePreference.None ? string.Empty : IconSourceDisplayName(resolved);
+            }
+            else
+            {
+                _sourcePath.Text = ActiveSlotSourcePath() ?? string.Empty;
+            }
+        }
         _sourcePath.Foreground = _sourceMissing ? new SolidColorBrush(Microsoft.UI.Colors.OrangeRed) : null;
-        ActionIcon.SetTip(_sourcePath, string.IsNullOrWhiteSpace(_sourcePath.Text) ? null : _sourcePath.Text);
-        _background.SelectedIndex = (int)_draft.Visual.BackgroundMode;
-        _color.Color = MemberBackgroundPicker.ParseColor(_draft.Visual.BackgroundColor);
+        UpdateSourcePathTip();
+        RefreshAppearanceCard();
+        _backgroundPicker.SetMode(_draft.Visual.BackgroundMode);
+        _color.Color = MemberBackgroundPicker.ParseColor(ActiveSlotBackgroundColor());
         _transparencyInput.Value = _transparency.Value = _draft.Visual.BackgroundTransparency;
         _interval.SelectedIndex = Array.IndexOf(_intervals, _draft.RotationInterval); _interval.IsEnabled = _draft.Images.Kind == MemberImageSourceKind.Folder;
         _thumbnails.IsEnabled = _draft.Images.Kind == MemberImageSourceKind.Folder;
@@ -721,8 +838,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         ActionIcon.SetTip(_draw, T(_layout is null ? "Editor.RequiresPuzzle" : "Layout.DrawHint"));
         ActionIcon.SetTip(_erase, T(_layout is null ? "Editor.RequiresPuzzle" : "Layout.EraseHint"));
         ActionIcon.SetTip(_imageRatio, _frame is null ? T("Editor.NoImage") : T("Editor.ImageScaleHint"));
-        ActionIcon.SetTip(_interval, T(_interval.IsEnabled ? "Editor.Interval" : "Editor.RequiresGallery"));
-        ActionIcon.SetTip(_thumbnails, T(_thumbnails.IsEnabled ? "Editor.Gallery" : "Editor.RequiresGallery"));
+        ActionIcon.SetTip(_interval, _interval.IsEnabled ? T("Editor.IntervalHint") : T("Editor.RequiresGallery"));
+        ActionIcon.SetTip(_thumbnails, _thumbnails.IsEnabled ? T("Editor.GalleryHint") : T("Editor.RequiresGallery"));
         RefreshActionFeedback(); RefreshStatus(); _refreshing = false; RefreshPreview();
     }
 
@@ -739,6 +856,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         DialogActionFeedback.SetReason(_undo, () => T(_layout is null ? "Editor.RequiresPuzzle" : "Editor.NoUndo"));
         DialogActionFeedback.SetReason(_redo, () => T(_layout is null ? "Editor.RequiresPuzzle" : "Editor.NoRedo"));
         DialogActionFeedback.SetReason(_interval, () => T("Editor.RequiresGallery"));
+        if (_source.Children.Count > 0)
+            DialogActionFeedback.SetReason((FrameworkElement)_source.Children[0], () => T("Editor.RequiresTile"));
+        DialogActionFeedback.SetReason(_sourcePath, () => T(_draft.Images.Kind == MemberImageSourceKind.Automatic
+            ? "Editor.IconSource" : "Editor.NoForeground"));
+        DialogActionFeedback.SetReason(_autoAppearanceSwitch, () => T("Editor.RequiresTile"));
+        DialogActionFeedback.SetReason(_responsiveModeBox, () => T("Editor.RequiresTile"));
+        DialogActionFeedback.SetReason(_iconSourceBox, () => T(_draft is TileMember ? "Editor.AutomaticIcon" : "Editor.RequiresTile"));
         DialogActionFeedback.SetReason(_thumbnails, () => T("Editor.RequiresGallery"));
         DialogActionFeedback.SetReason(_galleryScrollBar, () => T(_draft.Images.Kind == MemberImageSourceKind.Folder ? "Editor.GalleryNoScroll" : "Editor.RequiresGallery"));
         DialogActionFeedback.SetReason(_imageRatio, () => T("Editor.NoImage"));
@@ -765,8 +889,15 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (EmbeddedContent is null)
         {
             SyncPreviewAnimation();
-            _preview.SetScene(_draft, _previewAnimation?.Current ?? _frame, PreviewRasterizationScale, _visualStyle,
-                LaunchCommandText.Format(_draft.TargetInput, _targetArguments));
+            var targetCommand = LaunchCommandText.Format(_draft.TargetInput, _targetArguments);
+            var slots = BuildPreviewSlots();
+            if (slots.Count > 1)
+                _preview.SetSlots(slots, PreviewRasterizationScale, _visualStyle, targetCommand);
+            else
+            {
+                _preview.SetThemeOverride(ElementTheme.Default);
+                _preview.SetScene(_draft, _previewAnimation?.Current ?? _frame, PreviewRasterizationScale, _visualStyle, targetCommand);
+            }
         }
         else EmbeddedPreviewChanged?.Invoke();
     }
@@ -808,7 +939,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             !StringComparer.OrdinalIgnoreCase.Equals(_previewPath, frame.CanonicalPath)) return;
         if (_draft.Images.Kind == MemberImageSourceKind.Automatic)
         {
-            if (ApplyDefaultIconFit() || SelectDraftIconFrame() || !AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, _draft.Images.IconSeries) ||
+            if (ApplyDefaultIconFit() || SelectDraftIconFrame() || !AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, EffectiveAutomaticSeries()) ||
                 !AutomaticPreviewDemandMatches(frame))
                 _pending = LoadPreviewAsync();
             else if (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && frame.BlurredUnderfill is null)
@@ -820,20 +951,42 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * PreviewRasterizationScale)),
             Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * PreviewRasterizationScale)), _draft.ImageDisplay);
         // One pixel of rounding tolerance avoids retrying the same decoded plane.
+        var sharpCovers = frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height;
         var blurMissing = _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && frame.BlurredUnderfill is null;
-        if (!blurMissing && frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height) return;
+        if (sharpCovers && !blurMissing) return;
+        if (sharpCovers && blurMissing)
+        {
+            _pending = EnsureAutomaticPreviewBlurAsync(frame);
+            return;
+        }
         _pending = LoadPreviewAsync();
+    }
+
+    private bool FrameCoversDraftDemand(PuzzleFrame frame)
+    {
+        if (_draft.Images.Kind is not (MemberImageSourceKind.Single or MemberImageSourceKind.Folder)) return false;
+        var metrics = new WallMetrics();
+        var size = ImageDecodeSizing.ForDisplay((int)frame.SourcePixels.Width, (int)frame.SourcePixels.Height,
+            Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * PreviewRasterizationScale)),
+            Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * PreviewRasterizationScale)), _draft.ImageDisplay);
+        return frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height;
     }
 
     private bool AutomaticPreviewDemandMatches(PuzzleFrame frame)
     {
+        var darkTheme = !_embedded && IsDualThemePreviewActive ? true : EffectivePreviewDarkTheme;
+        if (frame.IsDarkTheme != darkTheme) return false;
         var metrics = new WallMetrics();
-        if (_draft.Images.IconSeries is { } series)
+        if (EffectiveAutomaticSeries() is { } series)
         {
+            var frames = AutomaticIconSeriesRules.ActiveFrames(series, darkTheme);
             var request = ImageDecodeSizing.ForSeries(series,
                 Math.Max(1, checked((int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * PreviewRasterizationScale))),
-                Math.Max(1, checked((int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * PreviewRasterizationScale))), _draft.ImageDisplay);
-            return frame.AutomaticDisplayMedia == series.Frames[request.FrameIndex].Media &&
+                Math.Max(1, checked((int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * PreviewRasterizationScale))),
+                _draft.ImageDisplay, darkTheme);
+            var expectsBundledLight = !darkTheme && _draft.ResourceOrigin == MemberResourceOrigin.Local &&
+                series.LightFrames is null && _images.HasBundledLightVariant(series.Identity);
+            return (expectsBundledLight || frame.AutomaticDisplayMedia == frames[request.FrameIndex].Media) &&
                 Math.Abs(frame.SharpDecodedPixels.Width - request.Width) <= 1 &&
                 Math.Abs(frame.SharpDecodedPixels.Height - request.Height) <= 1;
         }
@@ -1015,12 +1168,17 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private bool CommitRatioInput()
     {
         if (!_ratioDirty) return true;
+        if (!EnsureManualAppearanceOrPrompt()) { _ratioDirty = false; RefreshPreview(); return true; }
         _displayExplicit = true;
         _automaticFitRequested = false;
         if (!int.TryParse(_imageRatio.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var percent) || percent is < 1 or > 10000)
         { ShowError(T("Editor.IntegerRatio")); return false; }
         _preview.FinishGesture(notifyCompleted: false); _ratioDirty = false;
-        _draft = _draft with { ImageDisplay = new MemberImageDisplay { Mode = ImageDisplayMode.Custom, CustomScale = percent / 100d } };
+        _draft = _draft with
+        {
+            ImageDisplay = new MemberImageDisplay { Mode = ImageDisplayMode.Custom, CustomScale = percent / 100d },
+            Images = _draft.Images with { AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance },
+        };
         Changed(); RefreshPreview(); EnsurePreviewQuality(); return true;
     }
     private void LayoutChanged()
@@ -1031,18 +1189,28 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     }
     private void SetTransparency(double value)
     {
+        if (!EnsureManualAppearanceOrPrompt()) { RefreshFields(); return; }
         _appearanceRevision++;
         var percent = (int)Math.Clamp(Math.Round(value), 0, 100);
-        _draft = _draft with { Visual = _draft.Visual with { BackgroundTransparency = percent } }; Changed();
+        _draft = _draft with
+        {
+            Visual = _draft.Visual with { BackgroundTransparency = percent },
+            Images = _draft.Images with { AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance },
+        }; Changed();
         _refreshing = true; _transparencyInput.Value = _transparency.Value = percent; _refreshing = false; RefreshPreview();
     }
     private void SetDisplayMode(ImageDisplayMode mode)
     {
+        if (!EnsureManualAppearanceOrPrompt()) { RefreshFields(); return; }
         _displayExplicit = true;
         _automaticFitRequested = false;
         _preview.FinishGesture(notifyCompleted: false);
         _ratioDirty = false;
-        _draft = _draft with { ImageDisplay = ChangeImageMode(_draft, _frame, PreviewRasterizationScale, mode) };
+        _draft = _draft with
+        {
+            ImageDisplay = ChangeImageMode(_draft, _frame, PreviewRasterizationScale, mode),
+            Images = _draft.Images with { AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance },
+        };
         Changed(); RefreshPreview(); EnsurePreviewQuality();
     }
 
@@ -1082,8 +1250,8 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         finally
         {
             _pickerBusy = false; _preparingTargetPicker = false;
-            if (!_closed && !_previewClosing) _targetConfirm.IsEnabled = _targetBrowse.IsEnabled = !_confirmingTarget;
-            RefreshStatus(); completion.TrySetResult();
+            completion.TrySetResult();
+            if (!_closed && !_previewClosing) RefreshFields();
             Trace("finished");
         }
     }
@@ -1097,8 +1265,34 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             MarkExplicitImageSource();
             _automaticFitRequested = true;
             _sourceDirty = false;
-            _draft = ApplyDraftImageSource(new MemberImageSource(), applyDefaults: true);
+            _lightFrame = null;
+            _draft = ApplyDraftImageSource(new MemberImageSource
+            {
+                AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance,
+                ResponsiveMode = _draft.Images.ResponsiveMode,
+                IconSource = IconSourcePreference.Auto,
+                AppearanceVariants = StripVariantImages(_draft.Images.AppearanceVariants),
+            }, applyDefaults: false);
             _previewPath = null; Changed(); RefreshFields(); GallerySourceChanged?.Invoke(); await ReloadCandidatesAsync();
+            return;
+        }
+        if (kind == MemberImageSourceKind.None)
+        {
+            MarkExplicitImageSource();
+            RestoreDisplayBeforeDefaultFit();
+            _sourceDirty = false;
+            _previewPath = null;
+            _frame = null;
+            _lightFrame = null;
+            _draft = ApplyDraftImageSource(new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.None,
+                AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance,
+                ResponsiveMode = _draft.Images.ResponsiveMode,
+                IconSource = IconSourcePreference.None,
+                AppearanceVariants = StripVariantImages(_draft.Images.AppearanceVariants),
+            }, applyDefaults: false);
+            Changed(); RefreshFields(); GallerySourceChanged?.Invoke();
             return;
         }
         _pickerBusy = true;
@@ -1117,7 +1311,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             else
             {
                 var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(owner);
-                TargetItemPicker.SetSuggestedFolder(picker, _sourcePath.Text);
+                var initialPath = IsEditingLightSlot
+                    ? (_draft.Images.GetVariant(SlotLight)?.Path ?? _draft.Images.Path)
+                    : _draft.Images.Path;
+                TargetItemPicker.SetSuggestedFolder(picker, initialPath);
                 picker.FileTypeFilter.Add("*");
                 path = (await picker.PickSingleFileAsync())?.Path;
             }
@@ -1139,45 +1336,6 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             ?? _draft.TargetInput;
         return target is not null && Path.IsPathFullyQualified(target) &&
             Path.GetExtension(target).Equals(".exe", StringComparison.OrdinalIgnoreCase) ? target : null;
-    }
-
-    private async Task SelectExecutableIconAsync()
-    {
-        if (_closed || _previewClosing || _targetDirty || ExecutableIconTarget() is not { } executable)
-        { RefreshFields(); return; }
-        var request = BeginRequest(readSource: true);
-        var revision = _sourceRevision;
-        try
-        {
-            var following = _draft.Images.FollowedIcon?.Kind != FollowedIconKind.Executable;
-            var source = new MemberImageSource
-            {
-                FollowedIcon = following ? new(FollowedIconKind.Executable, executable) : null,
-            };
-            var candidate = _draft with { Images = source, ResourceOrigin = MemberResourceOrigin.Local };
-            var metrics = new WallMetrics();
-            var width = Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(candidate.LocalBounds.Width) * PreviewRasterizationScale));
-            var height = Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(candidate.LocalBounds.Height) * PreviewRasterizationScale));
-            var prepared = await _images.PrepareAutomaticIconSeriesAsync(candidate, PreviewTarget(), width, height, request.Token);
-            if (!Active(request.Generation) || revision != _sourceRevision) return;
-            if (prepared is null || prepared.SourceStillCurrent?.Invoke() == false)
-            { ShowError(T("Puzzle.UnavailableImage")); RefreshFields(); return; }
-            MarkExplicitImageSource();
-            _sourceRevision = ++_inputRevision;
-            _sourceDirty = false;
-            _previewPath = null;
-            _draft = WallImageService.ApplyPreparedAutomaticIcon(
-                _draft with { Images = source, Carousel = null }, prepared, width, height, applyDefaults: false);
-            _preparedAutomaticSeries = prepared;
-            Changed(); RefreshFields(); GallerySourceChanged?.Invoke();
-            await ReloadCandidatesAsync();
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Runtime.InteropServices.COMException)
-        {
-            if (Active(request.Generation)) { ShowError(T("Puzzle.UnavailableImage")); RefreshFields(); }
-        }
-        finally { EndSourceRead(request.Generation); }
     }
 
     private async Task ReloadCandidatesAsync(PuzzleCandidateResult? cached = null)
@@ -1227,8 +1385,15 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             // the shared two-slot service. Its current completion opens the batch
             // with the latest DPI, even when the root changes during this await.
             if (_frame is not null && _previewError is null && StringComparer.OrdinalIgnoreCase.Equals(previousPath, _previewPath) &&
-                _previewPath is not null && !result.ChangedPaths.Contains(_previewPath))
-            { _loadedSourceRevision = revision; _thumbnailPreviewPending = false; RestartThumbnailBatch(); }
+                _previewPath is not null && !result.ChangedPaths.Contains(_previewPath) &&
+                (_draft.Images.Kind != MemberImageSourceKind.Single || FrameCoversDraftDemand(_frame)))
+            {
+                _loadedSourceRevision = revision;
+                _thumbnailPreviewPending = false;
+                if (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && _frame.BlurredUnderfill is null)
+                    await EnsureAutomaticPreviewBlurAsync(_frame);
+                RestartThumbnailBatch();
+            }
             else await LoadPreviewAsync();
         }
         catch (OperationCanceledException) { }
@@ -1252,14 +1417,26 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         ApplyDefaultIconFit();
         SelectDraftIconFrame();
         if (!_foregroundActivated && (_draft.Images.Kind is MemberImageSourceKind.Automatic or MemberImageSourceKind.None) &&
-            AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, _draft.Images.IconSeries) && _frame is not null && _previewError is null &&
+            AutomaticIconSeriesRules.SameSelectedFrame(_previewIconSeries, EffectiveAutomaticSeries()) && _frame is not null && _previewError is null &&
             AutomaticPreviewDemandMatches(_frame))
         {
             _thumbnailPreviewPending = false;
             var retained = _frame;
             if (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur && retained.BlurredUnderfill is null)
                 await EnsureAutomaticPreviewBlurAsync(retained);
-            else RefreshPreview();
+            if (!_closed && !_previewClosing)
+            {
+                RefreshAppearanceCard();
+                RefreshPreview();
+                var target = PreviewTarget();
+                var metrics = new WallMetrics();
+                var scale = PreviewRasterizationScale;
+                var width = Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * scale));
+                var height = Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * scale));
+                if (IsDualThemePreviewActive && _lightFrame is null || IsRecycleBinResponsiveTarget)
+                    TrackOperation(LoadSecondaryAppearanceFramesAsync(_draft, target, width, height, _sourceRevision, CancellationToken.None));
+                EnsureAutoSeriesRefreshedIfNeeded();
+            }
             return;
         }
         var request = BeginRequest(readSource: true);
@@ -1294,13 +1471,32 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                     requestedMember = _draft;
                 }
             }
-            var result = await PrepareEditorDisplayFrameAsync(requestedMember, target, width, height, _previewPath, request.Token);
-            TraceImage($"PreviewResult request={request.Generation} demand={width}x{height} status={result.Status} frame={result.Frame is not null} media={result.Frame?.AutomaticDisplayMedia?.Sha256} active={Active(request.Generation)} diagnostic={result.Diagnostic}");
+            var decodeWidth = width;
+            var decodeHeight = height;
+            var decodeMember = requestedMember;
+            // Decode Single/Folder editor previews once at least to the maximum ordinary
+            // tile size (4x4 Fill) so switching tile presets or Fit/Fill never re-reads disk.
+            if (requestedMember.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder &&
+                requestedMember.ImageDisplay.Mode != ImageDisplayMode.Original)
+            {
+                var tileMaxWidth = Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(MemberSizeRules.TileMaximumColumns) * requestedScale));
+                var tileMaxHeight = Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(MemberSizeRules.TileMaximumRows) * requestedScale));
+                decodeWidth = Math.Max(width, tileMaxWidth);
+                decodeHeight = Math.Max(height, tileMaxHeight);
+                if (requestedMember.ImageDisplay.Mode == ImageDisplayMode.Fit)
+                    decodeMember = requestedMember with { ImageDisplay = new MemberImageDisplay { Mode = ImageDisplayMode.Fill } };
+            }
+            var result = await PrepareEditorDisplayFrameAsync(decodeMember, target, decodeWidth, decodeHeight, _previewPath, request.Token);
+            TraceImage($"PreviewResult request={request.Generation} demand={decodeWidth}x{decodeHeight} status={result.Status} frame={result.Frame is not null} media={result.Frame?.AutomaticDisplayMedia?.Sha256} active={Active(request.Generation)} diagnostic={result.Diagnostic}");
             if (!Active(request.Generation) || sourceRevision != _sourceRevision || result.Status == WallImageStatus.Cancelled) return;
-            var blurDemandChanged = (requestedMember.Visual.BackgroundMode == MemberBackgroundMode.Blur)
-                != (_draft.Visual.BackgroundMode == MemberBackgroundMode.Blur);
-            if (blurDemandChanged || requestedMember.ImageDisplay != _draft.ImageDisplay ||
-                requestedMember.LocalBounds.Size != _draft.LocalBounds.Size || requestedScale != PreviewRasterizationScale)
+            var blurNeededNow = _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur;
+            var blurMissingNow = blurNeededNow && result.Frame is not null && result.Frame.BlurredUnderfill is null;
+            var singleOrFolderSatisfied = _draft.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder &&
+                result.Frame is not null && !blurMissingNow && requestedScale == PreviewRasterizationScale &&
+                FrameCoversDraftDemand(result.Frame);
+            var blurDemandChanged = (requestedMember.Visual.BackgroundMode == MemberBackgroundMode.Blur) != blurNeededNow;
+            if (!singleOrFolderSatisfied && (blurDemandChanged || requestedMember.ImageDisplay != _draft.ImageDisplay ||
+                requestedMember.LocalBounds.Size != _draft.LocalBounds.Size || requestedScale != PreviewRasterizationScale))
             {
                 _pending = LoadPreviewAsync();
                 return;
@@ -1309,10 +1505,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             {
                 _frame = result.Frame;
                 _loadedSourceRevision = sourceRevision;
-                _previewIconSeries = requestedMember.Images.IconSeries;
+                _previewIconSeries = EffectiveAutomaticSeries();
                 if (_draft.Images.Kind == MemberImageSourceKind.Automatic) _sourceStatus = null;
                 SetPreviewError(null);
+                RefreshAppearanceCard();
                 RefreshPreview();
+                TrackOperation(LoadSecondaryAppearanceFramesAsync(requestedMember, target, width, height, sourceRevision, request.Token));
+                EnsureAutoSeriesRefreshedIfNeeded();
             }
             else if (result.Diagnostic == "Gallery.SourceMissing")
             {
@@ -1347,13 +1546,49 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     }
 
     internal Task<PuzzleFrameResult> LoadEmbeddedDisplayFrameAsync(WallMember member, int width, int height, CancellationToken token) =>
-        PrepareEditorDisplayFrameAsync(member, PreviewTarget(), width, height,
-            member.Images.Kind == MemberImageSourceKind.Folder ? EmbeddedGalleryImage : null, token);
+        PrepareEditorDisplayFrameForThemeAsync(member, PreviewTarget(), width, height,
+            member.Images.Kind == MemberImageSourceKind.Folder ? EmbeddedGalleryImage : null,
+            effectiveDark: !member.Images.IsResponsiveEnabled || EffectiveDialogThemeDark, token);
 
     private Task<PuzzleFrameResult> PrepareEditorDisplayFrameAsync(WallMember member, string? target, int width, int height,
-        string? selectedImage, CancellationToken token) => member.Images.Kind == MemberImageSourceKind.Single && _preparedSourceAsset is { } asset
-        ? _images.LoadPackageFrameAsync(asset, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token, member.ImageDisplay)
-        : _images.PrepareMemberDisplayFrameAsync(member, target, width, height, selectedImage, _preparedAutomaticSeries, token);
+        string? selectedImage, CancellationToken token) =>
+        PrepareEditorDisplayFrameForThemeAsync(member, target, width, height, selectedImage,
+            effectiveDark: !_embedded && IsDualThemePreviewActive ? true : EffectivePreviewDarkTheme, token);
+
+    private async Task<PuzzleFrameResult> PrepareEditorDisplayFrameForThemeAsync(WallMember member, string? target, int width, int height,
+        string? selectedImage, bool effectiveDark, CancellationToken token)
+    {
+        if (member.Images.Kind == MemberImageSourceKind.Single)
+        {
+            var lightVariant = member.Images.GetVariant(SlotLight);
+            var useLight = !effectiveDark && (lightVariant?.Media is not null || !string.IsNullOrWhiteSpace(lightVariant?.Path));
+            if (useLight && _preparedLightSourceAsset is { } lightAsset)
+            {
+                var loaded = await _images.LoadPackageFrameAsync(lightAsset, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token, member.ImageDisplay);
+                return loaded.Frame is { } frame ? loaded with { Frame = frame with { IsDarkTheme = effectiveDark } } : loaded;
+            }
+            if (!useLight && _preparedSourceAsset is { } darkAsset)
+            {
+                var loaded = await _images.LoadPackageFrameAsync(darkAsset, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token, member.ImageDisplay);
+                return loaded.Frame is { } frame ? loaded with { Frame = frame with { IsDarkTheme = effectiveDark } } : loaded;
+            }
+            return await _images.PrepareMemberDisplayFrameAsync(member, target, width, height, useLight ? null : selectedImage,
+                _preparedAutomaticSeries, token, darkTheme: effectiveDark);
+        }
+        var effectiveDraftSeries = _preparedAutomaticSeries ?? (CanUseProbedAutomaticSeries ? _probedAutomaticSeries : null);
+        var effectiveMember = effectiveDraftSeries is not null && ReferenceEquals(effectiveDraftSeries, _probedAutomaticSeries)
+            ? member with
+            {
+                Images = member.Images with
+                {
+                    IconSeries = effectiveDraftSeries.Series,
+                    FollowedIcon = effectiveDraftSeries.FollowedIcon ?? member.Images.FollowedIcon,
+                },
+            }
+            : member;
+        return await _images.PrepareMemberDisplayFrameAsync(effectiveMember, target, width, height, selectedImage,
+            effectiveDraftSeries, token, darkTheme: effectiveDark);
+    }
 
     private void RestartThumbnailBatch()
     {
@@ -1500,16 +1735,46 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             if (_draft.Images.Kind == MemberImageSourceKind.Single && _draft.Images.Media is null && !File.Exists(_draft.Images.Path) ||
                 _draft.Images.Kind == MemberImageSourceKind.Folder && _draft.Images.ManagedGallery is null && !Directory.Exists(_draft.Images.Path) && _draft.Images != _original.Images) return ShowError(T("Puzzle.SourceRequired"));
             if (_draft is PuzzleMember puzzle && !new PartitionLayout(puzzle.LocalBounds.Size, puzzle.Partitions).Check().IsValid) return ShowError(T("Puzzle.InvalidPartition"));
+            var images = _draft.Images;
+            PreparedAutomaticIconSeries? saveAutomaticSeries = _preparedAutomaticSeries;
+            if (images.Kind == MemberImageSourceKind.Single)
+            {
+                if (_preparedSourceAsset is { } frozen) images = images with { Media = frozen.Reference };
+                if (_preparedLightSourceAsset is { } frozenLight)
+                {
+                    var light = images.GetVariant(SlotLight) ?? new AppearanceVariant();
+                    images = images.WithVariant(SlotLight, light with { Media = frozenLight.Reference });
+                }
+            }
+            else if (images.Kind == MemberImageSourceKind.Automatic && saveAutomaticSeries is null &&
+                CanUseProbedAutomaticSeries && _probedAutomaticSeries is { } probed &&
+                probed.SourceStillCurrent?.Invoke() != false)
+            {
+                var metrics = new WallMetrics();
+                var scale = PreviewRasterizationScale;
+                var sizedSeries = AutomaticIconSeriesRules.SelectForSize(probed.Series,
+                    _draft.LocalBounds.Width, _draft.LocalBounds.Height,
+                    Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * scale)),
+                    Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * scale)));
+                images = images with
+                {
+                    IconSeries = sizedSeries,
+                    FollowedIcon = probed.FollowedIcon ?? images.FollowedIcon,
+                };
+                saveAutomaticSeries = probed with { Series = sizedSeries };
+            }
             var candidate = _draft with
             {
                 TargetInput = _targetWasConfirmed ? target.Length == 0 ? null : target : _original.TargetInput,
                 Entry = _targetWasConfirmed && target.Length == 0 ? null : _original.Entry,
-                Images = _preparedSourceAsset is { } frozen && _draft.Images.Kind == MemberImageSourceKind.Single
-                    ? _draft.Images with { Media = frozen.Reference } : _draft.Images,
+                Images = images,
             };
             if (MemberPresentationRules.Validate(candidate) is { } validation) return ShowError(validation);
-            IReadOnlyList<PreparedMediaAsset> assets = (_preparedSourceAsset is { } asset ? new[] { asset } : [])
-                .Concat(_preparedAutomaticSeries?.Assets ?? []).DistinctBy(asset => asset.Reference.Sha256).ToArray();
+            var assetList = new List<PreparedMediaAsset>();
+            if (_preparedSourceAsset is { } asset) assetList.Add(asset);
+            if (_preparedLightSourceAsset is { } lightAsset) assetList.Add(lightAsset);
+            if (saveAutomaticSeries?.Assets is { } seriesAssets) assetList.AddRange(seriesAssets);
+            IReadOnlyList<PreparedMediaAsset> assets = assetList.DistinctBy(item => item.Reference.Sha256).ToArray();
             var error = _save(candidate, changes, assets, expectedEntrySha256);
             if (error is not null) return ShowError(error);
             _saved = true; _draft = candidate; return null;
@@ -1719,9 +1984,16 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     }
     private static void Id(DependencyObject item, string id) => AutomationProperties.SetAutomationId(item, "member-editor-" + id);
     private static TextBox Input() => new() { IsSpellCheckEnabled = false, IsTextPredictionEnabled = false, MinWidth = 0 };
-    internal static IconSelector CreateForegroundSelector() => new(ActionIcon.Reset, ActionIcon.Photo2, ActionIcon.GallerySet);
+    internal static IconSelector CreateForegroundSelector() => new(ActionIcon.AppIcon, ActionIcon.Photo2, ActionIcon.GallerySet, ActionIcon.Cancel);
     internal static void SetForegroundNames(IconSelector selector) =>
-        selector.SetItems(new[] { "Editor.AutomaticIcon", "Editor.Picture", "Editor.Gallery" }.Select(T));
+        selector.SetItems(new[] { "Editor.AutomaticIcon", "Editor.Picture", "Editor.Gallery", "Editor.NoForeground" }.Select(T));
+    private static MemberImageSourceKind ManualSourceKindFromIndex(int index) => index switch
+    {
+        0 => MemberImageSourceKind.Automatic,
+        1 => MemberImageSourceKind.Single,
+        2 => MemberImageSourceKind.Folder,
+        _ => MemberImageSourceKind.None,
+    };
 
     internal static NumberBox CreateTransparencyInput()
     {
@@ -1735,14 +2007,21 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     internal static Slider CreateTransparencySlider() => new() { Minimum = 0, Maximum = 100, StepFrequency = 1, MaxWidth = 140,
         MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
 
-    internal static Grid TransparencyRow(NumberBox input, Slider slider)
+    internal static Grid TransparencyRow(NumberBox input, Slider slider, Button? reset = null)
     {
-        var row = new Grid { ColumnSpacing = 8 };
+        var row = new Grid { ColumnSpacing = 4 };
+        var col = 0;
+        if (reset is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(reset, col++);
+            row.Children.Add(reset);
+        }
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        var percent = new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(percent, 1); Grid.SetColumn(slider, 2);
+        var percent = new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+        Grid.SetColumn(input, col++); Grid.SetColumn(percent, col++); Grid.SetColumn(slider, col);
         row.Children.Add(input); row.Children.Add(percent); row.Children.Add(slider);
         return row;
     }
@@ -1750,7 +2029,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     internal static TextBox CreateRatioInput()
     {
         var input = Input();
-        input.Width = IntegerStepper.ControlWidth; input.Height = 32; input.MinHeight = 0;
+        input.Width = 72; input.Height = 32; input.MinHeight = 0;
         input.Padding = new Thickness(4); input.CornerRadius = new CornerRadius(0);
         input.TextAlignment = TextAlignment.Center;
         return input;
@@ -1758,10 +2037,38 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
 
     internal static StackPanel ImageRatioRow(TextBox input)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(input);
         row.Children.Add(new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center });
         return row;
+    }
+
+    private static Grid AppearanceActionRow(FrameworkElement leadingButtons, FrameworkElement secondary)
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(FourIconGroupWidth) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        leadingButtons.HorizontalAlignment = HorizontalAlignment.Left;
+        leadingButtons.VerticalAlignment = VerticalAlignment.Center;
+        secondary.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(leadingButtons);
+        Grid.SetColumn(secondary, 1);
+        row.Children.Add(secondary);
+        return row;
+    }
+
+    private void UpdateSourcePathTip()
+    {
+        var key = _draft.Images.Kind switch
+        {
+            MemberImageSourceKind.Automatic => _draft.Images.IconSource == IconSourcePreference.None
+                ? "Editor.SourcePathNoneHint"
+                : "Editor.SourcePathAutoHint",
+            MemberImageSourceKind.Single => "Editor.SourcePathSingleHint",
+            MemberImageSourceKind.Folder => "Editor.SourcePathFolderHint",
+            _ => "Editor.SourcePathNoneHint",
+        };
+        ActionIcon.SetTip(_sourcePath, T(key));
     }
 
     internal static double ImageRatioPercent(WallMember member, PuzzleFrame image, double scale)
@@ -1823,13 +2130,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             }
         return icon;
     }
-    private Grid AddRow(StackPanel form, string key, FrameworkElement value)
+    private Grid AddRow(StackPanel form, string key, FrameworkElement value, bool watchAvailability = true)
     {
         var label = new TextBlock { Text = T(key), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         _labels.Add(key, label);
         var row = VisualStyles.FormRow(label, value, labelWidth: 96, gap: 12, stackBelow: 345);
         form.Children.Add(row);
-        if (!_showUnavailableControls) UnavailableControls.WatchRow(row, value);
+        if (watchAvailability && !_showUnavailableControls) UnavailableControls.WatchRow(row, value);
         return row;
     }
 
@@ -2017,6 +2324,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _targetWasConfirmed = true;
         _automaticFitRequested = false;
         _preparedAutomaticSeries = null;
+        ResetProbedAutomaticSeries();
         _draft = _draft with { TargetInput = target, SourceShortcutPath = shortcutPath, TargetDisplayName = displayName,
             ResourceOrigin = MemberResourceOrigin.Local,
             Images = _draft.Images.Kind == MemberImageSourceKind.Automatic
@@ -2085,8 +2393,25 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         if (_closed || _previewClosing) return false;
         var originalKind = _draft.Images.Kind;
         var kind = pickedKind ?? originalKind;
+        var editingLight = kind == MemberImageSourceKind.Single && originalKind == MemberImageSourceKind.Single && IsEditingLightSlot;
         if (pickedPath is null) CancelThumbnailRequests();
         var path = pickedPath ?? _sourcePath.Text.Trim(); var revision = _sourceRevision;
+
+        // Clearing the path while editing the Light slot removes only the light image override.
+        if (editingLight && string.IsNullOrWhiteSpace(path))
+        {
+            _sourceDirty = false;
+            _preparedLightSourceAsset = null;
+            _lightFrame = null;
+            var light = _draft.Images.GetVariant(SlotLight);
+            if (light is not null)
+                _draft = _draft with { Images = _draft.Images.WithVariant(SlotLight, light with { Path = null, Media = null }) };
+            _sourceRevision = ++_inputRevision;
+            Changed(); RefreshFields();
+            _pending = LoadPreviewAsync();
+            return true;
+        }
+
         var request = BeginRequest(readSource: true);
         TraceImage($"ConfirmSourceBegin requestedRevision={revision} path={path}");
         PuzzleCandidateResult result;
@@ -2118,6 +2443,36 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             SetSourceStatus(WallImageService.DescribeCandidateDiagnostic(result) ?? T("Puzzle.UnavailableImage"));
             ShowError(T("Puzzle.UnavailableImage")); return false;
         }
+        if (editingLight)
+        {
+            try
+            {
+                var preparedLight = await _images.PrepareMediaAsync(path, request.Token);
+                if (!Active(request.Generation) || revision != _sourceRevision) return false;
+                _preparedLightSourceAsset = preparedLight;
+                _sourceDirty = false;
+                _sourceRevision = ++_inputRevision;
+                _lightFrame = null;
+                var light = _draft.Images.GetVariant(SlotLight) ?? new AppearanceVariant();
+                _draft = _draft with
+                {
+                    ResourceOrigin = MemberResourceOrigin.Local,
+                    Images = _draft.Images.WithVariant(SlotLight, light with { Path = path, Media = preparedLight.Reference }) with
+                    {
+                        AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance,
+                    },
+                };
+                Changed(); RefreshFields();
+                await LoadPreviewAsync();
+                return true;
+            }
+            catch (OperationCanceledException) { return false; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                if (Active(request.Generation)) { SetSourceStatus(ex.Message); ShowError(T("Puzzle.UnavailableImage")); }
+                return false;
+            }
+        }
         if (kind != originalKind) RestoreDisplayBeforeDefaultFit();
         if (pickedPath is not null)
         {
@@ -2126,8 +2481,22 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             revision = _sourceRevision = ++_inputRevision;
         }
         _sourceDirty = false;
+        var preserveLight = kind == MemberImageSourceKind.Single && originalKind == MemberImageSourceKind.Single && IsEditingDarkSlotOnly;
+        if (!preserveLight) _preparedLightSourceAsset = null;
+        _lightFrame = null;
+        var nextVariants = preserveLight
+            ? _draft.Images.AppearanceVariants
+            : StripVariantImages(_draft.Images.AppearanceVariants);
         _draft = ApplyDraftImageSource(
-            new MemberImageSource { Kind = kind, Path = path },
+            new MemberImageSource
+            {
+                Kind = kind,
+                Path = path,
+                AutoAppearance = _draft is TileMember ? false : _draft.Images.AutoAppearance,
+                ResponsiveMode = _draft.Images.ResponsiveMode,
+                IconSource = IconSourcePreference.None,
+                AppearanceVariants = nextVariants,
+            },
             applyDefaults: kind != originalKind || _appearanceRevision == _recognitionAppearanceRevision);
         _targetRecognition = proof with { Source = _draft.Images };
         _targetRecognitionRevision = revision; _verifiedRecognition = null; _preparedSourceAsset = null;
@@ -2184,9 +2553,19 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _targetRecognition = result; _targetRecognitionRevision = sourceRevision; _verifiedRecognition = null;
         _targetRecognitionRequired = false;
         _sourceDirty = false; _previewPath = null; _frame = null;
-        if (result.Source.Kind != MemberImageSourceKind.Automatic) RestoreDisplayBeforeDefaultFit();
-        _draft = ApplyDraftImageSource(result.Source, applyDefaults: _appearanceRevision == _recognitionAppearanceRevision);
-        RefreshFields(); GallerySourceChanged?.Invoke(); await ReloadCandidatesAsync(result.Source.Kind == MemberImageSourceKind.Automatic ? null : result.Candidates);
+        var autoOn = _draft is TileMember && IsAutoAppearanceActive;
+        var resolvedSource = autoOn ? result.Source with { AutoAppearance = true } : result.Source;
+        if (resolvedSource.Kind != MemberImageSourceKind.Automatic)
+        {
+            RestoreDisplayBeforeDefaultFit();
+            if (autoOn) _draft = _draft with { ImageDisplay = new MemberImageDisplay() };
+        }
+        else if (autoOn)
+        {
+            _automaticFitRequested = true;
+        }
+        _draft = ApplyDraftImageSource(resolvedSource, applyDefaults: autoOn || _appearanceRevision == _recognitionAppearanceRevision);
+        RefreshFields(); GallerySourceChanged?.Invoke(); await ReloadCandidatesAsync(resolvedSource.Kind == MemberImageSourceKind.Automatic ? null : result.Candidates);
     }
 
     private void MarkExplicitImageSource()
@@ -2200,11 +2579,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         _targetRecognition = null;
         _verifiedRecognition = null; _preparedSourceAsset = null;
         _preparedAutomaticSeries = null;
+        ResetProbedAutomaticSeries();
         _targetSourceError = null;
     }
 
     private WallMember ApplyDraftImageSource(MemberImageSource source, bool applyDefaults)
     {
+        if (source.Kind != MemberImageSourceKind.Single) _preparedLightSourceAsset = null;
         if (_creationSettings is not { } settings)
             return MemberPresentationRules.ApplyImageSource(_draft, source, applyDefaults);
         var member = MemberPresentationRules.ApplyImageSource(_draft, source, applyDefaults: !_backgroundExplicit);

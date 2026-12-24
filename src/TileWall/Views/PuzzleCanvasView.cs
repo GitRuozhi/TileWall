@@ -225,7 +225,7 @@ public sealed class PuzzleCanvasView : Canvas
     private void RenderFrames()
     {
         if (_member is not { } member) return;
-        var appearance = MemberBackgroundRules.GetColor(member.Visual, ActualTheme == ElementTheme.Dark);
+        var appearance = MemberBackgroundRules.GetColor(member, ActualTheme == ElementTheme.Dark);
         var previousScene = SceneFor(_transition?.PreviousFrame);
         var nextScene = SceneFor(_transition?.NextFrame);
         SharpTransform = nextScene?.SharpTransform;

@@ -722,6 +722,69 @@ public sealed class WallPackageExportTests : IDisposable
         Assert.False(session.WritePending);
     }
 
+    [Fact]
+    public async Task AppearanceVariantsAndResponsiveModeRoundTripThroughWallPackage()
+    {
+        var files = new LocalFileStore();
+        var root = Path.Combine(_directory, "responsive-package");
+        var store = new WallStore(files, new FakeLinkFileService(files), root);
+        var initial = WallDocument.Empty(1, 8);
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+
+        var darkAsset = PreparedMediaAsset.FromVerifiedImage(Png, ".png");
+        var lightBytes = Png.Concat(new byte[] { 0x00, 0x01, 0x02 }).ToArray();
+        var lightAsset = PreparedMediaAsset.FromVerifiedImage(lightBytes, ".png");
+        var tile = new TileMember
+        {
+            Id = "dual-single",
+            LocalBounds = new(0, 0, 2, 2),
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Color, BackgroundColor = "#112233" },
+            Images = new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.Single,
+                Path = @"C:\icons\dark.png",
+                Media = darkAsset.Reference,
+                AutoAppearance = false,
+                ResponsiveMode = ResponsiveAppearanceMode.LightAndDark,
+                IconSource = IconSourcePreference.None,
+            }.WithVariant(AppearanceVariantKeys.Light, new AppearanceVariant
+            {
+                BackgroundColor = "#DDEEFF",
+                Path = @"C:\icons\light.png",
+                Media = lightAsset.Reference,
+            }),
+        };
+        var proposed = initial with
+        {
+            Generation = 1,
+            Lanes = [new() { Groups = [new() { Id = "g1", Members = [tile] }] }],
+        };
+        var committed = Assert.IsType<WallDocument>(store.Commit(initial, new(0, proposed, [], [darkAsset, lightAsset])).CommittedDocument);
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException(),
+            (_, _, _) => Task.FromResult(true));
+        var path = Path.Combine(_directory, "responsive.zip");
+        using var snapshot = store.CapturePackageSnapshot(committed, 1, [tile.Id]);
+        snapshot.CompleteAutomaticImages();
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, path, "1.7.4");
+        Assert.True(written.Status == WallPackageWriteStatus.Saved, $"{written.Status}: {written.Diagnostic}");
+
+        var read = await reader.ReadPreviewAsync(path);
+        Assert.Equal(WallPackageReadStatus.Valid, read.Status);
+        var exported = Assert.Single(read.Preview!.Content.Members);
+        Assert.Equal(darkAsset.Reference, exported.Images.Media);
+        Assert.Equal(ResponsiveAppearanceMode.LightAndDark, exported.Images.ResponsiveMode);
+        Assert.NotNull(exported.Images.AppearanceVariants);
+        Assert.Equal(lightAsset.Reference, exported.Images.AppearanceVariants![AppearanceVariantKeys.Light].Media);
+        Assert.Equal("#DDEEFF", exported.Images.AppearanceVariants[AppearanceVariantKeys.Light].BackgroundColor);
+        Assert.Contains(read.Preview.Manifest.Files, f => f.Sha256 == lightAsset.Reference.Sha256);
+
+        var importedMember = exported.ToMember();
+        Assert.Equal(ResponsiveAppearanceMode.LightAndDark, importedMember.Images.ResponsiveMode);
+        Assert.Equal(lightAsset.Reference, importedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.Media);
+        Assert.Equal("#DDEEFF", importedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.BackgroundColor);
+        Assert.Null(importedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.Path);
+    }
+
     private sealed class DeferredExecutor : IWallStorageExecutor
     {
         private Action? _work;

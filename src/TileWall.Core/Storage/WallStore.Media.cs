@@ -17,7 +17,10 @@ public sealed partial class WallStore
 
     private static IEnumerable<ManagedMediaReference> ImageMediaReferences(MemberImageSource images) =>
         (images.Media is { } media ? new[] { media } : [])
+            .Concat(images.VariantMedia())
             .Concat(images.IconSeries?.Frames?.Where(frame => frame is not null)
+                .Select(frame => frame.Media).OfType<ManagedMediaReference>() ?? [])
+            .Concat(images.IconSeries?.LightFrames?.Where(frame => frame is not null)
                 .Select(frame => frame.Media).OfType<ManagedMediaReference>() ?? []);
 
     private static Dictionary<string, ManagedMediaReference> MediaById(WallDocument document)
@@ -39,7 +42,8 @@ public sealed partial class WallStore
         {
             if (member.Images.Kind == MemberImageSourceKind.None &&
                 (member.Images.Path is not null || member.Images.ManagedGallery is not null ||
-                 member.Images.IconSeries is not null || member.Carousel is not null))
+                 member.Images.IconSeries is not null || member.Carousel is not null ||
+                 member.Images.AppearanceVariants?.Values.Any(v => v?.Path is not null || v?.Media is not null) == true))
                 yield return "NONE_IMAGE_SOURCE";
             if (member.ResourceOrigin == MemberResourceOrigin.Package &&
                 !(member.Images.Kind == MemberImageSourceKind.None ||
@@ -51,14 +55,34 @@ public sealed partial class WallStore
                 yield return "SINGLE_MEDIA_REQUIRED";
             if (member.Images.Media is not null && (member.Images.Kind != MemberImageSourceKind.Single ||
                 !PreparedMediaAsset.IsValidReference(member.Images.Media))) yield return "MEDIA_REFERENCE";
+            if (member.Images.AppearanceVariants is { } variants)
+            {
+                foreach (var variant in variants.Values)
+                {
+                    if (variant is null) { yield return "MEDIA_REFERENCE"; continue; }
+                    if (variant.Media is not null && (member.Images.Kind != MemberImageSourceKind.Single ||
+                        !PreparedMediaAsset.IsValidReference(variant.Media))) yield return "MEDIA_REFERENCE";
+                    if (variant.Path is not null && member.Images.Kind != MemberImageSourceKind.Single)
+                        yield return "MEDIA_REFERENCE";
+                }
+            }
             if (member.Images.IconSeries is { } series &&
                 (member.Images.Kind != MemberImageSourceKind.Automatic ||
-                 member.Images.Media is not null || member.Images.ManagedGallery is not null || member.Images.Path is not null ||
+                 member.Images.Media is not null ||
+                 member.Images.AppearanceVariants?.Values.Any(v => v?.Path is not null || v?.Media is not null) == true ||
+                 member.Images.ManagedGallery is not null || member.Images.Path is not null ||
                  member.Carousel is not null || string.IsNullOrWhiteSpace(series.Identity) || series.Columns <= 0 || series.Rows <= 0 ||
                  series.Frames is null || series.Frames.Count == 0 || series.SelectedFrame < 0 || series.SelectedFrame >= series.Frames.Count ||
                  series.Frames.Any(frame => frame is null || frame.Width <= 0 || frame.Height <= 0 ||
                      !PreparedMediaAsset.IsValidReference(frame.Media) || frame.Media.Extension != ".png") ||
-                 series.Frames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != series.Frames.Count))
+                 series.Frames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != series.Frames.Count ||
+                 (series.LightFrames is null && series.LightSelectedFrame is not null) ||
+                 (series.LightFrames is { } lightFrames &&
+                  (lightFrames.Count == 0 ||
+                   series.LightSelectedFrame is not { } lightIndex || lightIndex < 0 || lightIndex >= lightFrames.Count ||
+                   lightFrames.Any(frame => frame is null || frame.Width <= 0 || frame.Height <= 0 ||
+                       !PreparedMediaAsset.IsValidReference(frame.Media) || frame.Media.Extension != ".png") ||
+                   lightFrames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != lightFrames.Count))))
                 yield return "AUTOMATIC_ICON_SERIES";
         }
         if (document.Settings.BackgroundMode == WallBackgroundMode.Custom && document.Settings.BackgroundMedia is null)

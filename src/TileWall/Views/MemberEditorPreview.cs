@@ -1,5 +1,6 @@
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -13,12 +14,41 @@ using Windows.Foundation;
 
 namespace TileWall.Views;
 
+internal sealed record AppearancePreviewSlot(
+    string Key,
+    string Label,
+    ElementTheme BackdropTheme,
+    WallMember Member,
+    PuzzleFrame? Frame,
+    bool IsSelected);
+
 /// <summary>Editor camera around the same shared image plane and clipped member view as the wall.</summary>
 internal sealed partial class MemberEditorPreview : Grid
 {
     private readonly Canvas _viewport = new();
     private readonly Canvas _scene = new();
     private MemberTile? _tile;
+    private readonly ScrollViewer _multiSlotScroll = new()
+    {
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly Grid _multiSlotContainer = new()
+    {
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment = VerticalAlignment.Stretch,
+    };
+    private readonly Grid _multiSlotPanel = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        Padding = new Thickness(12),
+    };
+    private readonly List<(string Key, MemberTile Tile, Grid Host)> _multiSlots = [];
+    private IReadOnlyList<AppearancePreviewSlot> _activeSlots = [];
+    private bool _multiSlotMode;
     private readonly Microsoft.UI.Xaml.Shapes.Path _underlay = new() { IsHitTestVisible = false, Opacity = 0.4 };
     private readonly Canvas _guides = new() { IsHitTestVisible = false }, _hint = new() { IsHitTestVisible = false };
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _wheelTimer;
@@ -31,6 +61,7 @@ internal sealed partial class MemberEditorPreview : Grid
     private MemberImagePlacement? _placement;
     private bool _scaling, _stroke, _wheelZooming;
     private WallVisualStyle _visualStyle;
+    private ElementTheme _themeOverride = ElementTheme.Default;
     private double _startRadius, _startImageScale;
     private uint _gesturePointerId;
     private EditTool _gestureTool;
@@ -53,6 +84,8 @@ internal sealed partial class MemberEditorPreview : Grid
     }
     internal event Action<MemberImageDisplay>? DisplayChanged;
     internal event Action? GestureCompleted;
+    internal event Action<string>? SlotSelected;
+    internal Func<bool>? CanEditImageDisplay { get; set; }
     internal bool IsGestureActive => _scaling || _stroke || _wheelZooming;
     internal event Action? StrokeStarted;
     internal event Action<WallEdge, EditTool>? StrokeEdge;
@@ -64,14 +97,28 @@ internal sealed partial class MemberEditorPreview : Grid
     internal MemberEditorPreview()
     {
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _multiSlotPanel.ColumnSpacing = _metrics.Gap;
+        _multiSlotPanel.RowSpacing = _metrics.Gap;
         _scene.Children.Add(_underlay);
         _scene.Children.Add(_guides); _scene.Children.Add(_hint);
         _viewport.Children.Add(_scene); Children.Add(_viewport);
+        _multiSlotContainer.Children.Add(_multiSlotPanel);
+        _multiSlotContainer.PointerWheelChanged += OnWheel;
+        _multiSlotScroll.Content = _multiSlotContainer;
+        Children.Add(_multiSlotScroll);
         _wheelTimer = DispatcherQueue.CreateTimer(); _wheelTimer.IsRepeating = false;
         _wheelTimer.Interval = TimeSpan.FromMilliseconds(160);
         _wheelTimer.Tick += (_, _) => FinishGesture();
-        SizeChanged += (_, _) => Refresh(refitCamera: !IsGestureActive);
-        ActualThemeChanged += (_, _) => Refresh(refitCamera: false);
+        SizeChanged += (_, _) =>
+        {
+            if (_multiSlotMode) RefreshMultiSlotLayout();
+            else Refresh(refitCamera: !IsGestureActive);
+        };
+        ActualThemeChanged += (_, _) =>
+        {
+            if (_multiSlotMode) RefreshMultiSlots();
+            else Refresh(refitCamera: false);
+        };
         PointerWheelChanged += OnWheel;
         PointerEntered += (_, e) => { RememberPointer(e.GetCurrentPoint(this).Position); RefreshHover("enter"); };
         PointerPressed += OnPressed; PointerMoved += OnMoved;
@@ -84,9 +131,23 @@ internal sealed partial class MemberEditorPreview : Grid
         Unloaded += (_, _) => ForgetHover("unloaded");
     }
 
+    internal void SetThemeOverride(ElementTheme theme)
+    {
+        if (_themeOverride == theme) return;
+        _themeOverride = theme;
+        RequestedTheme = theme;
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Refresh(refitCamera: false);
+    }
+
     internal void SetScene(WallMember member, PuzzleFrame? frame, double rasterScale, WallVisualStyle visualStyle,
         string targetText)
     {
+        if (_multiSlotMode) ClearMultiSlots();
+        _multiSlotMode = false;
+        _activeSlots = [];
+        _multiSlotScroll.Visibility = Visibility.Collapsed;
+        _viewport.Visibility = Visibility.Visible;
         _member = member; _latestFrame = frame;
         _targetCommand = targetText;
         if (!IsGestureActive) _frame = frame;
@@ -95,11 +156,149 @@ internal sealed partial class MemberEditorPreview : Grid
         Refresh(refitCamera: !IsGestureActive);
     }
 
+    internal void SetSlots(IReadOnlyList<AppearancePreviewSlot> slots, double rasterScale, WallVisualStyle visualStyle,
+        string targetText)
+    {
+        if (slots.Count <= 1)
+        {
+            if (slots.Count == 1)
+            {
+                SetThemeOverride(slots[0].BackdropTheme);
+                SetScene(slots[0].Member, slots[0].Frame, rasterScale, visualStyle, targetText);
+            }
+            return;
+        }
+
+        SetThemeOverride(ElementTheme.Default);
+        _multiSlotMode = true;
+        _activeSlots = slots;
+        _viewport.Visibility = Visibility.Collapsed;
+        _multiSlotScroll.Visibility = Visibility.Visible;
+        var active = slots.FirstOrDefault(slot => slot.IsSelected) ?? slots[0];
+        _member = active.Member;
+        _latestFrame = active.Frame;
+        if (!IsGestureActive) _frame = active.Frame;
+        _targetCommand = targetText;
+        _rasterScale = Math.Max(0.1, rasterScale);
+        _visualStyle = visualStyle;
+        RefreshMultiSlots();
+    }
+
+    private void ClearMultiSlots()
+    {
+        foreach (var (_, tile, _) in _multiSlots) tile.Release();
+        _multiSlotPanel.Children.Clear();
+        _multiSlots.Clear();
+    }
+
+    private void RefreshMultiSlots()
+    {
+        if (_activeSlots.Count == 0) return;
+        var member = _activeSlots[0].Member;
+        var width = _metrics.WidthOf(member.LocalBounds.Width);
+        var height = _metrics.HeightOf(member.LocalBounds.Height);
+        var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+        var keysMatch = _multiSlots.Count == _activeSlots.Count &&
+            !_multiSlots.Where((slot, i) => slot.Key != _activeSlots[i].Key).Any();
+        if (!keysMatch)
+        {
+            ClearMultiSlots();
+            foreach (var slot in _activeSlots)
+            {
+                var tile = new MemberTile(null, this, _metrics, _visualStyle, _rasterScale,
+                    hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Batch);
+                var tileHost = new Grid
+                {
+                    Width = width,
+                    Height = height,
+                    Background = transparent,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    RequestedTheme = slot.BackdropTheme,
+                };
+                tileHost.Children.Add(tile.Root);
+
+                var capturedKey = slot.Key;
+                tileHost.PointerPressed += (_, e) =>
+                {
+                    if (!e.GetCurrentPoint(tileHost).Properties.IsLeftButtonPressed) return;
+                    SlotSelected?.Invoke(capturedKey);
+                    e.Handled = true;
+                };
+                AutomationProperties.SetAutomationId(tileHost, "member-editor-preview-slot-" + slot.Key);
+                _multiSlotPanel.Children.Add(tileHost);
+                _multiSlots.Add((slot.Key, tile, tileHost));
+            }
+        }
+
+        var primaryIndex = -1;
+        for (var i = 0; i < _activeSlots.Count; i++)
+            if (_activeSlots[i].IsSelected) { primaryIndex = i; break; }
+        if (primaryIndex < 0) primaryIndex = 0;
+
+        for (var i = 0; i < _activeSlots.Count; i++)
+        {
+            var slot = _activeSlots[i];
+            var visual = _multiSlots[i];
+            visual.Host.Width = width;
+            visual.Host.Height = height;
+            visual.Host.RequestedTheme = slot.BackdropTheme;
+            AutomationProperties.SetName(visual.Host, slot.Label);
+            visual.Tile.Apply(slot.Member, WallMemberVisualFactory.ResolveTitle(slot.Member), _targetCommand, null,
+                width, height, true, null);
+            visual.Tile.SetSelected(slot.IsSelected);
+            visual.Tile.SetFrame(slot.Frame);
+            visual.Tile.SetTargetSuppressed(IsGestureActive);
+            if (i == primaryIndex && slot.Frame is { } frame)
+            {
+                _placement = visual.Tile.View?.SharpTransform is { } transform
+                    ? new MemberImagePlacement(transform.Scale,
+                        new DipRect(transform.OffsetX, transform.OffsetY,
+                            frame.SourcePixels.Width * transform.Scale, frame.SourcePixels.Height * transform.Scale))
+                    : MemberImageGeometry.Calculate(
+                        width, height, frame.SourcePixels.Width, frame.SourcePixels.Height, _rasterScale, slot.Member.ImageDisplay);
+            }
+        }
+        RefreshMultiSlotLayout();
+    }
+
+    private void RefreshMultiSlotLayout()
+    {
+        if (!_multiSlotMode || _activeSlots.Count == 0 || _multiSlots.Count != _activeSlots.Count) return;
+        var member = _activeSlots[0].Member;
+        var tileWidth = _metrics.WidthOf(member.LocalBounds.Width);
+        var spacing = _multiSlotPanel.ColumnSpacing;
+        var availableWidth = Math.Max(tileWidth, ActualWidth - 24);
+        var columns = Math.Clamp((int)Math.Floor((availableWidth + spacing) / (tileWidth + spacing)), 1, _activeSlots.Count);
+        var rows = (_activeSlots.Count + columns - 1) / columns;
+
+        _multiSlotPanel.ColumnDefinitions.Clear();
+        for (var col = 0; col < columns; col++)
+            _multiSlotPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _multiSlotPanel.RowDefinitions.Clear();
+        for (var row = 0; row < rows; row++)
+            _multiSlotPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        for (var i = 0; i < _multiSlots.Count; i++)
+        {
+            Grid.SetRow(_multiSlots[i].Host, i / columns);
+            Grid.SetColumn(_multiSlots[i].Host, i % columns);
+        }
+    }
+
     internal void UpdateAnimatedFrame(PuzzleFrame? frame)
     {
         _latestFrame = frame;
         if (IsGestureActive) return;
         _frame = frame;
+        if (_multiSlotMode)
+        {
+            var anySelected = _activeSlots.Any(slot => slot.IsSelected);
+            for (var i = 0; i < _activeSlots.Count && i < _multiSlots.Count; i++)
+                if (_activeSlots[i].IsSelected || !anySelected) _multiSlots[i].Tile.SetFrame(frame);
+            return;
+        }
         _tile?.SetFrame(frame);
         RefreshUnderlay();
     }
@@ -120,7 +319,9 @@ internal sealed partial class MemberEditorPreview : Grid
         if (stroke) { if (cancel) StrokeCanceled?.Invoke(); else StrokeCompleted?.Invoke(); }
         if (scaling && cancel && previousDisplay is not null) DisplayChanged?.Invoke(previousDisplay);
         _frame = _latestFrame;
-        ClearHover(); Refresh(refitCamera: true);
+        ClearHover();
+        if (_multiSlotMode) RefreshMultiSlots();
+        else Refresh(refitCamera: true);
         ReleasePointerCaptures();
         if (wasActive && notifyCompleted) GestureCompleted?.Invoke();
     }
@@ -280,8 +481,9 @@ internal sealed partial class MemberEditorPreview : Grid
                 ClearHover();
                 StrokeStarted?.Invoke(); ApplyEdge(edge); e.Handled = true;
             }
-            else if (point.Properties.IsLeftButtonPressed && atEdge && _placement is { } image)
+            else if (point.Properties.IsLeftButtonPressed && !_multiSlotMode && atEdge && _placement is { } image)
             {
+                if (CanEditImageDisplay?.Invoke() == false) { e.Handled = true; return; }
                 if (!(captured = CapturePointer(e.Pointer))) return;
                 _scaling = true; _gesturePointerId = e.Pointer.PointerId; _scaleMoves = 0;
                 _gestureDisplay = _member.ImageDisplay; ClearHover();
@@ -443,12 +645,16 @@ internal sealed partial class MemberEditorPreview : Grid
 
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
-        if (_stroke || _scaling || _frame is null || _member is null || _placement is not { } placement) return;
+        if (e.Handled || _stroke || _scaling || _frame is null || _member is null) return;
+        var currentScale = _placement?.Scale ?? MemberImageGeometry.Calculate(
+            _metrics.WidthOf(_member.LocalBounds.Width), _metrics.HeightOf(_member.LocalBounds.Height),
+            _frame.SourcePixels.Width, _frame.SourcePixels.Height, _rasterScale, _member.ImageDisplay).Scale;
+        if (CanEditImageDisplay?.Invoke() == false) { e.Handled = true; return; }
         RememberPointer(e.GetCurrentPoint(this).Position);
         if (!_wheelZooming) _gestureDisplay = _member.ImageDisplay;
         _wheelZooming = true;
         var factor = Math.Pow(1.1, e.GetCurrentPoint(this).Properties.MouseWheelDelta / 120d);
-        ChangeScale(placement.Scale * factor, wheel: true); _wheelTimer.Stop(); _wheelTimer.Start(); e.Handled = true;
+        ChangeScale(currentScale * factor, wheel: true); _wheelTimer.Stop(); _wheelTimer.Start(); e.Handled = true;
     }
     private void ChangeScale(double scale, bool wheel = false)
     {

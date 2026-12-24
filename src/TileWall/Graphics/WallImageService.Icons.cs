@@ -16,7 +16,7 @@ public sealed partial class WallImageService
     private readonly Dictionary<string, NativePackageEntry> _nativePackages = new(StringComparer.Ordinal);
     private readonly LinkedList<NativePackageEntry> _nativePackageLru = new();
     private long _nativePackageBytes;
-    private readonly SemaphoreSlim _nativeSlots = new(2, 2);
+    private readonly SemaphoreSlim _nativeSlots = new(4, 4);
     private sealed record NativeIconFrame(PeIconFrame Native, byte[] Encoded, Prepared Decoded);
     private sealed record NativeIconPackage(PeIconGroup? Group, IReadOnlyList<NativeIconFrame> Frames,
         bool CacheEmpty, string? ResourcePath = null, string? Key = null, bool Complete = true);
@@ -366,7 +366,7 @@ public sealed partial class WallImageService
                 using (trace?.Measure("native.resource-read", explicitPath))
                     group = Path.GetExtension(explicitPath).Equals(".ico", StringComparison.OrdinalIgnoreCase)
                         ? ReadExplicitIco(explicitPath, iconIndex)
-                        : ReadNativeResource(reader, explicitPath, allowResourceModule: true).Catalog?
+                        : ReadNativeResource(reader, explicitPath, allowResourceModule: true, targetGroupIndex: iconIndex ?? 0).Catalog?
                             .SelectGroup(explicitPath, iconIndex ?? 0, fallbackToDefault: false);
             IReadOnlyList<NativeIconFrame> frames;
             using (trace?.Measure("native.decode-group")) frames = await DecodeIconGroupAsync(group, _cacheLifetime.Token).ConfigureAwait(false);

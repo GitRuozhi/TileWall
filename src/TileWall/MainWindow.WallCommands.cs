@@ -15,10 +15,16 @@ public sealed partial class MainWindow
         surface.FindPinnedMember = FindPinnedWallMember;
         surface.CanAdminRecent = CanAdminRecentlyAdded;
         surface.CanLocateRecent = CanLocateRecentlyAdded;
+        surface.ResolveMemberMenuCapabilities = ResolveMemberMenuCapabilities;
         surface.MemberPinRequested += id => _ = PinMemberToWallAsync(id, origin);
         surface.MemberEditRequested += id => _ = EditMemberAsync(id, origin: origin);
         surface.MemberRemoveRequested += id => _ = BeginUnpinMembersAsync([id], origin);
         surface.MemberLocationRequested += id => ShowMemberLocation(id, origin);
+        surface.MemberAppSettingsRequested += id => _ = OpenMemberAppSettingsAsync(id, origin);
+        surface.MemberUninstallRequested += id => _ = UninstallMemberAppAsync(id, origin);
+        surface.MemberEmptyRecycleBinRequested += id => _ = EmptySystemRecycleBinAsync(id, origin);
+        surface.MemberComputerManagementRequested += id => OpenComputerManagement(id, origin);
+        surface.MemberSystemPropertiesRequested += id => _ = OpenSystemPropertiesAsync(id, origin);
         surface.MemberSizeRequested += (id, size) => ResizeMemberPreset(id, size, origin);
         surface.SecondaryCalendarRequested += (id, identifier) => ChangeSecondaryCalendar(id, identifier, origin);
         surface.GroupRenameRequested += (id, title) => RenameGroup(id, title, origin);
@@ -27,6 +33,9 @@ public sealed partial class MainWindow
         surface.AutomaticGroupEditRequested += id => _ = EditAutomaticGroupAsync(id, origin);
         surface.NewRecentlyUsedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane, origin);
         surface.NewRecentlyAddedGroupRequested += lane => _ = AddRecentlyUsedGroupAsync(lane, origin, StartGroupKind.RecentlyAdded);
+        surface.NewFolderGroupRequested += lane => _ = AddFolderGroupAsync(lane, origin);
+        surface.RetryFolderGroupRequested += RetryFolderGroup;
+        surface.RebindFolderGroupRequested += id => _ = RebindFolderGroupAsync(id, origin);
         surface.RemoveRecentlyUsedGroupRequested += id => _ = RemoveRecentlyUsedGroupAsync(id, origin);
         surface.NewTileRequested += (groupId, lane) => _ = CreateMemberAsync(groupId, lane, origin);
         surface.MemberNextImageRequested += id =>

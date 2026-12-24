@@ -24,7 +24,7 @@ public sealed partial class MainWindow
                 {
                     displayScales.Add(Scale);
                     _menuStart.RefreshImageScale();
-                    Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
+                    Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: true);
                     animatePrimaryWeather = true;
                 }
             }

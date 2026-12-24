@@ -17,6 +17,8 @@ internal sealed record WallMenuItemDefinition(MenuAction Id, string ResourceKey,
     internal string? CalendarIdentifier { get; init; }
     internal WeatherProvider? WeatherProvider { get; init; }
     internal WeatherTemperatureUnit? WeatherUnit { get; init; }
+    /// <summary>Optional master toggle bit in Settings that hides this item when unchecked.</summary>
+    internal MenuAction? VisibilityGroup { get; init; }
 }
 
 internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, string? HelpResourceKey = null,
@@ -25,7 +27,7 @@ internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, st
 internal static class WallContextMenu
 {
     private static readonly WallMenuItemDefinition CalendarSize = TileSizeAction(CalendarComponentRules.SizePresets);
-    private static readonly WallMenuItemDefinition Remove = new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete);
+    private static readonly WallMenuItemDefinition Remove = new(MenuAction.Remove, "Wall.Remove", ActionIcon.Unpin);
     internal static bool ShowWeatherEntries => false;
 
     internal static MenuFlyout Create()
@@ -48,7 +50,8 @@ internal static class WallContextMenu
                 WeatherSource(WeatherProvider.UApiPro),
                 WeatherSource(WeatherProvider.Dwd),
                 new(MenuAction.NewRecentlyUsedGroup, "WallContextMenu.AddRecentlyUsedGroup.Text", ActionIcon.Tiles),
-                new(MenuAction.NewRecentlyAddedGroup, "Wall.RecentlyAddedGroup.Title", ActionIcon.Tiles)],
+                new(MenuAction.NewRecentlyAddedGroup, "Wall.RecentlyAddedGroup.Title", ActionIcon.Tiles),
+                new(MenuAction.NewFolderGroup, "Wall.FolderGroup.Title", ActionIcon.Folder)],
         },
         new(MenuAction.Import, "Wall.Import", ActionIcon.Share),
         new(MenuAction.Settings, "Wall.Settings", ActionIcon.Settings),
@@ -64,7 +67,7 @@ internal static class WallContextMenu
                 new(MenuAction.SearchFullWidth, "Search.FullWidth", ActionIcon.PresetWide) { Size = new(8, 1) },
             ],
         },
-        new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
+        Remove,
     ];
 
     internal static IReadOnlyList<WallMenuItemDefinition> MemberActions { get; } =
@@ -72,16 +75,43 @@ internal static class WallContextMenu
         new(MenuAction.NextImage, "Wall.NextImage", ActionIcon.Next),
         new(MenuAction.Admin, "Wall.Admin", "\uE7EF"),
         new(MenuAction.Location, "Wall.Location", ActionIcon.Browse),
+        new(MenuAction.EmptyRecycleBin, "Wall.EmptyRecycleBin", ActionIcon.Delete) { VisibilityGroup = MenuAction.SpecialActions },
+        new(MenuAction.ComputerManagement, "Wall.ComputerManagement", ActionIcon.Manage) { VisibilityGroup = MenuAction.SpecialActions },
+        new(MenuAction.SystemProperties, "Wall.SystemProperties", "\uE946") { VisibilityGroup = MenuAction.SpecialActions },
+        new(MenuAction.AppSettings, "Wall.AppSettings", ActionIcon.Settings) { VisibilityGroup = MenuAction.SpecialActions },
+        new(MenuAction.UninstallApp, "Wall.UninstallApp", ActionIcon.Delete) { VisibilityGroup = MenuAction.SpecialActions },
         TileSizeAction(MemberSizeRules.TilePresets),
         new(MenuAction.Edit, "Wall.Edit", ActionIcon.Edit),
         new(MenuAction.PinToWall, "Wall.PinToWall", ActionIcon.Add),
-        new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
+        Remove,
+    ];
+
+    /// <summary>Generic member menu entries shown in Settings (special per-tile actions have their own table).</summary>
+    internal static IReadOnlyList<WallMenuItemDefinition> SettingsMemberActions { get; } =
+    [
+        new(MenuAction.NextImage, "Wall.NextImage", ActionIcon.Next),
+        new(MenuAction.Admin, "Wall.Admin", "\uE7EF"),
+        new(MenuAction.Location, "Wall.Location", ActionIcon.Browse),
+        TileSizeAction(MemberSizeRules.TilePresets),
+        new(MenuAction.Edit, "Wall.Edit", ActionIcon.Edit),
+        new(MenuAction.PinToWall, "Wall.PinToWall", ActionIcon.Add),
+        Remove,
+    ];
+
+    /// <summary>Per-tile special menu entries shown in the dedicated 4th table in Settings.</summary>
+    internal static IReadOnlyList<WallMenuItemDefinition> SettingsSpecialActions { get; } =
+    [
+        new(MenuAction.EmptyRecycleBin, "Wall.EmptyRecycleBin", ActionIcon.Delete),
+        new(MenuAction.ComputerManagement, "Wall.ComputerManagement", ActionIcon.Manage),
+        new(MenuAction.SystemProperties, "Wall.SystemProperties", "\uE946"),
+        new(MenuAction.AppSettings, "Wall.AppSettings", ActionIcon.Settings),
+        new(MenuAction.UninstallApp, "Wall.UninstallApp", ActionIcon.Delete),
     ];
 
     internal static IReadOnlyList<WallMenuItemDefinition> ClockActions { get; } =
     [
         TileSizeAction(ClockComponentRules.SizePresets),
-        new(MenuAction.Remove, "Wall.Remove", ActionIcon.Delete),
+        Remove,
     ];
 
     private static WallMenuItemDefinition WeatherSource(WeatherProvider provider) =>
@@ -127,7 +157,7 @@ internal static class WallContextMenu
     [
         new(MenuAction.RenameGroup, "Batch.Rename", ActionIcon.Edit),
         new(MenuAction.EditGroup, "Batch.Edit", ActionIcon.Edit),
-        new(MenuAction.UnpinGroup, "Batch.UnpinAll", ActionIcon.Delete),
+        new(MenuAction.UnpinGroup, "Batch.UnpinAll", ActionIcon.Unpin),
         new(MenuAction.EditAutomaticGroup, "AutoGroup.EditProperties", ActionIcon.Edit),
         new(MenuAction.RemoveRecentlyUsedGroup, "WallContextMenu.RemoveRecentlyUsedGroup.Text", ActionIcon.Delete),
     ];
@@ -138,7 +168,9 @@ internal static class WallContextMenu
         if ((hidden & MenuAction.MenuHidden) != 0) return;
         foreach (var definition in definitions)
         {
-            if ((hidden & definition.Id) != 0 || (definition.Id == MenuAction.NewWeather && !ShowWeatherEntries)) continue;
+            if ((hidden & definition.Id) != 0 ||
+                (definition.VisibilityGroup is { } groupBit && (hidden & groupBit) != 0) ||
+                (definition.Id == MenuAction.NewWeather && !ShowWeatherEntries)) continue;
             if (definition.Children.Count > 0)
             {
                 var submenu = new MenuFlyoutSubItem();
@@ -148,14 +180,14 @@ internal static class WallContextMenu
                 var label = ProductStrings.Get(definition.ResourceKey);
                 submenu.Text = label;
                 submenu.Icon = ActionIcon.Glyph(definition.Glyph);
-                SetDescription(submenu, definition.Id.ToString(), label, label);
+                SetDescription(submenu, definition.Id.ToString(), label, tooltip: null);
                 items.Add(submenu);
             }
             else if (resolve(definition) is { } command && (command.IsEnabled || showUnavailable))
             {
                 var label = ProductStrings.Get(definition.ResourceKey);
                 var automationId = definition.Id.ToString();
-                var tooltip = label;
+                string? tooltip = null;
                 if (definition.Size is { } size)
                 {
                     automationId = $"Size-{size.Columns}x{size.Rows}";
@@ -175,8 +207,9 @@ internal static class WallContextMenu
                     AutomationProperties.SetItemStatus(item, ProductStrings.Get("Calendar.Selected"));
                 if (command.HelpResourceKey is { } helpKey)
                 {
-                    tooltip = ProductStrings.Get(helpKey);
-                    AutomationProperties.SetHelpText(item, tooltip);
+                    var helpText = ProductStrings.Get(helpKey);
+                    if (!string.Equals(helpText, label, StringComparison.Ordinal)) tooltip = helpText;
+                    AutomationProperties.SetHelpText(item, helpText);
                 }
                 SetDescription(item, automationId, label, tooltip);
                 item.Click += (_, _) =>
@@ -212,10 +245,10 @@ internal static class WallContextMenu
             }).ToArray(),
         };
 
-    private static void SetDescription(MenuFlyoutItemBase item, string id, string label, string tooltip)
+    private static void SetDescription(MenuFlyoutItemBase item, string id, string label, string? tooltip)
     {
         AutomationProperties.SetAutomationId(item, $"wall-menu-{id}");
         AutomationProperties.SetName(item, label);
-        ActionIcon.SetTip(item, tooltip);
+        if (!string.IsNullOrEmpty(tooltip)) ActionIcon.SetTip(item, tooltip);
     }
 }

@@ -1,4 +1,8 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using TileWall.ApplicationModel;
 using TileWall.Core.Grid;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
@@ -10,23 +14,31 @@ namespace TileWall.Views;
 
 public sealed partial class WallSurface
 {
-    private sealed record RecentItemView(PuzzleMember Member, DipRect Area, MemberTile Tile, string GroupId);
+    private sealed record RecentItemView(PuzzleMember Member, DipRect Area, MemberTile Tile, string GroupId, bool IsFolderGroup);
 
     private readonly Dictionary<string, RecentItemView> _recentViews = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Border> _folderPlaceholders = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _automaticGroupIds = new(StringComparer.Ordinal);
     private string? _recentGroupId;
     private string? _recentlyAddedGroupId;
 
     internal Func<IReadOnlyList<RecentWallItem>>? ReadRecentItems { get; set; }
     internal Func<IReadOnlyList<RecentWallItem>>? ReadRecentlyAddedItems { get; set; }
+    internal Func<string, IReadOnlyList<RecentWallItem>>? ReadFolderGroupItems { get; set; }
+    internal Func<string, FolderGroupSnapshot?>? ResolveFolderGroupSnapshot { get; set; }
     internal Func<string, MemberTransition?>? ResolveRecentTransition { get; set; }
     internal event Action<int>? NewRecentlyUsedGroupRequested;
     internal event Action<int>? NewRecentlyAddedGroupRequested;
+    internal event Action<int>? NewFolderGroupRequested;
+    internal event Action<string>? RetryFolderGroupRequested;
+    internal event Action<string>? RebindFolderGroupRequested;
     internal event Action<string>? RemoveRecentlyUsedGroupRequested;
 
     internal static string? GroupTitle(StartGroup group) => group.Kind switch
     {
         StartGroupKind.RecentlyUsed => ProductStrings.Get("Wall.RecentlyUsedGroup.Title"),
         StartGroupKind.RecentlyAdded => ProductStrings.Get("Wall.RecentlyAddedGroup.Title"),
+        StartGroupKind.Folder => FolderGroupRules.DefaultDisplayTitle(group.Folder?.Path ?? string.Empty),
         _ => group.Title,
     };
 
@@ -42,15 +54,46 @@ public sealed partial class WallSurface
         return lanes;
     }
 
-    internal bool IsAutomaticGroup(string? groupId) => groupId is not null &&
-        (groupId == _recentGroupId || groupId == _recentlyAddedGroupId);
+    internal bool IsAutomaticGroup(string? groupId) => groupId is not null && _automaticGroupIds.Contains(groupId);
+
+    internal IReadOnlyList<RecentWallItem> ReadAutomaticItems(StartGroup group) => group.Kind switch
+    {
+        StartGroupKind.RecentlyUsed => ReadRecentItems?.Invoke() ?? [],
+        StartGroupKind.RecentlyAdded => ReadRecentlyAddedItems?.Invoke() ?? [],
+        StartGroupKind.Folder => ReadFolderGroupItems?.Invoke(group.Id) ?? [],
+        _ => [],
+    };
 
     internal IReadOnlyList<RecentWallItem> ReadAutomaticItems(StartGroupKind kind) =>
         (kind == StartGroupKind.RecentlyUsed ? ReadRecentItems : ReadRecentlyAddedItems)?.Invoke() ?? [];
 
+    internal RecentWallItem? FindAutomaticItem(string memberId, out bool isFolderGroup)
+    {
+        isFolderGroup = false;
+        if (ReadRecentItems?.Invoke().FirstOrDefault(item => item.Source.Id == memberId) is { } recent)
+            return recent;
+        if (ReadRecentlyAddedItems?.Invoke().FirstOrDefault(item => item.Source.Id == memberId) is { } added)
+            return added;
+        if (_document is not null && ReadFolderGroupItems is not null)
+        {
+            foreach (var group in _document.Lanes.SelectMany(lane => lane.Groups))
+            {
+                if (group.Kind != StartGroupKind.Folder) continue;
+                if (ReadFolderGroupItems(group.Id).FirstOrDefault(item => item.Source.Id == memberId) is { } folderItem)
+                {
+                    isFolderGroup = true;
+                    return folderItem;
+                }
+            }
+        }
+        return null;
+    }
+
     internal void RefreshRecentlyUsedItems()
     {
         var automaticGroups = _document?.Lanes.SelectMany(lane => lane.Groups).Where(group => group.IsAutomatic).ToArray() ?? [];
+        _automaticGroupIds.Clear();
+        foreach (var group in automaticGroups) _automaticGroupIds.Add(group.Id);
         _recentGroupId = automaticGroups.FirstOrDefault(group => group.IsRecentlyUsed)?.Id;
         _recentlyAddedGroupId = automaticGroups.FirstOrDefault(group => group.Kind == StartGroupKind.RecentlyAdded)?.Id;
         if (Geometry is null || automaticGroups.Length == 0)
@@ -60,17 +103,31 @@ public sealed partial class WallSurface
         }
 
         var visibleIds = new HashSet<string>(StringComparer.Ordinal);
+        var activePlaceholders = new HashSet<string>(StringComparer.Ordinal);
         foreach (var group in automaticGroups)
             if (Geometry.Groups.FirstOrDefault(item => item.GroupId == group.Id) is { } placement)
-                RefreshAutomaticItemViews(group.Kind, placement, visibleIds);
+                RefreshAutomaticItemViews(group, placement, visibleIds, activePlaceholders);
         foreach (var id in _recentViews.Keys.Where(id => !visibleIds.Contains(id)).ToArray()) RemoveRecentItemView(id);
+        foreach (var id in _folderPlaceholders.Keys.Where(id => !activePlaceholders.Contains(id)).ToArray()) RemoveFolderPlaceholder(id);
         UpdateRecentItemInteraction();
     }
 
-    private void RefreshAutomaticItemViews(StartGroupKind kind, GroupPlacement placement, HashSet<string> visibleIds)
+    private void RefreshAutomaticItemViews(StartGroup group, GroupPlacement placement,
+        HashSet<string> visibleIds, HashSet<string> activePlaceholders)
     {
         var membersY = placement.TitleBounds.Y + placement.TitleBounds.Height + _metrics.TitleToMembersGap;
-        foreach (var item in ReadAutomaticItems(kind))
+        var isFolder = group.Kind == StartGroupKind.Folder;
+        var items = ReadAutomaticItems(group);
+
+        if (isFolder && items.Count == 0 && ResolveFolderGroupSnapshot?.Invoke(group.Id) is { } snapshot &&
+            snapshot.Status is FolderGroupStatus.Empty or FolderGroupStatus.Missing or FolderGroupStatus.Unavailable)
+        {
+            ShowFolderPlaceholder(group, placement, membersY, snapshot);
+            activePlaceholders.Add(group.Id);
+            return;
+        }
+
+        foreach (var item in items)
         {
             var source = item.IsSeed ? item.Source : _memberModels.GetValueOrDefault(item.Source.Id);
             if (source is null) continue;
@@ -91,8 +148,8 @@ public sealed partial class WallSurface
                     hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Wall);
                 tile.PartitionCreated += (button, _) =>
                 {
-                    AutomationProperties.SetAutomationId(button,
-                        (item.IsRecentlyAdded ? "recently-added-member-" : "recently-used-member-") + source.Id);
+                    var prefix = isFolder ? "folder-group-member-" : item.IsRecentlyAdded ? "recently-added-member-" : "recently-used-member-";
+                    AutomationProperties.SetAutomationId(button, prefix + source.Id);
                     button.Click += (_, _) =>
                     {
                         if (CanInteractWithRecentItem(source.Id)) MemberInvoked?.Invoke(source.Id);
@@ -102,8 +159,8 @@ public sealed partial class WallSurface
                 };
                 tile.Apply(member, title, ResolveTargetCommand?.Invoke(source.Id), null, area.Width, area.Height, true, null);
                 if (transition?.NextFrame is { } next) tile.SetFrame(next);
-                if (item.IsRecentlyAdded) tile.SetTooltipText(title);
-                prior = new(member, area, tile, placement.GroupId);
+                if (item.IsRecentlyAdded || isFolder) tile.SetTooltipText(title);
+                prior = new(member, area, tile, placement.GroupId, isFolder);
                 if (transition is not null) tile.UpdateTransition(transition);
                 VisualCreationCount++;
             }
@@ -111,11 +168,69 @@ public sealed partial class WallSurface
             {
                 prior.Tile.Apply(member, title, ResolveTargetCommand?.Invoke(source.Id), null,
                     area.Width, area.Height, true, null);
-                if (item.IsRecentlyAdded) prior.Tile.SetTooltipText(title);
+                if (item.IsRecentlyAdded || isFolder) prior.Tile.SetTooltipText(title);
             }
             AddAt(prior.Tile.Root, area);
-            _recentViews[source.Id] = prior with { Member = member, Area = area, GroupId = placement.GroupId };
+            _recentViews[source.Id] = prior with { Member = member, Area = area, GroupId = placement.GroupId, IsFolderGroup = isFolder };
         }
+    }
+
+    private void ShowFolderPlaceholder(StartGroup group, GroupPlacement placement, double membersY, FolderGroupSnapshot snapshot)
+    {
+        RemoveFolderPlaceholder(group.Id);
+        var messageKey = snapshot.Status switch
+        {
+            FolderGroupStatus.Missing => "AutoGroup.FolderMissing",
+            FolderGroupStatus.Unavailable => "AutoGroup.FolderUnavailable",
+            _ => "AutoGroup.FolderEmpty",
+        };
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(12, 8, 12, 8),
+        };
+        content.Children.Add(new TextBlock
+        {
+            Text = ProductStrings.Get(messageKey),
+            VerticalAlignment = VerticalAlignment.Center,
+            Opacity = 0.78,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        if (snapshot.Status == FolderGroupStatus.Missing)
+        {
+            var rebind = new Button { Content = ProductStrings.Get("AutoGroup.RebindFolder"), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(rebind, "folder-rebind-" + group.Id);
+            rebind.Click += (_, _) => RebindFolderGroupRequested?.Invoke(group.Id);
+            content.Children.Add(rebind);
+        }
+        else if (snapshot.Status == FolderGroupStatus.Unavailable)
+        {
+            var retry = new Button { Content = ProductStrings.Get("AutoGroup.RetryFolder"), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(retry, "folder-retry-" + group.Id);
+            retry.Click += (_, _) => RetryFolderGroupRequested?.Invoke(group.Id);
+            content.Children.Add(retry);
+        }
+
+        var height = Math.Max(48, placement.Bounds.Y + placement.Bounds.Height - membersY);
+        var area = new DipRect(placement.Bounds.X, membersY, placement.Bounds.Width, height);
+        var box = new Border
+        {
+            CornerRadius = WallCorners,
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(24, 128, 128, 128)),
+            Child = content,
+        };
+        AutomationProperties.SetAutomationId(box, "folder-placeholder-" + group.Id);
+        AddAt(box, area);
+        _folderPlaceholders[group.Id] = box;
+    }
+
+    private void RemoveFolderPlaceholder(string groupId)
+    {
+        if (!_folderPlaceholders.Remove(groupId, out var box)) return;
+        Children.Remove(box);
     }
 
     private bool CanInteractWithRecentItem(string id) =>
@@ -132,6 +247,11 @@ public sealed partial class WallSurface
             item.Tile.Root.IsHitTestVisible = acceptsInput;
             var dragOpacity = !dragging ? 1 : item.GroupId == _dragGroupId ? 0 : 0.42;
             item.Tile.Root.Opacity = dragOpacity * (matches ? 1 : UnmatchedSearchOpacity);
+        }
+        foreach (var (groupId, box) in _folderPlaceholders)
+        {
+            box.IsHitTestVisible = !dragging;
+            box.Opacity = !dragging ? 1 : groupId == _dragGroupId ? 0 : 0.42;
         }
     }
 
@@ -159,6 +279,7 @@ public sealed partial class WallSurface
     private void ClearRecentItemViews()
     {
         foreach (var id in _recentViews.Keys.ToArray()) RemoveRecentItemView(id);
+        foreach (var id in _folderPlaceholders.Keys.ToArray()) RemoveFolderPlaceholder(id);
     }
 
     internal void AddVisibleMembers(HashSet<string> ids, double left, double right, double top, double bottom,

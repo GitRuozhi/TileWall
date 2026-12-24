@@ -47,6 +47,19 @@ internal static class WallPackageJson
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "hasRecentlyAddedGroup"));
             if (version < 5 && typeInfo.Type == typeof(WallPackageImageSource))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "iconSeries"));
+            if (typeInfo.Type == typeof(WallPackageImageSource))
+            {
+                foreach (var name in new[] { "autoAppearance", "responsiveMode", "iconSource", "appearanceVariants" })
+                {
+                    var prop = typeInfo.Properties.SingleOrDefault(property => property.Name == name);
+                    if (prop is not null) typeInfo.Properties.Remove(prop);
+                }
+            }
+            if (typeInfo.Type == typeof(AutomaticIconSeries))
+            {
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "lightFrames"));
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "lightSelectedFrame"));
+            }
             if (typeInfo.Type == typeof(WallPackageMember))
                 foreach (var name in new[] { "secondaryCalendar", "weatherProvider" })
                     typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == name));
@@ -108,8 +121,19 @@ internal static class WallPackageJson
         Groups = Array.AsReadOnly(content.Groups.Select(g => g with { MemberIds = Array.AsReadOnly(g.MemberIds.ToArray()) }).ToArray()),
         Members = Array.AsReadOnly(content.Members.Select(m => m with
         {
-            Images = m.Images with { IconSeries = m.Images.IconSeries is { } series
-                ? series with { Frames = Array.AsReadOnly(series.Frames.ToArray()) } : null },
+            Images = m.Images with
+            {
+                AppearanceVariants = m.Images.AppearanceVariants is { Count: > 0 } variants
+                    ? new System.Collections.ObjectModel.ReadOnlyDictionary<string, WallPackageAppearanceVariant>(
+                        new Dictionary<string, WallPackageAppearanceVariant>(variants, StringComparer.Ordinal))
+                    : null,
+                IconSeries = m.Images.IconSeries is { } series
+                    ? series with
+                    {
+                        Frames = Array.AsReadOnly(series.Frames.ToArray()),
+                        LightFrames = series.LightFrames is null ? null : Array.AsReadOnly(series.LightFrames.ToArray()),
+                    } : null,
+            },
             Partitions = m.Partitions is null ? null : Array.AsReadOnly(m.Partitions.ToArray())
         }).ToArray()),
         Galleries = Array.AsReadOnly(content.Galleries.ToArray()),
@@ -154,12 +178,15 @@ internal static class WallPackageJson
 
     internal static IEnumerable<ManagedMediaReference> ImageMedia(WallPackageImageSource images) =>
         (images.Media is { } media ? new[] { media } : [])
-            .Concat(images.IconSeries?.Frames.Select(frame => frame.Media) ?? []);
+            .Concat(images.AppearanceVariants?.Values.Select(variant => variant?.Media).OfType<ManagedMediaReference>() ?? [])
+            .Concat(images.IconSeries?.Frames.Select(frame => frame.Media) ?? [])
+            .Concat(images.IconSeries?.LightFrames?.Select(frame => frame.Media) ?? []);
 
     // The injected platform probe validates decoding; this binds native size metadata to the actual PNG header.
     internal static void ValidateSeriesImage(WallPackageContent content, ManagedMediaReference reference, ReadOnlySpan<byte> bytes)
     {
-        var frames = content.Members.SelectMany(member => member.Images.IconSeries?.Frames ?? [])
+        var frames = content.Members.SelectMany(member =>
+                (member.Images.IconSeries?.Frames ?? []).Concat(member.Images.IconSeries?.LightFrames ?? []))
             .Where(frame => frame.Media.Sha256 == reference.Sha256).ToArray();
         if (frames.Length == 0) return;
         // A gallery may reference the same validated PNG payload using another file suffix.
@@ -185,7 +212,8 @@ internal static class WallPackageJson
         if (content.Lanes.Count > 64 || content.Groups.Count > limits.MaximumGroups || content.Members.Count > limits.MaximumMembers ||
             content.Galleries.Count > limits.MaximumEntries ||
             content.Lanes.Sum(lane => (long)lane.GroupIds.Count) + content.Groups.Sum(group => (long)group.MemberIds.Count) +
-                content.Members.Sum(member => (long)(member.Images.IconSeries?.Frames?.Count ?? 0)) > limits.MaximumReferences)
+                content.Members.Sum(member => (long)(member.Images.IconSeries?.Frames?.Count ?? 0) +
+                    (long)(member.Images.IconSeries?.LightFrames?.Count ?? 0)) > limits.MaximumReferences)
             throw new InvalidDataException("Wall content exceeds its structure budget.");
         if (content.Galleries.Any(gallery => gallery is null || !WallPackageJson.ValidHash(gallery.Id) || gallery.ManifestSha256 != gallery.Id) ||
             content.Galleries.Select(gallery => gallery.Id).Distinct(StringComparer.Ordinal).Count() != content.Galleries.Count)
@@ -221,8 +249,24 @@ internal static class WallPackageJson
             if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null ||
                 member.Images.Media is { } media && (member.Images.Kind != MemberImageSourceKind.Single || !PreparedMediaAsset.IsValidReference(media)))
                 throw new InvalidDataException("Invalid formal image reference.");
+            if (!Enum.IsDefined(member.Images.ResponsiveMode) || !Enum.IsDefined(member.Images.IconSource))
+                throw new InvalidDataException("Invalid appearance mode.");
+            if (member.Images.AppearanceVariants is { } variants)
+            {
+                foreach (var (key, variant) in variants)
+                {
+                    if (string.IsNullOrWhiteSpace(key) || variant is null)
+                        throw new InvalidDataException("Invalid appearance variant.");
+                    if (variant.BackgroundColor is not null && !MemberPresentationRules.IsColor(variant.BackgroundColor))
+                        throw new InvalidDataException("Invalid appearance variant color.");
+                    if (variant.Media is { } variantMedia &&
+                        (member.Images.Kind != MemberImageSourceKind.Single || !PreparedMediaAsset.IsValidReference(variantMedia)))
+                        throw new InvalidDataException("Invalid formal image reference.");
+                }
+            }
             if (!Enum.IsDefined(member.Images.Kind) || member.Images.Kind == MemberImageSourceKind.None &&
-                (member.Images.Path is not null || member.Images.Media is not null || member.Images.GalleryId is not null || member.Images.IconSeries is not null))
+                (member.Images.Path is not null || member.Images.Media is not null || member.Images.GalleryId is not null || member.Images.IconSeries is not null ||
+                 member.Images.AppearanceVariants?.Values.Any(v => v?.Media is not null) == true))
                 throw new InvalidDataException("Invalid empty image source.");
             if (member.Images.IconSeries is { } series &&
                 (member.Images.Kind != MemberImageSourceKind.Automatic || member.Images.Path is not null ||
@@ -231,7 +275,14 @@ internal static class WallPackageJson
                  series.Frames is null || series.Frames.Count == 0 || series.SelectedFrame < 0 || series.SelectedFrame >= series.Frames.Count ||
                  series.Frames.Any(frame => frame is null || frame.Width <= 0 || frame.Height <= 0 ||
                      !PreparedMediaAsset.IsValidReference(frame.Media) || frame.Media.Extension != ".png") ||
-                 series.Frames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != series.Frames.Count))
+                 series.Frames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != series.Frames.Count ||
+                 (series.LightFrames is null && series.LightSelectedFrame is not null) ||
+                 (series.LightFrames is { } lightFrames &&
+                  (lightFrames.Count == 0 ||
+                   series.LightSelectedFrame is not { } lightIndex || lightIndex < 0 || lightIndex >= lightFrames.Count ||
+                   lightFrames.Any(frame => frame is null || frame.Width <= 0 || frame.Height <= 0 ||
+                       !PreparedMediaAsset.IsValidReference(frame.Media) || frame.Media.Extension != ".png") ||
+                   lightFrames.Select(frame => (frame.Width, frame.Height)).Distinct().Count() != lightFrames.Count))))
                 throw new InvalidDataException("Invalid automatic icon series.");
             if (member.SourceShortcutPath is { Length: > 32768 } || member.TargetDisplayName is { Length: > 32768 })
                 throw new InvalidDataException("Oversized entry presentation fields.");

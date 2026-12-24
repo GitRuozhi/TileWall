@@ -102,7 +102,7 @@ internal sealed class MenuStartView
         foreach (var group in groups)
         {
             var isRecent = group.IsAutomatic;
-            var entries = isRecent ? ReadRecentEntries(group.Kind) :
+            var entries = isRecent ? ReadRecentEntries(group) :
                 MemberLayoutOrder.Order(group.Members).Where(member => member.Entry is not null || member is SearchMember).ToArray();
             if (!isRecent && entries.Length == 0) continue;
             var unnamedNumber = !isRecent && string.IsNullOrWhiteSpace(group.Title) ? ++unnamedIndex : 0;
@@ -146,9 +146,9 @@ internal sealed class MenuStartView
             var entryPanel = new StackPanel { Spacing = 0 };
             panel.Children.Add(entryPanel);
             var registeredIcons = new List<(string Id, PuzzleCanvasView Icon)>();
-            var emptyLabel = group.IsRecentlyUsed ? new TextBlock
+            var emptyLabel = group.IsRecentlyUsed || group.Kind == StartGroupKind.Folder ? new TextBlock
             {
-                Text = ProductStrings.Get("MenuStart.RecentEmpty"),
+                Text = ProductStrings.Get(group.Kind == StartGroupKind.Folder ? "AutoGroup.FolderEmpty" : "MenuStart.RecentEmpty"),
                 Margin = new Thickness(28, 6, 12, 6),
                 TextWrapping = TextWrapping.Wrap,
             } : null;
@@ -163,7 +163,7 @@ internal sealed class MenuStartView
             _menuStringRefreshers.Add(() =>
             {
                 title.Text = groupTitle = ReadGroupTitle();
-                if (emptyLabel is not null) emptyLabel.Text = ProductStrings.Get("MenuStart.RecentEmpty");
+                if (emptyLabel is not null) emptyLabel.Text = ProductStrings.Get(group.Kind == StartGroupKind.Folder ? "AutoGroup.FolderEmpty" : "MenuStart.RecentEmpty");
                 refreshSearchRow?.Invoke();
                 RefreshExpansionText();
             });
@@ -234,12 +234,13 @@ internal sealed class MenuStartView
                         {
                             StartGroupKind.RecentlyUsed => "menu-recently-used-member-",
                             StartGroupKind.RecentlyAdded => "menu-recently-added-member-",
+                            StartGroupKind.Folder => "menu-folder-member-",
                             _ => "menu-member-",
                         }) + member.Id);
                         AutomationProperties.SetName(row, label.Text);
-                        if (group.Kind == StartGroupKind.RecentlyAdded) HoverTip.Set(row, label.Text, hoverRegion: Element);
-                        else WallMemberVisualFactory.SetTargetTooltip(row, member,
-                            command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element, isTile: false);
+                        if (group.Kind is not (StartGroupKind.RecentlyAdded or StartGroupKind.Folder))
+                            WallMemberVisualFactory.SetTargetTooltip(row, member,
+                                command: _surface.ResolveTargetCommand?.Invoke(member.Id), hoverRegion: Element, isTile: false);
                     }
                     entryPanel.Children.Add(row);
                 }
@@ -248,7 +249,7 @@ internal sealed class MenuStartView
             UpdateExpansion();
             if (isRecent) _refreshRecentGroup += () =>
             {
-                var updated = ReadRecentEntries(group.Kind);
+                var updated = ReadRecentEntries(group);
                 if (entries.SequenceEqual(updated)) return;
                 entries = updated;
                 if (displayedExpanded != true) return;
@@ -268,8 +269,8 @@ internal sealed class MenuStartView
             });
     }
 
-    private WallMember[] ReadRecentEntries(StartGroupKind kind) =>
-        _surface.ReadAutomaticItems(kind).Select(item => item.Source).ToArray();
+    private WallMember[] ReadRecentEntries(StartGroup group) =>
+        _surface.ReadAutomaticItems(group).Select(item => item.Source).ToArray();
 
     private PuzzleFrame? FrameFor(string id) => _surface.ResolveMenuFrame?.Invoke(id) ??
         _surface.ResolveRecentTransition?.Invoke(id)?.NextFrame;

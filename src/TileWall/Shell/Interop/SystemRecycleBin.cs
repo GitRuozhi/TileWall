@@ -19,6 +19,8 @@ internal static class SystemRecycleBin
         return SHQueryRecycleBin(null, ref info) == 0 ? info.Items > 0 : null;
     }
 
+    public static int Empty(nint ownerHwnd) => SHEmptyRecycleBin(ownerHwnd, null, 0);
+
     public static string? StateIcon(bool full)
     {
         var name = full ? "full" : "empty";
@@ -38,4 +40,7 @@ internal static class SystemRecycleBin
 
     [DllImport("shell32.dll", EntryPoint = "SHQueryRecycleBinW", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int SHQueryRecycleBin(string? root, ref QueryInfo info);
+
+    [DllImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHEmptyRecycleBin(nint hwnd, string? rootPath, uint flags);
 }

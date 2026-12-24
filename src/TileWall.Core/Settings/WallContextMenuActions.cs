@@ -41,4 +41,11 @@ public enum WallContextMenuActions : ulong
     NewRecentlyAddedGroup = 1ul << 33,
     RemoveRecentlyAddedGroup = 1ul << 34,
     EditAutomaticGroup = 1ul << 35,
+    NewFolderGroup = 1ul << 36,
+    SpecialActions = 1ul << 37,
+    AppSettings = 1ul << 38,
+    UninstallApp = 1ul << 39,
+    EmptyRecycleBin = 1ul << 40,
+    ComputerManagement = 1ul << 41,
+    SystemProperties = 1ul << 42,
 }

@@ -162,12 +162,13 @@ public sealed partial class MainWindow
     {
         if (_dialogHost?.FocusConfirmation() != true)
         {
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            var popup = GetLastActivePopup(hwnd);
-            if (popup != IntPtr.Zero && popup != hwnd && IsWindowVisible(popup))
+            var popupOwner = WinRT.Interop.WindowNative.GetWindowHandle((Window?)_modalOrigin ?? this);
+            var popup = GetLastActivePopup(popupOwner);
+            if (popup != IntPtr.Zero && popup != popupOwner && IsWindowVisible(popup))
                 SetForegroundWindow(popup);
             else
             {
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
                 Activate();
                 var activated = SetForegroundWindow(hwnd);
                 if (!_modal && !_viewBlocked && !PersistenceInteractionBlocked && GetForegroundWindow() == hwnd)
@@ -367,7 +368,7 @@ public sealed partial class MainWindow
         });
     }
 
-    private async Task<bool> BeginModalAsync(SecondaryWallWindow? origin = null)
+    private async Task<bool> BeginModalAsync(SecondaryWallWindow? origin = null, bool createDialogHost = true)
     {
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
         var titleError = FinishWallTitleEdits();
@@ -392,10 +393,24 @@ public sealed partial class MainWindow
         await DrainPersistenceAsync();
         if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
         if (origin is { IsVisible: false }) return false;
-        _dialogHost = new OwnedDialogWindow((Window?)origin ?? this, () => ActiveDialog?.RequestDismiss(), QueueMicaWallpaperRefresh);
-        RefreshDialogAppearance();
-        _dialogHost.Activated += (_, _) => QueueAutomaticHideCheck("DialogActivated");
-        await _dialogHost.InitializeAsync();
+        if (createDialogHost)
+        {
+            _dialogHost = new OwnedDialogWindow((Window?)origin ?? this, () => ActiveDialog?.RequestDismiss(), QueueMicaWallpaperRefresh);
+            RefreshDialogAppearance();
+            _dialogHost.Activated += (_, _) => QueueAutomaticHideCheck("DialogActivated");
+            await _dialogHost.InitializeAsync();
+        }
+        else
+        {
+            // Yield one dispatcher turn so any closing context menu releases its
+            // popup and focus state before an OS-modal native picker opens against
+            // the visible wall HWND (an unshown cloaked OwnedDialogWindow would deadlock it).
+            var yielded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!DispatcherQueue.TryEnqueue(() => yielded.TrySetResult())) return false;
+            await yielded.Task;
+            if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return false;
+            if (origin is { IsVisible: false }) return false;
+        }
         // Exit can close admission while the host is still bootstrapping, before
         // ActiveDialog exists. Let the caller's finally release that empty host.
         if (_persistenceAdmissionClosed) return false;

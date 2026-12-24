@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "generatedFrom": {
     "mappedCatalogCount": 199,
     "archiveOnlyCandidates": [
@@ -8,7 +8,7 @@
     ],
     "sourceManifest": "assets/website-icons/source-manifest.json",
     "hostMapSource": "catalog.json is the only maintained explicit-host table",
-    "iconPolicy": "One fixed bright source icon per site for dark wall backgrounds; there is no theme-based icon selection.",
+    "iconPolicy": "Default bright icons for dark wall backgrounds, plus paired dark-ink light assets for theme-sensitive sites.",
     "providerRevisions": {
       "HeyHuazi/SVGLOGO": "142498f527ac2dd3116cc1feccb9670879839f74",
       "homarr-labs/dashboard-icons": "d3b9234dd56f3af5862f06741f0dce101193b3df",
@@ -71,7 +71,8 @@
         "youtube.com",
         "www.youtube.com",
         "m.youtube.com",
-        "youtu.be"
+        "youtu.be",
+        "www.youtu.be"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -145,6 +146,12 @@
         },
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "62521032f278c75577a17dae5d7104327f4e40721664c7f4aca255fba98887b6.png",
+        "sha256": "62521032f278c75577a17dae5d7104327f4e40721664c7f4aca255fba98887b6",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -237,6 +244,12 @@
         },
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "027549b684cd2b6a02f0d69f9ae9838b265e0f3d809197f132ea7d3c6db59a54.png",
+        "sha256": "027549b684cd2b6a02f0d69f9ae9838b265e0f3d809197f132ea7d3c6db59a54",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -324,6 +337,12 @@
         },
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "5bceb9f67793715299fdf2b2c257fa3003ca91cb090c37c963e6fcf1282aff7d.png",
+        "sha256": "5bceb9f67793715299fdf2b2c257fa3003ca91cb090c37c963e6fcf1282aff7d",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -367,6 +386,12 @@
         },
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "14bf98ababa246f0a6d496c9f6e9672edbd05589a3884df514f88af71b29e80c.png",
+        "sha256": "14bf98ababa246f0a6d496c9f6e9672edbd05589a3884df514f88af71b29e80c",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -765,7 +790,9 @@
         "qwen.ai",
         "www.qwen.ai",
         "chat.qwen.ai",
-        "tongyi.aliyun.com"
+        "tongyi.aliyun.com",
+        "qianwen.com",
+        "www.qianwen.com"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -803,7 +830,8 @@
         "z.ai",
         "www.z.ai",
         "chat.z.ai",
-        "chatglm.cn"
+        "chatglm.cn",
+        "www.chatglm.cn"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -1592,6 +1620,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "a0220c57cba9b500503aeace9cd22466a09fb8508492a03987b0114a3d5cfa9c.png",
+        "sha256": "a0220c57cba9b500503aeace9cd22466a09fb8508492a03987b0114a3d5cfa9c",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -1959,6 +1993,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "e27ab1c01cd114a84f9257b92f498c4ce57f3282b3b54fa6107a790a9f78842a.png",
+        "sha256": "e27ab1c01cd114a84f9257b92f498c4ce57f3282b3b54fa6107a790a9f78842a",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -2071,6 +2111,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "68bfffcd2ca5f87bc889e1981f9c6eb41838f784a576f5dd1e95726f26e372f9.png",
+        "sha256": "68bfffcd2ca5f87bc889e1981f9c6eb41838f784a576f5dd1e95726f26e372f9",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -2157,7 +2203,8 @@
       "hosts": [
         "discord.com",
         "www.discord.com",
-        "discord.gg"
+        "discord.gg",
+        "www.discord.gg"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -2265,7 +2312,9 @@
       "height": 512,
       "hosts": [
         "bsky.app",
-        "bsky.social"
+        "www.bsky.app",
+        "bsky.social",
+        "www.bsky.social"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -2301,6 +2350,7 @@
       "height": 512,
       "hosts": [
         "mastodon.social",
+        "www.mastodon.social",
         "joinmastodon.org",
         "www.joinmastodon.org"
       ],
@@ -2438,6 +2488,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "49cbf66d3bcc6d09c6dcbb60f8ec36c12675843718ed9a7c220a72f8dbf5408e.png",
+        "sha256": "49cbf66d3bcc6d09c6dcbb60f8ec36c12675843718ed9a7c220a72f8dbf5408e",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -2451,7 +2507,8 @@
         "telegram.org",
         "www.telegram.org",
         "web.telegram.org",
-        "t.me"
+        "t.me",
+        "www.t.me"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -2770,6 +2827,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "5de2d28963264fcb8a1beef72743dbef10422851fcd1910b53ca3321dce9ac40.png",
+        "sha256": "5de2d28963264fcb8a1beef72743dbef10422851fcd1910b53ca3321dce9ac40",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -2880,6 +2943,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "92425959eaa70aaac0094a299795cb4a1f2a53ea8238305cb7ca44c0542a58a3.png",
+        "sha256": "92425959eaa70aaac0094a299795cb4a1f2a53ea8238305cb7ca44c0542a58a3",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -2956,6 +3025,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "bb83ae949e03e7df0c7c26a7a14a4cdda914860fe21e757798ebf300c142d8b1.png",
+        "sha256": "bb83ae949e03e7df0c7c26a7a14a4cdda914860fe21e757798ebf300c142d8b1",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -3030,6 +3105,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "5d34ec4e7dc30ec7e8b452cce2899dc5320506d66ddb2650ee8b1405e8b400a0.png",
+        "sha256": "5d34ec4e7dc30ec7e8b452cce2899dc5320506d66ddb2650ee8b1405e8b400a0",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -3286,6 +3367,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "41426b6314ef0fa5bde15eb983f0d61e327f66a25ceb732aef4952d0bf2558d9.png",
+        "sha256": "41426b6314ef0fa5bde15eb983f0d61e327f66a25ceb732aef4952d0bf2558d9",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -3742,6 +3829,7 @@
       "height": 512,
       "hosts": [
         "gitea.com",
+        "www.gitea.com",
         "about.gitea.com"
       ],
       "source": {
@@ -3779,7 +3867,8 @@
       "hosts": [
         "sourcehut.org",
         "www.sourcehut.org",
-        "sr.ht"
+        "sr.ht",
+        "www.sr.ht"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -3806,6 +3895,12 @@
         "officialPageEvidence": null,
         "renderColorHex": "#FFFFFF",
         "renderMethod": "The unfilled source SVG is rendered with a white inherited fill for dark-background contrast; source geometry is unchanged."
+      },
+      "light": {
+        "file": "93312d91e7f14249ffd48f9f18c5d86a50d3fc9184b427ac1f3de31dd64e6fea.png",
+        "sha256": "93312d91e7f14249ffd48f9f18c5d86a50d3fc9184b427ac1f3de31dd64e6fea",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -3990,6 +4085,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "0d18062843c3677a5964b4bc9fb15ec90353969cf8086d25706749385733510b.png",
+        "sha256": "0d18062843c3677a5964b4bc9fb15ec90353969cf8086d25706749385733510b",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -4101,6 +4202,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "01ec8f22b0a3c4f5bbaca2651efaf23a8451353a38f1a39d1c48dba5d1b80a18.png",
+        "sha256": "01ec8f22b0a3c4f5bbaca2651efaf23a8451353a38f1a39d1c48dba5d1b80a18",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -4176,6 +4283,12 @@
         "officialPageEvidence": null,
         "renderColorHex": "#FFFFFF",
         "renderMethod": "The unfilled source SVG is rendered with a white inherited fill for dark-background contrast; source geometry is unchanged."
+      },
+      "light": {
+        "file": "f57e58ee3a42365dcd3c54961c286799c8e4c06280a96448ad9312242575d7de.png",
+        "sha256": "f57e58ee3a42365dcd3c54961c286799c8e4c06280a96448ad9312242575d7de",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -4187,7 +4300,8 @@
       "height": 512,
       "hosts": [
         "code.visualstudio.com",
-        "vscode.dev"
+        "vscode.dev",
+        "www.vscode.dev"
       ],
       "source": {
         "repository": "homarr-labs/dashboard-icons",
@@ -4586,6 +4700,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "6fd84daf993b67cfed6978905cb51a1b2d69a9221759f82b1df5e420388de338.png",
+        "sha256": "6fd84daf993b67cfed6978905cb51a1b2d69a9221759f82b1df5e420388de338",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5031,6 +5151,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "aa48771090cbfb5824232bf8f770102954d4f9429a124dae5da2d2e31ae0de2a.png",
+        "sha256": "aa48771090cbfb5824232bf8f770102954d4f9429a124dae5da2d2e31ae0de2a",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5105,6 +5231,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "424e39b630ce23d16a743c320e17daa581f691dc956cf94033b1c61ac4366fc5.png",
+        "sha256": "424e39b630ce23d16a743c320e17daa581f691dc956cf94033b1c61ac4366fc5",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5180,6 +5312,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "e1d890783c61bb1464498a4aa619bbb9f61900bb2ed57f93906569ee4d04a954.png",
+        "sha256": "e1d890783c61bb1464498a4aa619bbb9f61900bb2ed57f93906569ee4d04a954",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5254,6 +5392,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "ce3c487a1e7a6168056b9eba79e35678232f6feb77512bfbd8baadede35c0724.png",
+        "sha256": "ce3c487a1e7a6168056b9eba79e35678232f6feb77512bfbd8baadede35c0724",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5376,6 +5520,7 @@
         "anthropic.com",
         "www.anthropic.com",
         "claude.ai",
+        "www.claude.ai",
         "console.anthropic.com"
       ],
       "source": {
@@ -5478,6 +5623,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "572939e2365faf56331d0196ea65eb41a57a8c2ba89f88fb4b3e794541c01ffe.png",
+        "sha256": "572939e2365faf56331d0196ea65eb41a57a8c2ba89f88fb4b3e794541c01ffe",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5515,6 +5666,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "414dd71a0635e1e0221acefbb5eb93360d53b477c652029c934ea5040a407b9e.png",
+        "sha256": "414dd71a0635e1e0221acefbb5eb93360d53b477c652029c934ea5040a407b9e",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5591,6 +5748,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "9a4a5ccd4caf2905cecc0d3f41e97d3bec3918de96fd3ad87a3bd14029b26af0.png",
+        "sha256": "9a4a5ccd4caf2905cecc0d3f41e97d3bec3918de96fd3ad87a3bd14029b26af0",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5699,6 +5862,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "dark"
+      },
+      "light": {
+        "file": "1b4c3426566871c634aaa658bb55f1c37852f141ceb499b0849c45d04c88cfe8.png",
+        "sha256": "1b4c3426566871c634aaa658bb55f1c37852f141ceb499b0849c45d04c88cfe8",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5776,6 +5945,12 @@
         "officialPageEvidence": null,
         "renderColorHex": "#FFFFFF",
         "renderMethod": "The unfilled source SVG is rendered with a white inherited fill for dark-background contrast; source geometry is unchanged."
+      },
+      "light": {
+        "file": "f892897438dcc152f480c7e959aaeb92804b07dcca6d6f51bf6082a0f1e2ac39.png",
+        "sha256": "f892897438dcc152f480c7e959aaeb92804b07dcca6d6f51bf6082a0f1e2ac39",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5889,6 +6064,12 @@
         "officialBrandEvidence": null,
         "officialPageEvidence": null,
         "sourceColorKey": "light"
+      },
+      "light": {
+        "file": "b62178d3bc8d205c2fc7e7643a6d28faa5e93cbf99d247f347217137be4c1f83.png",
+        "sha256": "b62178d3bc8d205c2fc7e7643a6d28faa5e93cbf99d247f347217137be4c1f83",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -5966,6 +6147,12 @@
         "officialPageEvidence": null,
         "renderColorHex": "#FFFFFF",
         "renderMethod": "A white fill is applied to a temporary SVG render copy for fixed visibility on dark walls; the retained source file and path geometry are unchanged."
+      },
+      "light": {
+        "file": "d72a5f385d7cb79e18a440ecd402875a0f9883b5bfe1252d90fa3d2363c412bc.png",
+        "sha256": "d72a5f385d7cb79e18a440ecd402875a0f9883b5bfe1252d90fa3d2363c412bc",
+        "width": 512,
+        "height": 512
       }
     },
     {
@@ -6134,7 +6321,8 @@
       "hosts": [
         "xiaohongshu.com",
         "www.xiaohongshu.com",
-        "xhslink.com"
+        "xhslink.com",
+        "www.xhslink.com"
       ],
       "source": {
         "repository": "simple-icons/simple-icons",
@@ -6299,7 +6487,8 @@
         "pinduoduo.com",
         "www.pinduoduo.com",
         "mobile.yangkeduo.com",
-        "yangkeduo.com"
+        "yangkeduo.com",
+        "www.yangkeduo.com"
       ],
       "source": {
         "repository": null,

@@ -49,7 +49,13 @@ public sealed class WebsiteIconCatalogTests
     [Theory]
     [InlineData("https://YOUTUBE.COM./watch?v=1", "youtube")]
     [InlineData("http://youtu.be/1", "youtube")]
+    [InlineData("https://www.youtu.be/1", "youtube")]
     [InlineData("https://www.bilibili.com/video/1", "bilibili")]
+    [InlineData("https://www.qq.com/", "qq")]
+    [InlineData("https://qianwen.com/", "qwen")]
+    [InlineData("https://www.qianwen.com/", "qwen")]
+    [InlineData("https://www.claude.ai/", "anthropic")]
+    [InlineData("https://www.chatglm.cn/", "z-ai")]
     [InlineData("https://music.youtube.com/", "youtube-music")]
     [InlineData("https://mail.google.com/", "gmail")]
     [InlineData("https://drive.google.com/", "google-drive")]
@@ -65,6 +71,17 @@ public sealed class WebsiteIconCatalogTests
     {
         Assert.True(WebsiteIconCatalog.TryGet(new Uri(value), out var match));
         Assert.Equal(expectedId, match.Id);
+    }
+
+    [Fact]
+    public void TryGetByHost_NormalizesAndMatchesExplicitHostsOnly()
+    {
+        Assert.True(WebsiteIconCatalog.TryGetByHost("WWW.GITHUB.COM.", out var github));
+        Assert.Equal("github", github.Id);
+        Assert.True(WebsiteIconCatalog.TryGetByHost("www.qianwen.com", out var qwen));
+        Assert.Equal("qwen", qwen.Id);
+        Assert.False(WebsiteIconCatalog.TryGetByHost("www.mail.google.com", out _));
+        Assert.False(WebsiteIconCatalog.TryGetByHost(null, out _));
     }
 
     [Fact]

@@ -20,17 +20,24 @@ public sealed partial class MainWindow
             Surface.UpdateRecentFrame(id, Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
             foreach (var wall in _secondaryWalls.Values)
                 if (wall.IsVisible) wall.Surface.UpdateRecentFrame(id, wall.Surface.ResolveRecentTransition?.Invoke(id) ?? transition);
-            if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id) || _recentlyAddedEntries.ContainsKey(id))
+            if (_recentItems.Any(item => item.IsSeed && item.Source.Id == id) || _recentlyAddedEntries.ContainsKey(id) ||
+                _folderGroups?.TryResolveItem(id, out _) == true)
                 UpdateMenuFrames(id, transition.NextFrame, transition.Progress);
         };
     }
 
     private void RefreshRecentItemSnapshot(WallDocument document)
     {
+        _folderGroups?.SyncGroups(document);
         _recentItems = document.Lanes.Any(lane => lane.Groups.Any(group => group.IsRecentlyUsed))
             ? _session.GetRecentItems(_clock.UtcNow) : [];
-        _puzzles.SetRecentFrameDemand(document.Lanes.SelectMany(lane => lane.Groups)
-            .Any(group => group.Kind == StartGroupKind.RecentlyAdded) ? [.. _recentItems, .. _recentlyAddedItems] : _recentItems);
+        var combined = new List<RecentWallItem>(_recentItems.Count + _recentlyAddedItems.Count);
+        combined.AddRange(_recentItems);
+        if (document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.Kind == StartGroupKind.RecentlyAdded))
+            combined.AddRange(_recentlyAddedItems);
+        if (_folderGroups is not null && document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.Kind == StartGroupKind.Folder))
+            combined.AddRange(_folderGroups.GetAllItems());
+        _puzzles.SetRecentFrameDemand(combined);
     }
 
     private void RefreshAcceptedRecentUsage()

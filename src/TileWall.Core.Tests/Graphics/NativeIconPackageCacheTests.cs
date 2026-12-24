@@ -257,6 +257,105 @@ public sealed class NativeIconPackageCacheTests : IDisposable
         Assert.Equal(160L, IconBytes(cache));
     }
 
+    [Fact]
+    public void EvictionLeavesHeadroomSoSubsequentPublishesAvoidRepeatedCensuses()
+    {
+        var cache = new ManagedImageCache(_root);
+        const long limit = 2L * 1024 * 1024;
+        var frameBytes = new byte[128 * 1024];
+        var manifest = System.Text.Encoding.UTF8.GetBytes("{\"Format\":3}");
+        for (var index = 0; index < 15; index++)
+        {
+            var key = ManagedImageCache.Key("headroom-pkg-" + index);
+            var mapKey = ManagedImageCache.Key("headroom-map-" + index);
+            var payload = new Dictionary<string, byte[]>
+            {
+                [new string('C', 64) + ".png"] = frameBytes,
+                ["manifest.json"] = manifest,
+            };
+            var mapping = System.Text.Encoding.UTF8.GetBytes($"{{\"Format\":3,\"PackageKey\":\"{key}\"}}");
+            Assert.True(cache.PublishIconPackage(key, payload, mapKey, mapping, limit, default));
+            Directory.SetLastAccessTimeUtc(cache.Under("Cache", "Images", "Icons", "Packages", key), DateTime.UtcNow.AddMinutes(-20 + index));
+        }
+
+        // Cross into the near-capacity zone to trigger proactive headroom eviction.
+        var triggerKey = ManagedImageCache.Key("headroom-trigger");
+        var triggerMap = ManagedImageCache.Key("headroom-trigger-map");
+        var triggerPayload = new Dictionary<string, byte[]>
+        {
+            [new string('C', 64) + ".png"] = frameBytes,
+            ["manifest.json"] = manifest,
+        };
+        Assert.True(cache.PublishIconPackage(triggerKey, triggerPayload, triggerMap,
+            System.Text.Encoding.UTF8.GetBytes($"{{\"Format\":3,\"PackageKey\":\"{triggerKey}\"}}"), limit, default));
+        var censusesAfterEviction = cache.IconBudgetCensusCount;
+
+        // Next small publishes must hit the in-memory fast path with zero additional disk censuses.
+        var smallPayload = new Dictionary<string, byte[]>
+        {
+            [new string('D', 64) + ".png"] = new byte[8 * 1024],
+            ["manifest.json"] = manifest,
+        };
+        for (var index = 0; index < 8; index++)
+        {
+            var key = ManagedImageCache.Key("fast-pkg-" + index);
+            var mapKey = ManagedImageCache.Key("fast-map-" + index);
+            Assert.True(cache.PublishIconPackage(key, smallPayload, mapKey,
+                System.Text.Encoding.UTF8.GetBytes($"{{\"Format\":3,\"PackageKey\":\"{key}\"}}"), limit, default));
+        }
+        Assert.Equal(censusesAfterEviction, cache.IconBudgetCensusCount);
+        Assert.True(IconBytes(cache) <= limit);
+    }
+
+    [Fact]
+    public void OrphanPackagesAreEvictedBeforeLiveJsonMappings()
+    {
+        var cache = new ManagedImageCache(_root);
+        const long limit = 2L * 1024 * 1024;
+        var manifest = System.Text.Encoding.UTF8.GetBytes("{\"Format\":3}");
+
+        // Publish one live package + JSON mapping with an old LastAccessTimeUtc.
+        var liveKey = ManagedImageCache.Key("live-pkg");
+        var liveMapKey = ManagedImageCache.Key("live-map");
+        var livePayload = new Dictionary<string, byte[]>
+        {
+            [new string('A', 64) + ".png"] = new byte[64 * 1024],
+            ["manifest.json"] = manifest,
+        };
+        Assert.True(cache.PublishIconPackage(liveKey, livePayload, liveMapKey,
+            System.Text.Encoding.UTF8.GetBytes($"{{\"Format\":3,\"PackageKey\":\"{liveKey}\"}}"), limit, default));
+        var liveMapPath = cache.Under("Cache", "Images", "Icons", "Mappings", liveMapKey + ".json");
+        var livePkgDir = cache.Under("Cache", "Images", "Icons", "Packages", liveKey);
+        File.SetLastAccessTimeUtc(liveMapPath, DateTime.UtcNow.AddDays(-30));
+        Directory.SetLastAccessTimeUtc(livePkgDir, DateTime.UtcNow.AddDays(-29));
+
+        // Seed unreferenced orphan packages with NEWER timestamps that push usage into the near-capacity zone.
+        var orphanDirs = new List<string>();
+        for (var index = 0; index < 15; index++)
+        {
+            var orphanKey = ManagedImageCache.Key("orphan-pkg-" + index);
+            var orphanDir = cache.Under("Cache", "Images", "Icons", "Packages", orphanKey);
+            Directory.CreateDirectory(orphanDir);
+            File.WriteAllBytes(Path.Combine(orphanDir, new string('E', 64) + ".png"), new byte[128 * 1024]);
+            File.WriteAllBytes(Path.Combine(orphanDir, "manifest.json"), manifest);
+            Directory.SetLastAccessTimeUtc(orphanDir, DateTime.UtcNow);
+            orphanDirs.Add(orphanDir);
+        }
+
+        // Reopen cache (simulating app restart with an orphan-filled disk cache):
+        // first publish runs census + cleanup, sweeping orphans while the live mapping and package survive.
+        var reopened = new ManagedImageCache(_root);
+        var nextKey = ManagedImageCache.Key("next-pkg");
+        var nextMapKey = ManagedImageCache.Key("next-map");
+        Assert.True(reopened.PublishIconPackage(nextKey, livePayload, nextMapKey,
+            System.Text.Encoding.UTF8.GetBytes($"{{\"Format\":3,\"PackageKey\":\"{nextKey}\"}}"), limit, default));
+
+        Assert.True(File.Exists(liveMapPath));
+        Assert.True(Directory.Exists(livePkgDir));
+        Assert.All(orphanDirs, dir => Assert.False(Directory.Exists(dir)));
+        Assert.True(IconBytes(reopened) < limit / 2);
+    }
+
     private static long IconBytes(ManagedImageCache cache) => Directory.GetFiles(cache.Under("Cache", "Images", "Icons"),
         "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length);
 

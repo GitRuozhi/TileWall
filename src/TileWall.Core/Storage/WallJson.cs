@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using TileWall.Core.Wall;
 
 namespace TileWall.Core.Storage;
@@ -7,12 +8,28 @@ namespace TileWall.Core.Storage;
 /// <summary>Current-format document serialization and immutable storage boundary.</summary>
 public static class WallJson
 {
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions Options = CreateOptions();
+
+    private static JsonSerializerOptions CreateOptions()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
-    };
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(typeInfo =>
+        {
+            if (typeInfo.Type != typeof(MemberImageSource)) return;
+            foreach (var property in typeInfo.Properties)
+            {
+                if (property.Name is "lightPath" or "lightMedia" or "responsiveAppearance")
+                    property.ShouldSerialize = (_, _) => false;
+            }
+        });
+        return new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            WriteIndented = true,
+            TypeInfoResolver = resolver,
+        };
+    }
 
     public static byte[] Serialize(WallDocument document) => JsonSerializer.SerializeToUtf8Bytes(document, Options);
 
@@ -101,6 +118,8 @@ public static class WallJson
             Groups = ReadOnly(lane.Groups.Select(group => group with
             {
                 ExtensionData = ForwardDataCompatibility.FreezeFields(group.ExtensionData),
+                Folder = group.Folder is { } folder ? folder with
+                    { ExtensionData = ForwardDataCompatibility.FreezeFields(folder.ExtensionData) } : null,
                 ImportSource = FreezeSource(group.ImportSource),
                 Members = ReadOnly(group.Members.Select(FreezeMember))
             }))
@@ -116,11 +135,17 @@ public static class WallJson
 
     private static WallMember FreezeMember(WallMember member)
     {
-        var images = member.Images with
+        var source = NormalizeLegacyAppearance(member.Images);
+        var frozenVariants = FreezeVariants(source.AppearanceVariants);
+        var images = source with
         {
-            ExtensionData = ForwardDataCompatibility.FreezeFields(member.Images.ExtensionData),
-            Media = FreezeMedia(member.Images.Media),
-            ManagedGallery = member.Images.ManagedGallery is { } gallery ? gallery with
+            ExtensionData = ForwardDataCompatibility.FreezeFields(source.ExtensionData),
+            Media = FreezeMedia(source.Media),
+            AppearanceVariants = frozenVariants,
+            LegacyLightPath = null,
+            LegacyLightMedia = null,
+            LegacyResponsiveAppearance = null,
+            ManagedGallery = source.ManagedGallery is { } gallery ? gallery with
                 { ExtensionData = ForwardDataCompatibility.FreezeFields(gallery.ExtensionData) } : null,
         };
         if (images.IconSeries is { } series)
@@ -128,6 +153,11 @@ public static class WallJson
             {
                 ExtensionData = ForwardDataCompatibility.FreezeFields(series.ExtensionData),
                 Frames = ReadOnly(series.Frames.Select(frame => frame is null ? frame! : frame with
+                {
+                    ExtensionData = ForwardDataCompatibility.FreezeFields(frame.ExtensionData),
+                    Media = FreezeMedia(frame.Media)!,
+                })),
+                LightFrames = series.LightFrames is null ? null : ReadOnly(series.LightFrames.Select(frame => frame is null ? frame! : frame with
                 {
                     ExtensionData = ForwardDataCompatibility.FreezeFields(frame.ExtensionData),
                     Media = FreezeMedia(frame.Media)!,
@@ -155,6 +185,58 @@ public static class WallJson
             TileMember or ClockMember or SearchMember or CalendarMember or WeatherMember => frozen,
             _ => throw new JsonException("Unknown member type.")
         };
+    }
+
+    private static MemberImageSource NormalizeLegacyAppearance(MemberImageSource images)
+    {
+        var responsiveMode = images.ResponsiveMode;
+        if (responsiveMode == ResponsiveAppearanceMode.Auto && images.LegacyResponsiveAppearance == false)
+            responsiveMode = ResponsiveAppearanceMode.None;
+        var variants = images.AppearanceVariants;
+        if (images.LegacyLightPath is not null || images.LegacyLightMedia is not null)
+        {
+            var map = variants is null
+                ? new Dictionary<string, AppearanceVariant>(StringComparer.Ordinal)
+                : new Dictionary<string, AppearanceVariant>(variants, StringComparer.Ordinal);
+            if (!map.ContainsKey(AppearanceVariantKeys.Light))
+            {
+                map[AppearanceVariantKeys.Light] = new AppearanceVariant
+                {
+                    Path = images.LegacyLightPath,
+                    Media = images.LegacyLightMedia,
+                };
+            }
+            variants = map;
+        }
+        return images with
+        {
+            ResponsiveMode = responsiveMode,
+            AppearanceVariants = variants,
+            LegacyLightPath = null,
+            LegacyLightMedia = null,
+            LegacyResponsiveAppearance = null,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, AppearanceVariant>? FreezeVariants(
+        IReadOnlyDictionary<string, AppearanceVariant>? variants)
+    {
+        if (variants is null || variants.Count == 0) return null;
+        var frozen = new Dictionary<string, AppearanceVariant>(variants.Count, StringComparer.Ordinal);
+        foreach (var (key, value) in variants)
+        {
+            if (value is null)
+            {
+                frozen[key] = value!;
+                continue;
+            }
+            frozen[key] = value with
+            {
+                Media = FreezeMedia(value.Media),
+                ExtensionData = ForwardDataCompatibility.FreezeFields(value.ExtensionData),
+            };
+        }
+        return new ReadOnlyDictionary<string, AppearanceVariant>(frozen);
     }
 
     private static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> items) =>

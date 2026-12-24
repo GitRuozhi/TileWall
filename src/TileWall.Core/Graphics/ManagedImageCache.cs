@@ -1,12 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace TileWall.Graphics;
 
 /// <summary>Actual IO guard and bounded eviction for the image cache subtrees only.</summary>
 internal sealed class ManagedImageCache(string root)
 {
-    private readonly object _gate = new();
+    private const long ProactiveHeadroomMinimumLimit = 1024L * 1024;
+    // Strict lock ordering: _iconGate or _evictGate -> _leaseGate.
+    // _leaseGate guards only the in-memory lease table and performs no disk IO.
+    private readonly object _iconGate = new();
+    private readonly object _evictGate = new();
+    private readonly object _leaseGate = new();
     private readonly Dictionary<string, int> _leases = new(StringComparer.OrdinalIgnoreCase);
     // Capacity accounting for this instance's sole cache writer, never path or
     // content validation. Unknown/near-capacity state requires a fresh disk census.
@@ -27,7 +33,7 @@ internal sealed class ManagedImageCache(string root)
         try { GuardPath(path); }
         catch
         {
-            if (TouchesIcons(path)) lock (_gate) ForgetIconBudget();
+            if (TouchesIcons(path)) lock (_iconGate) ForgetIconBudget();
             throw;
         }
     }
@@ -57,7 +63,7 @@ internal sealed class ManagedImageCache(string root)
         try { Guard(path); Directory.CreateDirectory(path); Guard(path); }
         catch
         {
-            if (TouchesIcons(path)) lock (_gate) ForgetIconBudget();
+            if (TouchesIcons(path)) lock (_iconGate) ForgetIconBudget();
             throw;
         }
     }
@@ -73,7 +79,7 @@ internal sealed class ManagedImageCache(string root)
     internal void Publish(string staged, string destination)
     {
         if (!TouchesIcons(staged) && !TouchesIcons(destination)) { PublishFile(staged, destination); return; }
-        lock (_gate)
+        lock (_iconGate)
         {
             if (TouchesIcons(staged) || TouchesIcons(destination)) ForgetIconBudget();
             PublishFile(staged, destination);
@@ -87,7 +93,7 @@ internal sealed class ManagedImageCache(string root)
     internal void Delete(string path)
     {
         if (!TouchesIcons(path)) { Guard(path); if (File.Exists(path)) File.Delete(path); return; }
-        lock (_gate)
+        lock (_iconGate)
         {
             try
             {
@@ -122,22 +128,20 @@ internal sealed class ManagedImageCache(string root)
         }
         catch
         {
-            if (!missing && TouchesIcons(path)) lock (_gate) ForgetIconBudget();
+            if (!missing && TouchesIcons(path)) lock (_iconGate) ForgetIconBudget();
             throw;
         }
     }
     internal IDisposable Lease(string path)
     {
-        lock (_gate)
+        Guard(path);
+        lock (_leaseGate) _leases[path] = _leases.GetValueOrDefault(path) + 1;
+        try
         {
-            Guard(path); _leases[path] = _leases.GetValueOrDefault(path) + 1;
-            try
-            {
-                if (File.Exists(path)) File.SetLastAccessTimeUtc(path, DateTime.UtcNow);
-                else if (Directory.Exists(path)) Directory.SetLastAccessTimeUtc(path, DateTime.UtcNow);
-            }
-            catch (IOException) { }
+            if (File.Exists(path)) File.SetLastAccessTimeUtc(path, DateTime.UtcNow);
+            else if (Directory.Exists(path)) Directory.SetLastAccessTimeUtc(path, DateTime.UtcNow);
         }
+        catch (IOException) { }
         return new ReadLease(this, path);
     }
     private sealed class ReadLease(ManagedImageCache cache, string path) : IDisposable
@@ -145,7 +149,7 @@ internal sealed class ManagedImageCache(string root)
         private bool _released;
         public void Dispose()
         {
-            lock (cache._gate)
+            lock (cache._leaseGate)
             {
                 if (_released) return; _released = true;
                 if (cache._leases[path] <= 1) cache._leases.Remove(path); else cache._leases[path]--;
@@ -154,17 +158,21 @@ internal sealed class ManagedImageCache(string root)
     }
     internal void Evict(string directory, long limit, string pattern)
     {
-        lock (_gate)
+        var touchesIcons = TouchesIcons(directory);
+        lock (touchesIcons ? _iconGate : _evictGate)
         {
-            if (TouchesIcons(directory)) ForgetIconBudget();
-            var files = SafeFiles(directory).Where(path => path.EndsWith(pattern, StringComparison.OrdinalIgnoreCase))
-                .Select(path => new FileInfo(path)).OrderBy(info => info.LastAccessTimeUtc).ToArray();
-            var bytes = files.Sum(info => info.Length);
+            if (touchesIcons) ForgetIconBudget();
+            var files = EnumerateSafeFiles(directory)
+                .Where(file => file.FullName.EndsWith(pattern, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(file => file.LastAccessTimeUtc)
+                .ToArray();
+            var bytes = files.Sum(file => file.Length);
+            if (bytes <= limit) return;
             foreach (var file in files)
             {
                 if (bytes <= limit) break;
-                if (_leases.ContainsKey(file.FullName)) continue;
-                try { Guard(file.FullName); var length = file.Length; File.Delete(file.FullName); bytes -= length; }
+                if (IsLeased(file.FullName)) continue;
+                try { Guard(file.FullName); File.Delete(file.FullName); bytes -= file.Length; }
                 catch (IOException) { }
             }
         }
@@ -184,7 +192,7 @@ internal sealed class ManagedImageCache(string root)
             throw new IOException("Invalid native icon package.");
         var required = checked(payload.Sum(pair => (long)pair.Value.Length) + mapping.LongLength);
         if (required > limit || required > 33L * 1024 * 1024) return false;
-        lock (_gate)
+        lock (_iconGate)
         {
           try
           {
@@ -256,7 +264,16 @@ internal sealed class ManagedImageCache(string root)
     {
         try
         {
-            if (Directory.EnumerateDirectories(directory).Any() || SafeFiles(directory).Count() != payload.Count) return false;
+            Guard(directory);
+            var info = new DirectoryInfo(directory);
+            if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            var count = 0;
+            foreach (var entry in info.EnumerateFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0 || entry is DirectoryInfo) return false;
+                count++;
+            }
+            if (count != payload.Count) return false;
             foreach (var (name, expected) in payload)
             {
                 token.ThrowIfCancellationRequested();
@@ -270,7 +287,7 @@ internal sealed class ManagedImageCache(string root)
     internal void DiscardIconPackage(string key)
     {
         if (!IsKey(key)) return;
-        lock (_gate)
+        lock (_iconGate)
         {
             var directory = Under("Cache", "Images", "Icons", "Packages", key);
             try
@@ -322,47 +339,127 @@ internal sealed class ManagedImageCache(string root)
         { reservedBytes = planned; return true; }
         var bytes = ReadIconBudget(root);
         reservedBytes = checked(bytes + additional);
-        if (reservedBytes >= 0 && reservedBytes <= limit) return true;
-        var candidates = new List<(string Path, DateTime Used, bool Directory)>();
+        var proactiveReclaim = limit >= ProactiveHeadroomMinimumLimit && reservedBytes >= limit - headroom;
+        if (reservedBytes >= 0 && reservedBytes <= limit && !proactiveReclaim) return true;
+
+        var evictTarget = Math.Max(0L, limit - Math.Min(limit / 4, headroom * 2));
+        var candidates = new List<(int Priority, string Path, DateTime Used, bool Directory, string? PackageKey, long KnownBytes)>();
+        var referencedPackages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mappingsByPackage = new Dictionary<string, List<(string Path, long Length)>>(StringComparer.OrdinalIgnoreCase);
+        var mappingEntries = new List<(string Path, DateTime Used, long Length)>();
+        var jsonMappingCount = 0;
+        var nonJsonMappingCount = 0;
+
         Guard(mappings);
         if (Directory.Exists(mappings))
-            foreach (var path in Directory.EnumerateFiles(mappings, "*.json"))
+        {
+            foreach (var entry in new DirectoryInfo(mappings).EnumerateFileSystemInfos("*.json"))
             {
-                Guard(path);
-                if (!path.Equals(keepMapping, StringComparison.OrdinalIgnoreCase) && IsKey(Path.GetFileNameWithoutExtension(path)))
-                    candidates.Add((path, File.GetLastAccessTimeUtc(path), false));
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Reparse point in image cache path.");
+                if (entry is not FileInfo file) continue;
+                var isValidName = IsKey(Path.GetFileNameWithoutExtension(file.Name));
+                if (TryReadMappingPackageKey(file.FullName, out var packageKey))
+                {
+                    jsonMappingCount++;
+                    if (packageKey is not null)
+                    {
+                        referencedPackages.Add(packageKey);
+                        if (!file.FullName.Equals(keepMapping, StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!mappingsByPackage.TryGetValue(packageKey, out var list))
+                                mappingsByPackage[packageKey] = list = [];
+                            list.Add((file.FullName, file.Length));
+                        }
+                    }
+                }
+                else nonJsonMappingCount++;
+                if (!file.FullName.Equals(keepMapping, StringComparison.OrdinalIgnoreCase) && isValidName)
+                    mappingEntries.Add((file.FullName, file.LastAccessTimeUtc, file.Length));
             }
+        }
+
+        // Only classify unreferenced orphan packages when mappings use JSON metadata
+        // (or no mappings exist). Synthetic binary mappings fall back to pure LRU.
+        var canClassifyOrphans = jsonMappingCount > 0 || nonJsonMappingCount == 0;
+        var mappingPriority = canClassifyOrphans ? 3 : 2;
+        foreach (var mapping in mappingEntries)
+            candidates.Add((mappingPriority, mapping.Path, mapping.Used, false, null, mapping.Length));
+
         Guard(packages);
         if (Directory.Exists(packages))
-            foreach (var path in Directory.EnumerateDirectories(packages))
+        {
+            foreach (var entry in new DirectoryInfo(packages).EnumerateFileSystemInfos())
             {
-                Guard(path);
-                if (path != keep && IsKey(Path.GetFileName(path))) candidates.Add((path, Directory.GetLastAccessTimeUtc(path), true));
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Reparse point in image cache path.");
+                if (entry is not DirectoryInfo dir) continue;
+                if (dir.FullName.Equals(keep, StringComparison.OrdinalIgnoreCase) || !IsKey(dir.Name)) continue;
+                var priority = canClassifyOrphans && !referencedPackages.Contains(dir.Name) ? 1 : 2;
+                candidates.Add((priority, dir.FullName, dir.LastAccessTimeUtc, true, dir.Name, 0));
             }
+        }
+
         var stages = Path.Combine(root, "Staging"); Guard(stages);
         if (Directory.Exists(stages))
-            foreach (var path in Directory.EnumerateDirectories(stages))
-            {
-                Guard(path);
-                if (Guid.TryParseExact(Path.GetFileName(path), "N", out _)) candidates.Add((path, DateTime.MinValue, true));
-            }
-        foreach (var candidate in candidates.OrderBy(item => item.Used))
         {
-            if (bytes + additional <= limit) break;
+            foreach (var entry in new DirectoryInfo(stages).EnumerateFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Reparse point in image cache path.");
+                if (entry is DirectoryInfo dir && Guid.TryParseExact(dir.Name, "N", out _))
+                    candidates.Add((0, dir.FullName, DateTime.MinValue, true, null, 0));
+            }
+        }
+
+        var deletedAny = false;
+        foreach (var candidate in candidates.OrderBy(item => item.Priority).ThenBy(item => item.Used))
+        {
+            // Always sweep leftover staging and dead unreferenced orphan packages in production
+            // once a near-capacity census is already running; stop LRU eviction once below evictTarget.
+            var deadGarbage = candidate.Priority <= 1 && proactiveReclaim;
+            if (bytes + additional <= evictTarget && !deadGarbage) break;
             if (IsLeased(candidate.Path)) continue;
             try
             {
                 Guard(candidate.Path);
-                var length = candidate.Directory ? SafeFiles(candidate.Path).Sum(path => new FileInfo(path).Length) : new FileInfo(candidate.Path).Length;
-                if (candidate.Directory) DeleteIconTree(candidate.Path); else Delete(candidate.Path);
+                var length = candidate.Directory
+                    ? EnumerateSafeFiles(candidate.Path).Sum(file => file.Length)
+                    : candidate.KnownBytes;
+                if (candidate.Directory) DeleteIconTree(candidate.Path);
+                else if (File.Exists(candidate.Path)) File.Delete(candidate.Path);
                 bytes -= length;
+                deletedAny = true;
+
+                // When evicting a referenced package, also remove its now-dangling mappings.
+                if (candidate.Directory && candidate.PackageKey is { } evictedKey &&
+                    mappingsByPackage.TryGetValue(evictedKey, out var dependentMappings))
+                {
+                    foreach (var dependent in dependentMappings)
+                    {
+                        if (IsLeased(dependent.Path)) continue;
+                        try
+                        {
+                            Guard(dependent.Path);
+                            if (File.Exists(dependent.Path))
+                            {
+                                File.Delete(dependent.Path);
+                                bytes -= dependent.Length;
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         // A failed tree delete may have removed only part of its payload. Never
         // grant capacity from an assumed whole-tree deletion or a stale length.
-        bytes = ReadIconBudget(root);
-        reservedBytes = checked(bytes + additional);
+        if (deletedAny)
+        {
+            bytes = ReadIconBudget(root);
+            reservedBytes = checked(bytes + additional);
+        }
         if (reservedBytes >= 0 && reservedBytes <= limit) return true;
         ForgetIconBudget();
         return false;
@@ -372,9 +469,12 @@ internal sealed class ManagedImageCache(string root)
     {
         ForgetIconBudget();
         Interlocked.Increment(ref _iconBudgetCensuses);
-        var files = SafeFiles(root).Select(path => new FileInfo(path)).ToArray();
-        var bytes = files.Sum(file => file.Length);
-        foreach (var file in files) _iconFileBytes.Add(file.FullName, file.Length);
+        long bytes = 0;
+        foreach (var file in EnumerateSafeFiles(root))
+        {
+            bytes += file.Length;
+            _iconFileBytes[file.FullName] = file.Length;
+        }
         _iconBytes = bytes;
         return bytes;
     }
@@ -388,7 +488,7 @@ internal sealed class ManagedImageCache(string root)
     private void ObserveIconFile(string path, long? length)
     {
         if (!TouchesIcons(path)) return;
-        lock (_gate)
+        lock (_iconGate)
         {
             if (_iconBytes is null) return;
             var known = _iconFileBytes.TryGetValue(path, out var accounted);
@@ -404,28 +504,86 @@ internal sealed class ManagedImageCache(string root)
             path.StartsWith(icons + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool IsLeased(string path) => _leases.Keys.Any(lease =>
-        lease.Equals(path, StringComparison.OrdinalIgnoreCase) ||
-        lease.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-        path.StartsWith(lease + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    private bool IsLeased(string path)
+    {
+        lock (_leaseGate)
+            return _leases.Keys.Any(lease =>
+                lease.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+                lease.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith(lease + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
 
     private void DeleteIconTree(string path)
     {
-        Guard(path); if (!Directory.Exists(path)) return;
-        foreach (var file in SafeFiles(path).ToArray()) { Guard(file); File.Delete(file); }
-        foreach (var child in Directory.EnumerateDirectories(path).ToArray()) DeleteIconTree(child);
-        Guard(path); Directory.Delete(path, recursive: false);
+        Guard(path);
+        if (!Directory.Exists(path)) return;
+        DeleteSafeTreeCore(new DirectoryInfo(path));
+    }
+
+    private static void DeleteSafeTreeCore(DirectoryInfo directory)
+    {
+        if ((directory.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Reparse point in image cache path.");
+        foreach (var entry in directory.EnumerateFileSystemInfos().ToArray())
+        {
+            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Reparse point in image cache path.");
+            if (entry is DirectoryInfo child) DeleteSafeTreeCore(child);
+            else File.Delete(entry.FullName);
+        }
+        directory.Delete(recursive: false);
+    }
+
+    private static bool TryReadMappingPackageKey(string mappingPath, out string? packageKey)
+    {
+        packageKey = null;
+        try
+        {
+            var bytes = File.ReadAllBytes(mappingPath);
+            if (bytes.Length == 0 || bytes.Length > 128 * 1024 || bytes[0] != (byte)'{') return false;
+            using var document = JsonDocument.Parse(bytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Name.Equals("PackageKey", StringComparison.OrdinalIgnoreCase) &&
+                    property.Value.ValueKind == JsonValueKind.String)
+                {
+                    var value = property.Value.GetString();
+                    if (value is not null && IsKey(value))
+                    {
+                        packageKey = value;
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsKey(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
-    private IEnumerable<string> SafeFiles(string directory)
+
+    private IEnumerable<(string FullName, long Length, DateTime LastAccessTimeUtc)> EnumerateSafeFiles(string directory)
     {
-        Guard(directory); if (!Directory.Exists(directory)) yield break;
-        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        Guard(directory);
+        if (!Directory.Exists(directory)) yield break;
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(directory));
+        while (pending.Count > 0)
         {
-            Guard(entry);
-            if (Directory.Exists(entry)) { foreach (var path in SafeFiles(entry)) yield return path; }
-            else yield return entry;
+            var current = pending.Pop();
+            if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Reparse point in image cache path.");
+            foreach (var entry in current.EnumerateFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Reparse point in image cache path.");
+                if (entry is DirectoryInfo child) pending.Push(child);
+                else if (entry is FileInfo file) yield return (file.FullName, file.Length, file.LastAccessTimeUtc);
+            }
         }
     }
     internal static string Key(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));

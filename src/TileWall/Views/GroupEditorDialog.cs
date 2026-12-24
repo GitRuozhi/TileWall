@@ -417,7 +417,6 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         var name = title.Length == 0 ? T("Recycle.Untitled") : title;
         if (label.Text == name) return;
         label.Text = name;
-        ActionIcon.SetTip(label, name);
     }
 
     private ToggleButton FieldHeading(string field, bool expanded)
@@ -544,30 +543,45 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         var picker = new MemberBackgroundPicker();
         var badge = ids.Length > 1 ? CreateMixedBadge() : null;
         picker.RefreshStrings();
-        var modes = members.Select(member => member.Visual.BackgroundMode).Distinct().ToArray();
-        var colors = members.Select(member => member.Visual.BackgroundColor).Distinct().ToArray();
-        picker.Mode.SelectedIndex = modes.Length == 1 ? (int)modes[0] : -1;
+        var modes = members.Select(member => member.Visual.BackgroundMode == MemberBackgroundMode.Default
+            ? MemberBackgroundMode.Color : member.Visual.BackgroundMode).Distinct().ToArray();
+        var colors = members.Select(member => member.Visual.BackgroundMode == MemberBackgroundMode.Default
+            ? MemberBackgroundRules.DefaultHexColor(_dialog.ActualTheme != ElementTheme.Light)
+            : member.Visual.BackgroundColor).Distinct().ToArray();
+        picker.SetMode(modes.Length == 1 ? modes[0] : null);
         picker.Color.Color = MemberBackgroundPicker.ParseColor(colors.Length == 1 ? colors[0] : null);
         picker.Mode.SetEnabled(ids.Length > 0);
         void RefreshMixed()
         {
             if (badge is null) return;
             var visuals = ids.Select(id => _drafts[id].Member.Visual);
-            var mixed = visuals.Select(visual => (visual.BackgroundMode,
-                visual.BackgroundMode == MemberBackgroundMode.Color ? visual.BackgroundColor : null)).Distinct().Skip(1).Any();
+            var mixed = visuals.Select(visual =>
+            {
+                var effectiveMode = visual.BackgroundMode == MemberBackgroundMode.Default
+                    ? MemberBackgroundMode.Color : visual.BackgroundMode;
+                var effectiveColor = effectiveMode == MemberBackgroundMode.Color
+                    ? (visual.BackgroundMode == MemberBackgroundMode.Default
+                        ? MemberBackgroundRules.DefaultHexColor(_dialog.ActualTheme != ElementTheme.Light)
+                        : visual.BackgroundColor)
+                    : null;
+                return (effectiveMode, effectiveColor);
+            }).Distinct().Skip(1).Any();
             badge.Visibility = mixed ? Visibility.Visible : Visibility.Collapsed;
         }
         RefreshMixed();
         picker.Mode.SelectionChanged += (_, _) =>
         {
-            if (picker.Mode.SelectedIndex < 0) return;
-            var mode = (MemberBackgroundMode)picker.Mode.SelectedIndex;
+            if (picker.SelectedMode is not { } mode) return;
             var fallbackColor = MemberBackgroundPicker.ColorText(picker.Color.Color);
-            Update(ids, member => member with { Visual = member.Visual with
+            Update(ids, member => member with
             {
-                BackgroundMode = mode,
-                BackgroundColor = mode == MemberBackgroundMode.Color ? member.Visual.BackgroundColor ?? fallbackColor : member.Visual.BackgroundColor,
-            } }, refreshCards: mode != MemberBackgroundMode.Color);
+                Images = member.Images with { AutoAppearance = member is TileMember ? false : member.Images.AutoAppearance },
+                Visual = member.Visual with
+                {
+                    BackgroundMode = mode,
+                    BackgroundColor = mode == MemberBackgroundMode.Color ? member.Visual.BackgroundColor ?? fallbackColor : member.Visual.BackgroundColor,
+                },
+            }, refreshCards: mode != MemberBackgroundMode.Color);
             if (mode == MemberBackgroundMode.Color) picker.ShowColorPicker();
             RefreshMixed();
         };
@@ -575,7 +589,10 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         picker.Color.ColorChanged += color =>
         {
             Update(ids, member => member with
-            { Visual = member.Visual with { BackgroundColor = MemberBackgroundPicker.ColorText(color) } }, refreshCards: false);
+            {
+                Images = member.Images with { AutoAppearance = member is TileMember ? false : member.Images.AutoAppearance },
+                Visual = member.Visual with { BackgroundMode = MemberBackgroundMode.Color, BackgroundColor = MemberBackgroundPicker.ColorText(color) },
+            }, refreshCards: false);
             RefreshMixed();
         };
         return badge is null ? picker.Mode : PlaceMixedBadge(picker.Mode, badge);
@@ -583,15 +600,28 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
 
     private FrameworkElement ForegroundControl(string[] ids, WallMember[] members)
     {
-        var selector = SharedMemberEditorDialog.CreateForegroundSelector();
-        SharedMemberEditorDialog.SetForegroundNames(selector);
-        selector.SetEnabled(ids.Length > 0);
-        selector.SetItemEnabled((int)MemberImageSourceKind.Single, false);
-        selector.SetItemEnabled((int)MemberImageSourceKind.Folder, false);
-        var values = members.Select(member => member.Images.Kind).Distinct().ToArray();
-        selector.SelectedIndex = values.Length == 1 && values[0] != MemberImageSourceKind.None ? (int)values[0] : -1;
-        selector.SelectionChanged += (_, _) => QueueDetailTransition(() => ApplyAutomaticForegroundAsync(ids));
-        return WithMixedBadge(selector, values.Length > 1);
+        var values = members.Select(member => member.Images.Kind == MemberImageSourceKind.Automatic).Distinct().ToArray();
+        var toggle = new ToggleSwitch
+        {
+            MinWidth = 0,
+            OnContent = null,
+            OffContent = null,
+            IsEnabled = ids.Length > 0,
+            IsOn = values.Length == 1 && values[0],
+        };
+        AutomationProperties.SetName(toggle, T("Editor.AutomaticIconSwitch"));
+        toggle.Toggled += (_, _) =>
+        {
+            if (toggle.IsOn)
+                QueueDetailTransition(() => ApplyAutomaticForegroundAsync(ids));
+            else
+                Update(ids, member => member with
+                {
+                    Images = new MemberImageSource { Kind = MemberImageSourceKind.None },
+                    Carousel = null,
+                }, refreshCards: true);
+        };
+        return WithMixedBadge(toggle, values.Length > 1);
     }
 
     private async Task ApplyAutomaticForegroundAsync(string[] ids)
@@ -629,10 +659,13 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
     {
         var input = SharedMemberEditorDialog.CreateTransparencyInput();
         var slider = SharedMemberEditorDialog.CreateTransparencySlider();
+        var reset = new Button { IsEnabled = ids.Length > 0 };
+        ActionIcon.SetIcon(reset, T("Editor.ResetOpacity"), ActionIcon.Reset);
         var badge = ids.Length > 1 ? CreateMixedBadge() : null;
         input.IsEnabled = slider.IsEnabled = ids.Length > 0;
         AutomationProperties.SetName(input, T(Opacity));
         AutomationProperties.SetName(slider, T(Opacity));
+        ActionIcon.SetTip(input, T("Editor.OpacityHint"));
         var syncing = false;
         void Refresh()
         {
@@ -652,9 +685,10 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         }
         Refresh();
         _refreshOpacityControls.Add(Refresh);
+        reset.Click += (_, _) => Apply(50);
         input.ValueChanged += (_, e) => Apply(e.NewValue);
         slider.ValueChanged += (_, e) => Apply(e.NewValue);
-        var controls = SharedMemberEditorDialog.TransparencyRow(input, slider);
+        var controls = SharedMemberEditorDialog.TransparencyRow(input, slider, reset);
         return badge is null ? controls : PlaceMixedBadge(controls, badge);
     }
 
@@ -706,6 +740,7 @@ internal sealed partial class GroupEditorDialog : IWallDialogSession
         var initial = values.Length == 1 ? values[0] : string.Empty;
         input.Text = initial;
         AutomationProperties.SetName(input, T(Ratio));
+        ActionIcon.SetTip(input, values.Length > 0 ? T("Editor.ImageScaleHint") : T("Editor.NoImage"));
         bool Apply()
         {
             if (input.Text == initial) return true;

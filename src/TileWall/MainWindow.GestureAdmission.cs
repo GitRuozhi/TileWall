@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TileWall.ApplicationModel;
+using TileWall.Core.Grid;
+using TileWall.Core.Shell;
 using TileWall.Core.Wall;
 using TileWall.Resources;
 using TileWall.Shell.Interop;
@@ -12,18 +14,29 @@ namespace TileWall;
 
 public sealed partial class MainWindow
 {
-    private sealed class DeferredGesturePress
+    private sealed class DeferredGesturePress(DeferredGesturePressState state, Action releaseCapture)
     {
-        internal uint PointerId;
-        internal string? MemberId, GroupId;
-        internal Point ScreenStart, LatestScreen, FurthestScreen, GrabOffset;
-        internal Point ContentStart;
-        internal ulong PressTimestamp;
-        internal double Scale;
-        internal Action ReleaseCapture = static () => { };
+        internal DeferredGesturePressState State { get; } = state;
+        internal uint PointerId => State.PointerId;
+        internal string? MemberId => State.MemberId;
+        internal string? GroupId => State.GroupId;
+        internal bool Released => State.Released;
+        internal Point ReleaseScreen => ToPoint(State.ReleaseScreen);
+        internal bool ReleaseIsMouse => State.ReleaseIsMouse;
+        private Action _releaseCapture = releaseCapture;
+
+        internal void ReleasePointerCaptureOnce()
+        {
+            var release = _releaseCapture;
+            _releaseCapture = static () => { };
+            release();
+        }
     }
 
     private DeferredGesturePress? _deferredGesturePress;
+
+    private static DipPoint ToDipPoint(Point point) => new(point.X, point.Y);
+    private static Point ToPoint(DipPoint point) => new(point.X, point.Y);
 
     private void OnDropHoverPointerChanged(object sender, PointerRoutedEventArgs e)
     {
@@ -46,11 +59,18 @@ public sealed partial class MainWindow
     // Other foreground saves and closed admission keep their interaction gate.
     private bool TryDeferGesturePress(PointerRoutedEventArgs e)
     {
-        if (_deferredGesturePress is not null) return true;
+        if (DeferredGesturePressState.ShouldConsumeCompetingPress(_deferredGesturePress?.State))
+        {
+            ReleaseChildButtonCapture(e);
+            e.Handled = true;
+            if (_traceInput && _deferredGesturePress is { } active)
+                TraceInput($"DeferredPress ignore-press pointer={e.Pointer.PointerId} active={active.PointerId} released={active.Released}");
+            return true;
+        }
         if (!_persistencePending || !(_backgroundPersistencePending || _interactivePersistencePending) ||
             (_userMutationReservations != 0 && !_interactivePersistencePending) ||
             _persistenceAdmissionClosed || _openingWall || _modal || _viewBlocked || !_hasDocument ||
-            _windowClosing || ShutdownStarted || _resizing || _gesture.Phase != GesturePhase.Idle ||
+            _windowClosing || ShutdownStarted || _resizing || WallPointerGestureActive ||
             e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
             !e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed ||
             !TryGetResizeScreenPoint(e.GetCurrentPoint(WallRoot).Position, Scale, out var screen)) return false;
@@ -64,31 +84,39 @@ public sealed partial class MainWindow
             ? geometry.Groups.SelectMany(group => group.Members).First(member => member.MemberId == memberId).Bounds
             : geometry.Groups.First(group => group.GroupId == hit.GroupId).Bounds;
         var pointer = e.Pointer;
-        var press = new DeferredGesturePress
-        {
-            PointerId = pointer.PointerId, MemberId = hit.MemberId, GroupId = hit.GroupHandle ? hit.GroupId : null,
-            ScreenStart = screen, LatestScreen = screen, FurthestScreen = screen,
-            ContentStart = point, PressTimestamp = pressed.Timestamp,
-            GrabOffset = new(point.X - bounds.X, point.Y - bounds.Y), Scale = Scale,
-            ReleaseCapture = () => Surface.ReleasePointerCapture(pointer),
-        };
+        var state = new DeferredGesturePressState(
+            pointer.PointerId,
+            hit.MemberId,
+            hit.GroupHandle ? hit.GroupId : null,
+            ToDipPoint(screen),
+            ToDipPoint(point),
+            new DipPoint(point.X - bounds.X, point.Y - bounds.Y),
+            pressed.Timestamp,
+            Scale);
+        var press = new DeferredGesturePress(state, () => Surface.ReleasePointerCapture(pointer));
         _deferredGesturePress = press;
-        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, Surface);
-            node = VisualTreeHelper.GetParent(node))
-        {
-            if (node is not Button button) continue;
-            button.ReleasePointerCapture(pointer);
-            break;
-        }
+        ReleaseChildButtonCapture(e);
         if (!Surface.CapturePointer(pointer))
         {
             _deferredGesturePress = null;
             return false;
         }
         e.Handled = true;
+        TraceInput($"DeferredPress defer pointer={pointer.PointerId} member={press.MemberId} group={press.GroupId} screen={screen.X:F1},{screen.Y:F1}");
         Status(ProductStrings.Get("Wall.SettingsSaving"));
         _ = AwaitDeferredGesturePressAsync(press);
         return true;
+    }
+
+    private void ReleaseChildButtonCapture(PointerRoutedEventArgs e)
+    {
+        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, Surface);
+            node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is not Button button) continue;
+            button.ReleasePointerCapture(e.Pointer);
+            break;
+        }
     }
 
     private async Task AwaitDeferredGesturePressAsync(DeferredGesturePress press)
@@ -99,49 +127,69 @@ public sealed partial class MainWindow
             {
                 try
                 {
-                    if (!ReferenceEquals(_deferredGesturePress, press) || _modal || _resizing || !_hasDocument ||
-                        _gesture.Phase != GesturePhase.Idle || Scale != press.Scale || !AppWindow.IsVisible ||
-                        (Win32Api.GetAsyncKeyState(1) & 0x8000) == 0 || !GetCursorPos(out var cursor)) return Task.CompletedTask;
-                    ObserveDeferredGesturePoint(press, new(cursor.X, cursor.Y));
-                    var geometry = Surface.Geometry ?? WallLayoutEngine.Measure(Document, _metrics);
-                    var memberBounds = press.MemberId is { } id
-                        ? geometry.Groups.SelectMany(group => group.Members).FirstOrDefault(member => member.MemberId == id)?.Bounds
-                        : geometry.Groups.FirstOrDefault(group => group.GroupId == press.GroupId)?.Bounds;
-                    if (memberBounds is not { } bounds || press.GroupId is not null && Settings.LayoutLocked)
-                        return Task.CompletedTask;
-                    _puzzles.SetGate(MemberCarouselGate.Gesture);
-                    StopViewportTransition();
-                    var point = new Point(bounds.X + press.GrabOffset.X, bounds.Y + press.GrabOffset.Y);
-                    var origin = AppWindow.Position;
-                    var ghost = Surface.CreateDragVisual(press.MemberId, press.GroupId);
-                    _gestureScrollOffset = new(WallScroll.HorizontalOffset, WallScroll.VerticalOffset);
-                    if (!_gesture.Begin(press.PointerId, point, press.GrabOffset, new(origin.X, origin.Y), ghost, press.MemberId, press.GroupId))
+                    if (!ReferenceEquals(_deferredGesturePress, press)) return Task.CompletedTask;
+                    var mouseDown = press.Released || (Win32Api.GetAsyncKeyState(1) & 0x8000) != 0;
+                    CursorPoint cursor = default;
+                    var hasCursor = press.Released || GetCursorPos(out cursor);
+                    var basis = _hasDocument ? DropBasis : null;
+                    WallGeometry? geometry = null;
+                    DipRect? targetBounds = null;
+                    if (basis is not null)
                     {
-                        press.ReleaseCapture();
-                        UpdatePuzzleGate();
-                        return Task.CompletedTask;
+                        var measured = Surface.Geometry ?? WallLayoutEngine.Measure(basis, _metrics);
+                        targetBounds = FindDeferredTargetBounds(basis, ref measured, press.State);
+                        geometry = measured;
                     }
-                    _deferredGesturePress = null; // Capture now belongs to the admitted gesture.
-                    _gesturePressTimestamp = press.PressTimestamp;
-                    _gestureThresholdDip = 3; // Deferred admission accepts mouse presses only.
-                    _gestureScreenStart = press.ScreenStart;
-                    _gesturePointerScrollStart = _gestureScrollOffset;
-                    _gestureMarginStart = new(WallScroll.Margin.Left, WallScroll.Margin.Top);
-                    BeginGestureFrames(geometry);
-                    // Preserve a threshold crossing observed while waiting, including a return to the press point.
-                    _gesture.Advance(new(point.X + (press.FurthestScreen.X - press.ScreenStart.X) / press.Scale,
-                        point.Y + (press.FurthestScreen.Y - press.ScreenStart.Y) / press.Scale), 3);
-                    _latestDragPoint = new(point.X + (press.LatestScreen.X - press.ScreenStart.X) / press.Scale,
-                        point.Y + (press.LatestScreen.Y - press.ScreenStart.Y) / press.Scale);
-                    _dragInputPending = true;
-                    UpdatePuzzleGate();
-                    QueueDragFrameWake();
-                    return Task.CompletedTask;
+                    var outcome = press.State.EvaluateResume(new DeferredPressResumeContext(
+                        Modal: _modal,
+                        Resizing: _resizing,
+                        HasDocument: _hasDocument,
+                        GestureIdle: _gesture.Phase == GesturePhase.Idle,
+                        SecondaryGestureActive: _secondaryDrag is not null,
+                        ViewBlocked: _viewBlocked,
+                        WindowVisible: AppWindow.IsVisible,
+                        Scale: Scale,
+                        LayoutLocked: basis?.Settings.LayoutLocked ?? false,
+                        TargetExists: targetBounds is not null,
+                        MouseButtonDown: mouseDown,
+                        HasCursorPosition: hasCursor));
+                    switch (outcome)
+                    {
+                        case DeferredPressResumeOutcome.Cancel:
+                            DiscardDeferredGesturePress(press, "state-invalid");
+                            UpdatePuzzleGate();
+                            return Task.CompletedTask;
+                        case DeferredPressResumeOutcome.LayoutLocked:
+                        {
+                            var wasReleased = press.Released;
+                            DiscardDeferredGesturePress(press, "layout-locked");
+                            UpdatePuzzleGate();
+                            if (wasReleased) Status(ProductStrings.Get("Wall.LayoutLocked"));
+                            return Task.CompletedTask;
+                        }
+                        case DeferredPressResumeOutcome.TargetMissing:
+                        {
+                            var wasReleased = press.Released;
+                            DiscardDeferredGesturePress(press, "target-missing");
+                            UpdatePuzzleGate();
+                            if (wasReleased) Status(DescribeDropFailure(new(null, WallRejection.ObjectNotFound, null)));
+                            return Task.CompletedTask;
+                        }
+                        case DeferredPressResumeOutcome.ReplayDrop:
+                            ReplayReleasedDeferredGesturePress(press, geometry!, targetBounds!.Value);
+                            return Task.CompletedTask;
+                        case DeferredPressResumeOutcome.BeginLiveDrag:
+                            press.State.ObserveScreenPoint(new(cursor.X, cursor.Y));
+                            BeginAdmittedLiveDrag(press, geometry!, targetBounds!.Value);
+                            return Task.CompletedTask;
+                        default:
+                            return Task.CompletedTask;
+                    }
                 }
                 catch (Exception ex)
                 {
                     _deferredGesturePress = null;
-                    press.ReleaseCapture();
+                    press.ReleasePointerCaptureOnce();
                     RecoverGestureError(ex);
                     return Task.CompletedTask;
                 }
@@ -151,66 +199,181 @@ public sealed partial class MainWindow
         {
             if (ReferenceEquals(_deferredGesturePress, press))
             {
-                CancelDeferredGesturePress(press.PointerId);
+                DiscardDeferredGesturePress(press, "aborted");
                 UpdatePuzzleGate();
             }
         }
     }
 
-    private bool UpdateDeferredGesturePress(PointerRoutedEventArgs e)
+    private DipRect? FindDeferredTargetBounds(WallDocument basis, ref WallGeometry geometry, DeferredGesturePressState state)
     {
-        if (_deferredGesturePress is not { } press || press.PointerId != e.Pointer.PointerId ||
-            !e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed) return false;
-        ObserveDeferredGestureHistory(press, e);
-        if (GetCursorPos(out var cursor)) ObserveDeferredGesturePoint(press, new(cursor.X, cursor.Y));
-        e.Handled = true;
-        return true;
+        var existsInBasis = state.MemberId is { } id
+            ? basis.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members).Any(member => member.Id == id)
+            : state.GroupId is { } groupId && basis.Lanes.SelectMany(lane => lane.Groups).Any(group => group.Id == groupId);
+        if (!existsInBasis) return null;
+        var bounds = LookupBounds(geometry, state);
+        if (bounds is not null) return bounds;
+        geometry = WallLayoutEngine.Measure(basis, _metrics);
+        return LookupBounds(geometry, state);
+
+        static DipRect? LookupBounds(WallGeometry current, DeferredGesturePressState target) =>
+            target.MemberId is { } memberId
+                ? current.Groups.SelectMany(group => group.Members).FirstOrDefault(member => member.MemberId == memberId)?.Bounds
+                : current.Groups.FirstOrDefault(group => group.GroupId == target.GroupId)?.Bounds;
     }
 
-    private static void ObserveDeferredGesturePoint(DeferredGesturePress press, Point point)
+    private void BeginAdmittedLiveDrag(DeferredGesturePress press, WallGeometry geometry, DipRect bounds)
     {
-        press.LatestScreen = point;
-        static double Distance(Point left, Point right) => Math.Abs(left.X - right.X) + Math.Abs(left.Y - right.Y);
-        if (Distance(point, press.ScreenStart) > Distance(press.FurthestScreen, press.ScreenStart)) press.FurthestScreen = point;
+        _puzzles.SetGate(MemberCarouselGate.Gesture);
+        StopViewportTransition();
+        var anchor = press.State.AnchorFromBounds(bounds);
+        var point = ToPoint(anchor);
+        var origin = AppWindow.Position;
+        var ghost = Surface.CreateDragVisual(press.MemberId, press.GroupId);
+        _gestureScrollOffset = new(WallScroll.HorizontalOffset, WallScroll.VerticalOffset);
+        if (!_gesture.Begin(press.PointerId, point, ToPoint(press.State.GrabOffset), new(origin.X, origin.Y),
+            ghost, press.MemberId, press.GroupId))
+        {
+            DiscardDeferredGesturePress(press, "begin-failed");
+            UpdatePuzzleGate();
+            return;
+        }
+        _deferredGesturePress = null; // Capture now belongs to the admitted gesture.
+        _gesturePressTimestamp = press.State.PressTimestamp;
+        _gestureThresholdDip = DeferredGesturePressState.MouseDragThresholdDip; // Deferred admission accepts mouse presses only.
+        _gestureScreenStart = ToPoint(press.State.ScreenStart);
+        _gesturePointerScrollStart = _gestureScrollOffset;
+        _gestureMarginStart = new(WallScroll.Margin.Left, WallScroll.Margin.Top);
+        BeginGestureFrames(geometry);
+        // Preserve a threshold crossing observed while waiting, including a return to the press point.
+        _gesture.Advance(ToPoint(press.State.TranslateFromScreen(anchor, press.State.FurthestScreen)),
+            DeferredGesturePressState.MouseDragThresholdDip);
+        _latestDragPoint = ToPoint(press.State.TranslateFromScreen(anchor, press.State.LatestScreen));
+        _dragInputPending = true;
+        UpdatePuzzleGate();
+        QueueDragFrameWake();
+    }
+
+    private void ReplayReleasedDeferredGesturePress(DeferredGesturePress press, WallGeometry geometry, DipRect bounds)
+    {
+        _deferredGesturePress = null;
+        StopViewportTransition();
+        var replay = press.State.ComputeReplayPoints(bounds);
+        var origin = AppWindow.Position;
+        _gestureScrollOffset = new(WallScroll.HorizontalOffset, WallScroll.VerticalOffset);
+        if (!_gesture.Begin(press.PointerId, ToPoint(replay.Start), ToPoint(press.State.GrabOffset),
+            new(origin.X, origin.Y), ghostVisual: null, press.MemberId, press.GroupId))
+        {
+            TraceInput($"DeferredPress cancel pointer={press.PointerId} member={press.MemberId} group={press.GroupId} released=True reason=begin-failed");
+            UpdatePuzzleGate();
+            return;
+        }
+        BeginGestureFrames(geometry);
+        var drop = CalculateDrop(ToPoint(replay.Drop));
+        var before = _gestureDocument ?? Document;
+        var action = _dropAction;
+        if (drop is not { Proposal: not null })
+        {
+            TerminateGesture(restoreScroll: false, restoreView: true);
+            if (press.ReleaseIsMouse) RestoreDropHover();
+            AppLog.Warn("WallDrop", $"rejection={drop?.Rejection} detail={drop?.Detail}");
+            TraceInput($"DeferredPress replay-drop member={press.MemberId} group={press.GroupId} rejected={drop?.Rejection} detail={drop?.Detail}");
+            Status(DescribeDropFailure(drop));
+            return;
+        }
+        var pending = new WallDropPlan(before, drop, action.Action, action.Prepend);
+        if (pending.HasChange)
+        {
+            var preview = pending.Proposal;
+            if (!Settings.FullScreen && Surface.Geometry?.WallHeight != preview.Geometry.WallHeight)
+                Surface.BeginAutomaticHeightPresentation();
+            Surface.Render(preview.Document, preview.Geometry);
+            Surface.RefreshClocks(_clock.UtcNow);
+            ApplyViewport(preview.Document, preview.Geometry, animateMode: false, animateHeight: true);
+        }
+        TerminateGesture(restoreScroll: false, restoreView: false);
+        if (press.ReleaseIsMouse) RestoreDropHover();
+        _performance.End("release", Surface.VisualCreationCount, Surface.GridCreationCount);
+        TraceInput($"DeferredPress replay-drop member={press.MemberId} group={press.GroupId} base={before.Generation} next={pending.Proposal.Document.Generation} changed={pending.HasChange}");
+        if (pending.HasChange) EnqueueDrop(pending);
+    }
+
+    private bool UpdateDeferredGesturePress(PointerRoutedEventArgs e)
+    {
+        if (_deferredGesturePress is not { } press) return false;
+        var leftDown = e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed;
+        if (!press.State.ShouldConsumePointerMove(e.Pointer.PointerId, leftDown, out var shouldRecord)) return false;
+        if (shouldRecord)
+        {
+            ObserveDeferredGestureHistory(press, e);
+            if (GetCursorPos(out var cursor)) press.State.ObserveScreenPoint(new(cursor.X, cursor.Y));
+        }
+        e.Handled = true;
+        return true;
     }
 
     private void ObserveDeferredGestureHistory(DeferredGesturePress press, PointerRoutedEventArgs e)
     {
         foreach (var sample in e.GetIntermediatePoints(Surface))
-        {
-            if (sample.Timestamp < press.PressTimestamp) continue;
-            ObserveDeferredGesturePoint(press, new Point(
-                press.ScreenStart.X + (sample.Position.X - press.ContentStart.X) * press.Scale,
-                press.ScreenStart.Y + (sample.Position.Y - press.ContentStart.Y) * press.Scale));
-        }
+            press.State.ObserveContentSample(ToDipPoint(sample.Position), sample.Timestamp);
     }
 
     private bool ReleaseDeferredGesturePress(PointerRoutedEventArgs e)
     {
-        if (_deferredGesturePress is not { } press || press.PointerId != e.Pointer.PointerId ||
-            e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed) return false;
-        ObserveDeferredGestureHistory(press, e);
-        if (TryGetResizeScreenPoint(e.GetCurrentPoint(WallRoot).Position, press.Scale, out var release))
-            ObserveDeferredGesturePoint(press, release);
-        var wasClick = Math.Abs(press.FurthestScreen.X - press.ScreenStart.X) +
-            Math.Abs(press.FurthestScreen.Y - press.ScreenStart.Y) < 3 * press.Scale;
-        if (!CancelDeferredGesturePress(e.Pointer.PointerId)) return false;
-        e.Handled = true;
-        if (wasClick && press.MemberId is { } memberId && FindMember(memberId) is not null)
+        if (_deferredGesturePress is not { } press) return false;
+        var leftDown = e.GetCurrentPoint(Surface).Properties.IsLeftButtonPressed;
+        DipPoint? releasePoint = null;
+        if (!press.Released && press.PointerId == e.Pointer.PointerId && !leftDown)
         {
-            _suppressClickMember = null;
-            try { LaunchMember(memberId); }
-            finally { SuppressMemberClick(memberId); }
+            ObserveDeferredGestureHistory(press, e);
+            if (TryGetResizeScreenPoint(e.GetCurrentPoint(WallRoot).Position, press.State.Scale, out var release))
+                releasePoint = ToDipPoint(release);
+            else if (GetCursorPos(out var cursor))
+                releasePoint = new DipPoint(cursor.X, cursor.Y);
         }
-        return true;
+        var outcome = press.State.HandleRelease(e.Pointer.PointerId, leftDown, releasePoint,
+            e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse);
+        switch (outcome)
+        {
+            case DeferredPressReleaseOutcome.Ignore:
+                return false;
+            case DeferredPressReleaseOutcome.SwallowIgnoredPress:
+                e.Handled = true;
+                return true;
+            case DeferredPressReleaseOutcome.LaunchClick:
+                if (!DiscardDeferredGesturePress(press, "click")) return false;
+                e.Handled = true;
+                if (press.MemberId is { } memberId && FindMember(memberId) is not null)
+                {
+                    _suppressClickMember = null;
+                    try { LaunchMember(memberId); }
+                    finally { SuppressMemberClick(memberId); }
+                }
+                return true;
+            case DeferredPressReleaseOutcome.QueueReplay:
+                press.ReleasePointerCaptureOnce();
+                SuppressMemberClick(press.MemberId);
+                TraceInput($"DeferredPress release-queued pointer={press.PointerId} member={press.MemberId} group={press.GroupId} screen={press.ReleaseScreen.X:F1},{press.ReleaseScreen.Y:F1}");
+                e.Handled = true;
+                return true;
+            default:
+                return false;
+        }
     }
 
     private bool CancelDeferredGesturePress(uint? pointerId = null)
     {
-        if (_deferredGesturePress is not { } press || pointerId is { } id && press.PointerId != id) return false;
+        if (_deferredGesturePress is not { } press || !press.State.ShouldCancel(pointerId)) return false;
+        return DiscardDeferredGesturePress(press, pointerId is null ? "explicit" : "capture-lost");
+    }
+
+    private bool DiscardDeferredGesturePress(DeferredGesturePress press, string reason)
+    {
+        if (!ReferenceEquals(_deferredGesturePress, press)) return false;
         _deferredGesturePress = null;
         SuppressMemberClick(press.MemberId);
-        press.ReleaseCapture();
+        press.ReleasePointerCaptureOnce();
+        TraceInput($"DeferredPress cancel pointer={press.PointerId} member={press.MemberId} group={press.GroupId} released={press.Released} reason={reason}");
         return true;
     }
 }

@@ -407,6 +407,25 @@ public sealed partial class MainWindow
             }
             RequireCurrent();
             snapshot.CompleteAutomaticImages(images);
+            var bundledLight = new Dictionary<string, (AutomaticIconFrame Frame, PreparedMediaAsset Asset)>(StringComparer.Ordinal);
+            foreach (var member in snapshot.Content.Members)
+            {
+                if (member.Images.Kind != MemberImageSourceKind.Automatic ||
+                    member.Images.IconSeries is not { LightFrames: null } series ||
+                    !_images.HasBundledLightVariant(series.Identity))
+                    continue;
+                if (await _images.TryPrepareBundledLightMediaAssetAsync(series.Identity, CancellationToken.None) is not { } lightAsset)
+                    continue;
+                if (preparedHashes.Add(lightAsset.Reference.Sha256))
+                {
+                    preparedBytes = checked(preparedBytes + lightAsset.Reference.Length);
+                    if (preparedBytes > new WallPackageLimits().MaximumPreparedMediaBytes)
+                        throw new IOException("Automatic foregrounds exceed the export preparation budget.");
+                }
+                var reference = series.Frames[series.SelectedFrame];
+                bundledLight[member.Id] = (new AutomaticIconFrame(lightAsset.Reference, reference.Width, reference.Height), lightAsset);
+            }
+            if (bundledLight.Count > 0) snapshot.AttachBundledLightFrames(bundledLight);
             if (request.ExportGalleries && snapshot.ExternalGalleryMembers.Count > 0)
             {
                 var galleries = new Dictionary<string, PreparedManagedGallery?>(StringComparer.Ordinal);

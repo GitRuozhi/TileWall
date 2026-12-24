@@ -246,7 +246,7 @@ internal sealed class WindowsSidebar : Panel
             var text = row.Key == "TileWall" ? "TileWall" : ProductStrings.Get("Sidebar." + row.Key);
             row.Label.Text = text;
             AutomationProperties.SetName(row.Button, text);
-            ActionIcon.SetTip(row.Button, text);
+            ActionIcon.SetTip(row.Button, _expanded ? null : text);
         }
         UpdatePowerAccessibility(_rows.Single(row => row.Key == "Power"));
         RebuildMenus();
@@ -330,7 +330,7 @@ internal sealed class WindowsSidebar : Panel
                 item.IsEnabled = WindowsShortcutLauncher.IsAvailable(action);
                 UnavailableControls.Project(item, _showUnavailableControls());
                 var tip = item.IsEnabled ? item.Text : ProductStrings.Get("Sidebar.Unavailable");
-                ActionIcon.SetTip(item, tip);
+                ActionIcon.SetTip(item, string.Equals(tip, item.Text, StringComparison.Ordinal) ? null : tip);
                 AutomationProperties.SetHelpText(item, item.IsEnabled ? "" : tip);
             }
             if (power && _updateMenuItem is { } update) ApplyUpdateItemState(update);
@@ -402,7 +402,7 @@ internal sealed class WindowsSidebar : Panel
         item.IsEnabled = _updateAvailable;
         UnavailableControls.Project(item, _showUnavailableControls());
         var tip = item.IsEnabled ? item.Text : ProductStrings.Get("Sidebar.Unavailable");
-        ActionIcon.SetTip(item, tip);
+        ActionIcon.SetTip(item, string.Equals(tip, item.Text, StringComparison.Ordinal) ? null : tip);
         AutomationProperties.SetHelpText(item, item.IsEnabled ? "" : tip);
     }
 
@@ -411,11 +411,11 @@ internal sealed class WindowsSidebar : Panel
     private void UpdatePowerAccessibility(Row power)
     {
         var text = ProductStrings.Get("Sidebar.Power");
-        if (_updateAvailable) text += " · " + ProductStrings.Get("Sidebar.UpdateAvailable");
-        AutomationProperties.SetName(power.Button, text);
-        ActionIcon.SetTip(power.Button, text);
-        AutomationProperties.SetHelpText(power.Button, _updateAvailable
-            ? ProductStrings.Get("Sidebar.UpdateAvailable") : "");
+        var extra = _updateAvailable ? ProductStrings.Get("Sidebar.UpdateAvailable") : null;
+        var accessibleName = extra is null ? text : text + " · " + extra;
+        AutomationProperties.SetName(power.Button, accessibleName);
+        ActionIcon.SetTip(power.Button, _expanded ? extra : accessibleName);
+        AutomationProperties.SetHelpText(power.Button, extra ?? "");
     }
 
     private async Task OpenWindowsUpdateAsync()
@@ -488,7 +488,12 @@ internal sealed class WindowsSidebar : Panel
             return;
         }
         _expanded = expanded; Width = expanded ? ExpandedWidth : CollapsedWidth;
-        foreach (var row in _rows) row.Label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var row in _rows)
+        {
+            row.Label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            if (row.Key == "Power") UpdatePowerAccessibility(row);
+            else ActionIcon.SetTip(row.Button, expanded ? null : row.Label.Text);
+        }
         if (expanded) StartPointerTracking(); else StopPointerTracking();
         RefreshBrush();
     }

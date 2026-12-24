@@ -6,17 +6,17 @@ namespace TileWall.Graphics;
 public sealed partial class WallImageService
 {
     internal Task<bool> PrewarmImportSourceIconAsync(string source, int edge, CancellationToken ct) =>
-        StartImageRequest(token => Task.Run(async () =>
+        StartImageRequest(token => RunDetachableAsync(async inner =>
         {
             try
             {
-                token.ThrowIfCancellationRequested();
+                inner.ThrowIfCancellationRequested();
                 var packageTarget = VerifiedPackageIconTarget(source, member: null);
                 var snapshot = AutomaticSourceStamp(source, packageTarget);
                 if (!snapshot.CacheAllowed || snapshot.Stamp is null) return false;
                 var key = AutomaticPixelKey(snapshot.Stamp, edge, edge);
                 if (TryGetCached(key, out _) || HasAutomaticPixelPackage(key, snapshot.Stamp)) return true;
-                var prepared = await PrepareAutomaticSharedAsync(source, edge, edge, snapshot, token).ConfigureAwait(false);
+                var prepared = await PrepareAutomaticSharedAsync(source, edge, edge, snapshot, inner).ConfigureAwait(false);
                 return prepared.Pixels is not null && AutomaticSourceStamp(source, packageTarget) == snapshot &&
                     VerifiedPackageIconTarget(source, member: null) == packageTarget;
             }

@@ -65,49 +65,63 @@ public static class LowResolutionBlur
         var input = source.BgraPremultiplied.Span;
         var horizontal = new byte[input.Length];
         var output = new byte[input.Length];
-        var sigma = Math.Max(1, radius / 3d);
-        var kernel = Enumerable.Range(-radius, radius * 2 + 1)
-            .Select(offset => Math.Exp(-(offset * offset) / (2 * sigma * sigma))).ToArray();
-        for (var y = 0; y < source.Height; y++)
+        var width = source.Width;
+        var height = source.Height;
+        var sigma = Math.Max(1d, radius / 3d);
+        var kernel = new float[radius * 2 + 1];
+        for (var offset = -radius; offset <= radius; offset++)
+            kernel[offset + radius] = (float)Math.Exp(-(offset * (double)offset) / (2 * sigma * sigma));
+
+        for (var y = 0; y < height; y++)
         {
-            for (var x = 0; x < source.Width; x++)
+            var rowBase = y * width;
+            for (var x = 0; x < width; x++)
             {
                 var start = Math.Max(0, x - radius);
-                var end = Math.Min(source.Width - 1, x + radius);
-                var offset = (y * source.Width + x) * 4;
-                for (var channel = 0; channel < 4; channel++)
+                var end = Math.Min(width - 1, x + radius);
+                float b = 0, g = 0, r = 0, a = 0, weights = 0;
+                for (var sample = start; sample <= end; sample++)
                 {
-                    var sum = 0d;
-                    var weights = 0d;
-                    for (var sample = start; sample <= end; sample++)
-                    {
-                        var weight = kernel[sample - x + radius];
-                        sum += input[(y * source.Width + sample) * 4 + channel] * weight;
-                        weights += weight;
-                    }
-                    horizontal[offset + channel] = (byte)Math.Clamp(Math.Round(sum / weights), 0, 255);
+                    var weight = kernel[sample - x + radius];
+                    var src = (rowBase + sample) * 4;
+                    b += input[src] * weight;
+                    g += input[src + 1] * weight;
+                    r += input[src + 2] * weight;
+                    a += input[src + 3] * weight;
+                    weights += weight;
                 }
+                var inv = 1f / weights;
+                var dst = (rowBase + x) * 4;
+                horizontal[dst] = (byte)Math.Clamp((int)(b * inv + 0.5f), 0, 255);
+                horizontal[dst + 1] = (byte)Math.Clamp((int)(g * inv + 0.5f), 0, 255);
+                horizontal[dst + 2] = (byte)Math.Clamp((int)(r * inv + 0.5f), 0, 255);
+                horizontal[dst + 3] = (byte)Math.Clamp((int)(a * inv + 0.5f), 0, 255);
             }
         }
-        for (var y = 0; y < source.Height; y++)
+        for (var y = 0; y < height; y++)
         {
             var start = Math.Max(0, y - radius);
-            var end = Math.Min(source.Height - 1, y + radius);
-            for (var x = 0; x < source.Width; x++)
+            var end = Math.Min(height - 1, y + radius);
+            var rowBase = y * width;
+            for (var x = 0; x < width; x++)
             {
-                var offset = (y * source.Width + x) * 4;
-                for (var channel = 0; channel < 4; channel++)
+                float b = 0, g = 0, r = 0, a = 0, weights = 0;
+                for (var sample = start; sample <= end; sample++)
                 {
-                    var sum = 0d;
-                    var weights = 0d;
-                    for (var sample = start; sample <= end; sample++)
-                    {
-                        var weight = kernel[sample - y + radius];
-                        sum += horizontal[(sample * source.Width + x) * 4 + channel] * weight;
-                        weights += weight;
-                    }
-                    output[offset + channel] = (byte)Math.Clamp(Math.Round(sum / weights), 0, 255);
+                    var weight = kernel[sample - y + radius];
+                    var src = (sample * width + x) * 4;
+                    b += horizontal[src] * weight;
+                    g += horizontal[src + 1] * weight;
+                    r += horizontal[src + 2] * weight;
+                    a += horizontal[src + 3] * weight;
+                    weights += weight;
                 }
+                var inv = 1f / weights;
+                var dst = (rowBase + x) * 4;
+                output[dst] = (byte)Math.Clamp((int)(b * inv + 0.5f), 0, 255);
+                output[dst + 1] = (byte)Math.Clamp((int)(g * inv + 0.5f), 0, 255);
+                output[dst + 2] = (byte)Math.Clamp((int)(r * inv + 0.5f), 0, 255);
+                output[dst + 3] = (byte)Math.Clamp((int)(a * inv + 0.5f), 0, 255);
             }
         }
         return source with { BgraPremultiplied = output };

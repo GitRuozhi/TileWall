@@ -96,7 +96,7 @@ public sealed partial class PeIconResourceReader
 {
     private static ReadOnlySpan<byte> PngSignature => [137, 80, 78, 71, 13, 10, 26, 10];
 
-    public PeIconReadResult Read(string? exePath, bool allowResourceModule = false)
+    public PeIconReadResult Read(string? exePath, bool allowResourceModule = false, int? targetGroupIndex = null)
     {
         if (string.IsNullOrWhiteSpace(exePath))
             return new(PeIconReadStatus.MissingFile, null);
@@ -122,7 +122,7 @@ public sealed partial class PeIconResourceReader
             var image = PEImage.FromFile(mappedFile);
             var iconResource = image.Resources is null ? null : IconResource.FromDirectory(image.Resources, IconType.Icon);
             if (iconResource is null || iconResource.Groups.Count == 0)
-                return OperatingSystem.IsWindows() ? ReadWindowsResources(path, info) : new(PeIconReadStatus.NoIconGroups, null);
+                return OperatingSystem.IsWindows() ? ReadWindowsResources(path, info, targetGroupIndex) : new(PeIconReadStatus.NoIconGroups, null);
 
             var groups = new List<PeIconGroup>(iconResource.Groups.Count);
             foreach (var group in iconResource.Groups)

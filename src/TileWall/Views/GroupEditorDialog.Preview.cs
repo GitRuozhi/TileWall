@@ -22,23 +22,28 @@ internal sealed partial class GroupEditorDialog
     private bool _removeFromSelection, _dragging;
     private XamlRoot? _previewRoot;
     private double _previewScale;
+    private bool _previewThemeDark = true;
     private bool _previewFramesQueued;
     private readonly Dictionary<string, PreviewRequest> _previewRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (PreviewDemand Demand, PuzzleFrame? Frame)> _settledPreviewFrames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MemberTile> _previewTiles = new(StringComparer.Ordinal);
     private Border? _marqueeBorder;
 
+    private bool EffectivePreviewThemeDark => _preview.ActualTheme != ElementTheme.Light;
+
     private sealed record PreviewRequest(PreviewDemand Demand, CancellationTokenSource Cancellation);
     private readonly record struct PreviewDemand(MemberImageSource Source, ManagedEntryReference? Entry,
-        MemberResourceOrigin Origin, string? Target, MemberImageDisplay Display, bool NeedsBlur, string? GalleryImage,
-        IReadOnlyList<EntryChange> EntryChanges, IReadOnlyList<PreparedMediaAsset> Assets,
+        MemberResourceOrigin Origin, string? Target, MemberImageDisplay Display, bool NeedsBlur, bool ThemeDark,
+        string? GalleryImage, IReadOnlyList<EntryChange> EntryChanges, IReadOnlyList<PreparedMediaAsset> Assets,
         SharedMemberEditorDialog? Detail, long DetailSourceRevision, double Scale, int Width, int Height);
 
     private void ObservePreviewRoot()
     {
         _previewRoot = _dialog.XamlRoot;
         _previewScale = _previewRoot?.RasterizationScale ?? 1;
+        _previewThemeDark = EffectivePreviewThemeDark;
         if (_previewRoot is not null) _previewRoot.Changed += OnPreviewRootChanged;
+        _preview.ActualThemeChanged += OnPreviewThemeChanged;
         RefreshPreview();
     }
 
@@ -46,6 +51,15 @@ internal sealed partial class GroupEditorDialog
     {
         if (_closing || _previewScale == sender.RasterizationScale) return;
         _previewScale = sender.RasterizationScale;
+        RefreshPreview();
+    }
+
+    private void OnPreviewThemeChanged(FrameworkElement sender, object args)
+    {
+        if (_closing) return;
+        var dark = EffectivePreviewThemeDark;
+        if (_previewThemeDark == dark) return;
+        _previewThemeDark = dark;
         RefreshPreview();
     }
 
@@ -136,7 +150,7 @@ internal sealed partial class GroupEditorDialog
             if (_previewRequests.TryGetValue(id, out var current) && current.Demand == demand) continue;
             CancelPreviewRequest(id);
             if (member is not (TileMember or PuzzleMember) || demand.Source.Kind == MemberImageSourceKind.None ||
-                detail is not null && frame is not null && DetailCoversDemand(member, detail.EmbeddedDraft) ||
+                detail is not null && frame is not null && DetailCoversDemand(member, detail.EmbeddedDraft, frame, demand) ||
                 _settledPreviewFrames.TryGetValue(id, out var settled) && settled.Demand == demand ||
                 frame is not null && FrameCoversDemand(frame, demand)) continue;
 
@@ -153,25 +167,53 @@ internal sealed partial class GroupEditorDialog
         var galleryImage = member.Images.Kind == MemberImageSourceKind.Folder
             ? detail is null ? draft.Frame?.CanonicalPath : detail.EmbeddedGalleryImage : null;
         return new(member.Images, member.Entry, member.ResourceOrigin, member.TargetInput, member.ImageDisplay,
-            member.Visual.BackgroundMode == MemberBackgroundMode.Blur, galleryImage, draft.EntryChanges, draft.Assets,
-            detail, detail?.GallerySourceRevision ?? 0, scale,
+            member.Visual.BackgroundMode == MemberBackgroundMode.Blur, EffectivePreviewThemeDark, galleryImage,
+            draft.EntryChanges, draft.Assets, detail, detail?.GallerySourceRevision ?? 0, scale,
             Math.Max(1, (int)Math.Ceiling(rect.Width * scale)), Math.Max(1, (int)Math.Ceiling(rect.Height * scale)));
     }
 
-    private static bool DetailCoversDemand(WallMember member, WallMember detail) =>
-        member.LocalBounds.Size == detail.LocalBounds.Size && member.ImageDisplay == detail.ImageDisplay &&
-        (member.Visual.BackgroundMode == MemberBackgroundMode.Blur) == (detail.Visual.BackgroundMode == MemberBackgroundMode.Blur);
+    private static bool DetailCoversDemand(WallMember member, WallMember detail, PuzzleFrame frame, PreviewDemand demand)
+    {
+        if (member.LocalBounds.Size != detail.LocalBounds.Size || member.ImageDisplay != detail.ImageDisplay ||
+            (member.Visual.BackgroundMode == MemberBackgroundMode.Blur) != (detail.Visual.BackgroundMode == MemberBackgroundMode.Blur))
+            return false;
+        var effectiveDark = demand.ThemeDark || !demand.Source.IsResponsiveEnabled;
+        if (demand.Source.Kind == MemberImageSourceKind.Automatic && frame.IsDarkTheme != effectiveDark)
+            return false;
+        if (demand.Source.Kind == MemberImageSourceKind.Single && HasManualLightVariant(demand.Source) &&
+            frame.IsDarkTheme != effectiveDark)
+            return false;
+        return true;
+    }
+
+    private static bool HasManualLightVariant(MemberImageSource source) =>
+        source.GetVariant(AppearanceVariantKeys.Light) is { } light &&
+        (light.Media is not null || !string.IsNullOrWhiteSpace(light.Path));
 
     private static bool FrameCoversDemand(PuzzleFrame frame, PreviewDemand demand)
     {
         if (demand.NeedsBlur && frame.BlurredUnderfill is null) return false;
-        if (demand.Source.IconSeries is { } series)
+        var effectiveDark = demand.ThemeDark || !demand.Source.IsResponsiveEnabled;
+        if (demand.Source.Kind == MemberImageSourceKind.Automatic)
         {
-            var native = ImageDecodeSizing.ForSeries(series, demand.Width, demand.Height, demand.Display);
-            return frame.AutomaticDisplayMedia == series.Frames[native.FrameIndex].Media &&
+            if (frame.IsDarkTheme != effectiveDark) return false;
+            if (demand.Source.IconSeries is not { } series) return false;
+            var frames = AutomaticIconSeriesRules.ActiveFrames(series, effectiveDark);
+            var native = ImageDecodeSizing.ForSeries(series, demand.Width, demand.Height, demand.Display, effectiveDark);
+            var expectsBundledLight = !effectiveDark && demand.Origin == MemberResourceOrigin.Local &&
+                series.LightFrames is null && WallImageService.HasBundledLightVariantStatic(series.Identity);
+            return (expectsBundledLight || frame.AutomaticDisplayMedia == frames[native.FrameIndex].Media) &&
                 frame.SharpDecodedPixels.Width + 1 >= native.Width && frame.SharpDecodedPixels.Height + 1 >= native.Height;
         }
-        if (demand.Source.Kind == MemberImageSourceKind.Automatic) return false;
+        if (demand.Source.Kind == MemberImageSourceKind.Single)
+        {
+            var hasLight = HasManualLightVariant(demand.Source);
+            if (hasLight && frame.IsDarkTheme != effectiveDark) return false;
+            var activeMedia = !effectiveDark && hasLight
+                ? demand.Source.GetVariant(AppearanceVariantKeys.Light)?.Media
+                : demand.Source.Media;
+            if (activeMedia is not null && frame.Original is { } orig && orig.Media != activeMedia) return false;
+        }
         var size = ImageDecodeSizing.ForDisplay((int)frame.SourcePixels.Width, (int)frame.SourcePixels.Height,
             demand.Width, demand.Height, demand.Display);
         return frame.SharpDecodedPixels.Width + 1 >= size.Width && frame.SharpDecodedPixels.Height + 1 >= size.Height;

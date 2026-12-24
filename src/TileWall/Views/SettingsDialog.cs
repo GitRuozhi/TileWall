@@ -76,15 +76,11 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly ToggleSwitch _expandColumns = new(), _menuStart = new();
     private static readonly WallLanguageMode[] LanguageModes = [WallLanguageMode.System, .. WallLanguages.Supported];
     private readonly ComboBox _language = new(), _visualStyle = new(), _theme = new(), _background = new();
-    private readonly MemberBackgroundPicker _initialBackground = new();
     private readonly Grid _menuActionTables = new() { ColumnSpacing = 8, RowSpacing = 8 };
-    private enum MenuSection { Wall, Member, Group }
+    private enum MenuSection { Wall, Member, Group, Special }
     private readonly List<(CheckBox Check, TextBlock Label, MenuSection Section, MenuAction Action, string ResourceKey)> _menuActions = [];
     private readonly List<(ToggleButton Button, TileSizePreset Preset, string Glyph)> _initialSizeButtons = [];
     private readonly ToggleSwitch _showUnavailableControls = new();
-    private readonly Button _resetInitialIconFit = new() { AllowFocusOnInteraction = false };
-    private readonly NumberBox _initialIconFit = new() { Minimum = 20, Maximum = 200, Width = 88,
-        SmallChange = 1, ValidationMode = NumberBoxValidationMode.Disabled };
     private readonly ToggleSwitch _topmost = new(), _stayVisible = new(), _layoutLocked = new(), _activateTaskbar = new(), _runAtLogin = new(), _showGrid = new();
     private readonly HotKeyRecorder _hotKey = new(), _secondaryHotKey = new();
     private readonly Button _resetHotKey = new(), _resetSecondaryHotKey = new();
@@ -287,16 +283,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         AddRow(personalization, "Settings.Transparency", transparencyRow);
         AddRow(personalization, "Settings.ShowGrid", _showGrid);
         Id(_showUnavailableControls, "show-unavailable-controls");
-        AddRow(personalization, "Settings.InitialTileBackground", _initialBackground.Mode);
-        Id(_initialBackground.Mode, "initial-tile-background");
         AddRow(personalization, "Settings.InitialTileSize", InitialTileSizeRow());
-        var iconFit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        iconFit.Children.Add(_resetInitialIconFit);
-        iconFit.Children.Add(_initialIconFit);
-        iconFit.Children.Add(new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center });
-        Id(_resetInitialIconFit, "reset-initial-icon-fit");
-        Id(_initialIconFit, "initial-icon-fit");
-        AddRow(personalization, "Settings.InitialIconFit", iconFit);
         AddRow(personalization, "Settings.MenuVisibility", MenuActionTables());
         _labels["Settings.MenuVisibility"].VerticalAlignment = VerticalAlignment.Top;
         var about = AddGroup("Settings.About", "about");
@@ -440,12 +427,6 @@ internal sealed class SettingsDialog : IWallDialogSession
             }
         }
         RefreshStrings(); RestoreState();
-        _initialBackground.Mode.SelectionChanged += (_, _) => _ = ApplyInitialBackgroundModeAsync();
-        _initialBackground.ColorFlyout.Closing += (_, _) =>
-        {
-            if (_state.Settings.DefaultTileBackground == MemberBackgroundMode.Color)
-                BeginApply(s => s with { DefaultTileBackgroundColor = MemberBackgroundPicker.ColorText(_initialBackground.Color.Color) });
-        };
         _theme.SelectionChanged += (_, _) => BeginChoiceApply(_theme, s => s with { ThemeMode = (WallThemeMode)_theme.SelectedIndex });
         _language.SelectionChanged += (_, _) => BeginChoiceApply(_language, s => s with { LanguageMode = LanguageModes[_language.SelectedIndex] });
         _visualStyle.SelectionChanged += (_, _) =>
@@ -488,34 +469,6 @@ internal sealed class SettingsDialog : IWallDialogSession
         _activateTaskbar.Toggled += (_, _) => BeginApply(s => s with { ActivateTaskbar = _activateTaskbar.IsOn });
         _showGrid.Toggled += (_, _) => BeginApply(s => s with { ShowGrid = _showGrid.IsOn });
         _showUnavailableControls.Toggled += (_, _) => BeginApply(s => s with { ShowUnavailableControls = _showUnavailableControls.IsOn });
-        _resetInitialIconFit.Click += (_, _) =>
-        {
-            if (_refreshing || _busy) return;
-            var percent = new WallSettings().DefaultIconFitPercent;
-            if (_state.Settings.DefaultIconFitPercent == percent)
-            {
-                // Repaint an uncommitted edit even when the saved value already equals the default.
-                _refreshing = true;
-                _initialIconFit.Value = double.NaN;
-                _initialIconFit.Value = percent;
-                _refreshing = false;
-            }
-            else
-                BeginApply(s => s with { DefaultIconFitPercent = percent }, _resetInitialIconFit);
-        };
-        _initialIconFit.ValueChanged += (_, e) =>
-        {
-            if (_refreshing || _busy) return;
-            if (e.NewValue is >= 20 and <= 200 && e.NewValue == Math.Truncate(e.NewValue))
-                BeginApply(s => s with { DefaultIconFitPercent = (int)e.NewValue });
-            else
-            {
-                _refreshing = true;
-                _initialIconFit.Value = _state.Settings.DefaultIconFitPercent;
-                _refreshing = false;
-                _status.Show(ProductStrings.Get("Settings.IconFitRange"), transient: true, renew: true, kind: FeedbackKind.Failure);
-            }
-        };
         _runAtLogin.Toggled += (_, _) => BeginApply(s => s with { RunAtLogin = _runAtLogin.IsOn });
         _replaceStartMenu.Toggled += (_, _) => BeginApply(s => s with { ReplaceStartMenu = _replaceStartMenu.IsOn });
         _redirectTaskbarStartButton.Toggled += (_, _) => BeginApply(s => s with { RedirectTaskbarStartButton = _redirectTaskbarStartButton.IsOn });
@@ -643,18 +596,17 @@ internal sealed class SettingsDialog : IWallDialogSession
         SetChoices(_background, "Settings.Background", ["Settings.Acrylic", "Settings.Mica", "Settings.Custom", "Settings.SolidColor"]);
         _backgroundColorPicker.RefreshStrings();
         ActionIcon.SetIcon(_backgroundColorButton, ProductStrings.Get("Settings.BackgroundColor"), ActionIcon.Color);
-        _initialBackground.RefreshStrings();
         ActionIcon.Set(_openLogs, ProductStrings.Get("Settings.Logs"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_openData, ProductStrings.Get("Settings.UserData"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_resetDataButton, ProductStrings.Get("Settings.ResetData"), ActionIcon.Reset);
         ActionIcon.SetTip(_openLogs, ProductStrings.Get("Settings.OpenLogDirectory"));
+        ActionIcon.SetTip(_openData, ProductStrings.Get("Settings.OpenUserDataDirectory"));
+        ActionIcon.SetTip(_backgroundPath, ProductStrings.Get("Settings.BackgroundPathHint"));
+        ActionIcon.SetTip(_transparencyInput, ProductStrings.Get("Settings.TransparencyHint"));
         foreach (var (key, label) in _labels) label.Text = ProductStrings.Get(key);
         RefreshMenuActionStrings();
         foreach (var (button, preset, glyph) in _initialSizeButtons)
             ActionIcon.SetIcon(button, ProductStrings.Get($"Editor.Preset{preset}"), glyph);
-        ActionIcon.SetIcon(_resetInitialIconFit, ProductStrings.Get("Settings.ResetInitialIconFit"), ActionIcon.Reset);
-        AutomationProperties.SetName(_initialIconFit, ProductStrings.Get("Settings.InitialIconFit"));
-        ActionIcon.SetTip(_initialIconFit, ProductStrings.Get("Settings.IconFitRange"));
         foreach (var (button, key) in _linkButtons) ActionIcon.Set(button, ProductStrings.Get(key), ActionIcon.Link);
         foreach (var (toggle, key) in new[] { (_topmost, "Settings.Topmost"), (_stayVisible, "Settings.StayVisible"), (_layoutLocked, "Settings.LayoutLocked"),
             (_activateTaskbar, "Settings.ActivateTaskbar"),
@@ -670,7 +622,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         {
             toggle.OnContent = string.Empty; toggle.OffContent = string.Empty;
             var name = ProductStrings.Get(key);
-            AutomationProperties.SetName(toggle, name); ActionIcon.SetTip(toggle, name);
+            AutomationProperties.SetName(toggle, name);
         }
         ActionIcon.Set(_reset, ProductStrings.Get("Settings.Reset"), ActionIcon.Reset);
         ActionIcon.Set(_initialize, ProductStrings.Get("Settings.InitializeWall"), ActionIcon.Reset);
@@ -729,13 +681,11 @@ internal sealed class SettingsDialog : IWallDialogSession
         _fullScreen.IsEnabled = _menuStart.IsEnabled = !_state.Settings.LayoutLocked;
         _menuStart.IsOn = _state.Settings.MenuStart;
         Id(_expandColumns, "expand-columns"); Id(_menuStart, "menu-start");
-        ActionIcon.SetTip(_labels["Settings.Anchor"], ProductStrings.Get("Settings.Anchor"));
         _language.SelectedIndex = Array.IndexOf(LanguageModes, _state.Settings.LanguageMode);
         _theme.SelectedIndex = (int)_state.Settings.ThemeMode; _visualStyle.SelectedIndex = (int)_state.Settings.VisualStyle;
         _background.SelectedIndex = (int)_state.Settings.BackgroundMode;
         _backgroundPath.Text = _state.Settings.BackgroundMode == WallBackgroundMode.Custom ? _state.Settings.BackgroundImagePath ?? string.Empty : string.Empty;
         _backgroundPath.Visibility = _state.Settings.BackgroundMode == WallBackgroundMode.Custom ? Visibility.Visible : Visibility.Collapsed;
-        ActionIcon.SetTip(_backgroundPath, _backgroundPath.Text);
         _backgroundColorPicker.Color = MemberBackgroundPicker.ParseColor(
             _state.Settings.BackgroundColor ?? WallSettings.DefaultSolidBackgroundColor);
         _backgroundColorButton.Visibility = _state.Settings.BackgroundMode == WallBackgroundMode.SolidColor
@@ -748,15 +698,12 @@ internal sealed class SettingsDialog : IWallDialogSession
         _activateTaskbar.IsOn = _state.Settings.ActivateTaskbar;
         _showGrid.IsOn = _state.Settings.ShowGrid; _runAtLogin.IsOn = _state.Settings.RunAtLogin;
         _showUnavailableControls.IsOn = _state.Settings.ShowUnavailableControls;
-        _initialBackground.Mode.SelectedIndex = (int)_state.Settings.DefaultTileBackground;
-        _initialBackground.Color.Color = MemberBackgroundPicker.ParseColor(_state.Settings.DefaultTileBackgroundColor);
         foreach (var (check, _, section, action, _) in _menuActions)
         {
             var hidden = ReadMenuActions(_state.Settings, section);
             check.IsChecked = (hidden & action) == 0;
         }
         SelectInitialSize(_state.Settings.DefaultTileSize);
-        _initialIconFit.Value = _state.Settings.DefaultIconFitPercent;
         _hotKey.SetConfigured(_state.Settings.HotKey);
         _secondaryHotKey.SetConfigured(_state.Settings.SecondaryHotKey);
         RefreshContextMenuPresentation();
@@ -1039,14 +986,15 @@ internal sealed class SettingsDialog : IWallDialogSession
 
     private async Task AwaitPendingAsync()
     {
-        // An activation refresh may be queued by the operation just finishing.
-        Task observed, contextObserved;
+        // Only wait for write operations (_pending). Read-only context menu refreshes
+        // (_contextPending) check _contextPageOpen when they complete and must not block closing.
+        Task observed;
         do
         {
-            observed = _pending; contextObserved = _contextPending;
-            await Task.WhenAll(observed, contextObserved);
+            observed = _pending;
+            await observed;
         }
-        while (!ReferenceEquals(observed, _pending) || !ReferenceEquals(contextObserved, _contextPending));
+        while (!ReferenceEquals(observed, _pending));
     }
 
     private void OnOwnerActivated(object sender, WindowActivatedEventArgs args)
@@ -1090,6 +1038,11 @@ internal sealed class SettingsDialog : IWallDialogSession
             {
                 _contextOutcomeKey = null; _contextOutcomeArgument = null;
             }
+        }
+        catch (Exception ex)
+        {
+            if (_contextPageOpen)
+                AppLog.Warn("ExplorerMenu", $"operation=read error={ex.GetType().Name}");
         }
         finally
         {
@@ -1322,7 +1275,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         try
         {
             await CancelAndWaitForHotKeysAsync();
-            await _contextPending;
+            await _contextPending.WaitAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             _progressKey = "WindowsStartImport.Progress";
             RefreshStatus();
@@ -1369,7 +1322,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         try
         {
             await CancelAndWaitForHotKeysAsync();
-            await _contextPending;
+            await _contextPending.WaitAsync(token);
             token.ThrowIfCancellationRequested();
             if (!_contextPageOpen || _closeRequested) return;
             var recycle = action == ConfirmedAction.ClearRecycleBin ? await _readRecycleBin(token) : null;
@@ -1474,23 +1427,6 @@ internal sealed class SettingsDialog : IWallDialogSession
         if (candidate == _state.Settings) { TraceSettings("IgnoredUnchanged"); return; }
         TraceSettings("Candidate", SettingsFlags(candidate));
         _pending = ApplyAsync(candidate, focusAfterSave: source?.FocusState == FocusState.Keyboard ? source : null);
-    }
-
-    private async Task ApplyInitialBackgroundModeAsync()
-    {
-        if (_refreshing || _busy || _closeRequested || _initialBackground.Mode.SelectedIndex < 0) return;
-        var mode = (MemberBackgroundMode)_initialBackground.Mode.SelectedIndex;
-        BeginApply(s => s with
-        {
-            DefaultTileBackground = mode,
-            DefaultTileBackgroundColor = mode == MemberBackgroundMode.Color
-                ? s.DefaultTileBackgroundColor ?? MemberBackgroundPicker.ColorText(_initialBackground.Color.Color)
-                : s.DefaultTileBackgroundColor,
-        });
-        await _pending;
-        if (mode == MemberBackgroundMode.Color && _state.Settings.DefaultTileBackground == mode &&
-            _state.Error is null && !_closeRequested)
-            _initialBackground.ShowColorPicker();
     }
 
     private async Task ApplyAsync(WallSettings candidate, bool restoreDefaults = false,
@@ -1695,19 +1631,24 @@ internal sealed class SettingsDialog : IWallDialogSession
     private Grid MenuActionTables()
     {
         var wall = MenuActionTable(WallContextMenu.WallActions, MenuSection.Wall);
-        var memberActions = WallContextMenu.MemberActions;
+        var memberActions = WallContextMenu.SettingsMemberActions;
         if (WallContextMenu.ShowWeatherEntries)
             memberActions = [.. memberActions, .. WallContextMenu.WeatherActions.Where(action =>
                 action.Id is MenuAction.WeatherLocation or MenuAction.WeatherTemperatureUnit)];
         var member = MenuActionTable(memberActions, MenuSection.Member);
         var group = MenuActionTable(WallContextMenu.GroupActions, MenuSection.Group);
+        var special = MenuActionTable(WallContextMenu.SettingsSpecialActions, MenuSection.Special);
         void SetStacked(bool stacked)
         {
             _menuActionTables.ColumnDefinitions.Clear();
             _menuActionTables.RowDefinitions.Clear();
             _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (stacked) _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (stacked)
+            {
+                _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                _menuActionTables.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
             else
             {
                 _menuActionTables.ColumnDefinitions.Add(new ColumnDefinition());
@@ -1719,6 +1660,8 @@ internal sealed class SettingsDialog : IWallDialogSession
             Grid.SetRow(member, stacked ? 1 : 0);
             Grid.SetColumn(wall, 0);
             Grid.SetRow(wall, stacked ? 2 : 1);
+            Grid.SetColumn(special, stacked ? 0 : 1);
+            Grid.SetRow(special, stacked ? 3 : 1);
         }
         SetStacked(false);
         _menuActionTables.SizeChanged += (_, args) =>
@@ -1729,6 +1672,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         _menuActionTables.Children.Add(wall);
         _menuActionTables.Children.Add(member);
         _menuActionTables.Children.Add(group);
+        _menuActionTables.Children.Add(special);
         return _menuActionTables;
     }
 
@@ -1736,13 +1680,17 @@ internal sealed class SettingsDialog : IWallDialogSession
     {
         MenuSection.Wall => "Settings.WallMenuTitle",
         MenuSection.Member => "Settings.MemberMenuTitle",
+        MenuSection.Special => "Settings.SpecialMenuTitle",
         _ => "Settings.GroupMenuTitle",
     };
+
+    private static MenuAction MenuHeaderAction(MenuSection section) =>
+        section == MenuSection.Special ? MenuAction.SpecialActions : MenuAction.MenuHidden;
 
     private static MenuAction ReadMenuActions(WallSettings settings, MenuSection section) => section switch
     {
         MenuSection.Wall => settings.HiddenWallMenuActions,
-        MenuSection.Member => settings.HiddenMemberMenuActions,
+        MenuSection.Member or MenuSection.Special => settings.HiddenMemberMenuActions,
         _ => settings.HiddenGroupMenuActions,
     };
 
@@ -1750,13 +1698,14 @@ internal sealed class SettingsDialog : IWallDialogSession
     {
         var table = new StackPanel();
         var id = section.ToString().ToLowerInvariant() + "-menu-";
+        var headerAction = MenuHeaderAction(section);
         var heading = (Border)XamlReader.Load("""
             <Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="0,4" />
             """);
         var title = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = new Windows.UI.Text.FontWeight { Weight = 600 } };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-        heading.Child = Check(title, MenuTitleKey(section), MenuAction.MenuHidden, "enabled");
+        heading.Child = Check(title, MenuTitleKey(section), headerAction, "enabled");
         table.Children.Add(heading);
         foreach (var item in items)
         {
@@ -1775,7 +1724,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             var check = new CheckBox
             {
                 Content = label, MinWidth = 0, MinHeight = 32,
-                Margin = new Thickness(action == MenuAction.MenuHidden ? 12 : 26, 0, 8, 0),
+                Margin = new Thickness(action == headerAction ? 12 : 26, 0, 8, 0),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             Id(check, id + suffix);
@@ -1787,7 +1736,7 @@ internal sealed class SettingsDialog : IWallDialogSession
                 return section switch
                 {
                     MenuSection.Wall => settings with { HiddenWallMenuActions = hidden },
-                    MenuSection.Member => settings with { HiddenMemberMenuActions = hidden },
+                    MenuSection.Member or MenuSection.Special => settings with { HiddenMemberMenuActions = hidden },
                     _ => settings with { HiddenGroupMenuActions = hidden },
                 };
             }, check);
@@ -1805,7 +1754,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         foreach (var (check, label, section, action, resourceKey) in _menuActions)
         {
             label.Text = ProductStrings.Get(resourceKey);
-            AutomationProperties.SetName(check, action == MenuAction.MenuHidden ? label.Text :
+            AutomationProperties.SetName(check, action == MenuHeaderAction(section) ? label.Text :
                 string.Format(nameFormat, ProductStrings.Get(MenuTitleKey(section)), label.Text));
             AutomationProperties.SetHelpText(check, help);
         }

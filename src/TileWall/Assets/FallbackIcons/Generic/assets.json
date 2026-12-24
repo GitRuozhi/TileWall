@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "source": "Original first-party geometric placeholders created for TileWall; no third-party image, font, logo, or material was used.",
   "rendering": "Pillow primitive geometry rendered at 4x and downsampled with Lanczos to 512x512 RGBA PNG.",
   "items": [
@@ -8,28 +8,40 @@
       "width": 512,
       "height": 512,
       "bytes": 4529,
-      "sha256": "0B366279FA3DBCEA09E6444E33110BB8F2AE5037CDF293ABD533145418412EAB"
+      "sha256": "0B366279FA3DBCEA09E6444E33110BB8F2AE5037CDF293ABD533145418412EAB",
+      "lightFile": "file-light.png",
+      "lightBytes": 4635,
+      "lightSha256": "FE093A28C67FDAF2AD16D6D30E7435F9AD27BCAEECE88B161C2B7B1C89C05DE4"
     },
     {
       "file": "folder.png",
       "width": 512,
       "height": 512,
       "bytes": 11210,
-      "sha256": "21139101E15ED2A87DAD01E25F4186E64B9CBD471F842131BAF4180FC998BCDE"
+      "sha256": "21139101E15ED2A87DAD01E25F4186E64B9CBD471F842131BAF4180FC998BCDE",
+      "lightFile": "folder-light.png",
+      "lightBytes": 11228,
+      "lightSha256": "938493034814975D6F1FD749ABA5919C2A4B1F9BDFFDF3B92248D42CA855C154"
     },
     {
       "file": "website.png",
       "width": 512,
       "height": 512,
       "bytes": 34385,
-      "sha256": "2192C1E7251597CC7308B26A03430380A0C6EE8B239FD6D28433FE566FEBE1BF"
+      "sha256": "2192C1E7251597CC7308B26A03430380A0C6EE8B239FD6D28433FE566FEBE1BF",
+      "lightFile": "website-light.png",
+      "lightBytes": 36331,
+      "lightSha256": "16271D2193B4F20593D5B6526F1BDF2FF749140B5478985365768DB56A7239C9"
     },
     {
       "file": "unknown.png",
       "width": 512,
       "height": 512,
       "bytes": 15488,
-      "sha256": "D87C8050F7F1A1B9CF9B706577BB198EC67369241767D6BF0EDD7C8B6BC5B109"
+      "sha256": "D87C8050F7F1A1B9CF9B706577BB198EC67369241767D6BF0EDD7C8B6BC5B109",
+      "lightFile": "unknown-light.png",
+      "lightBytes": 16105,
+      "lightSha256": "1B93446B86B29CA35884CCAF0564342D37B54DB7016E1D307B8479DEF9A9373F"
     }
   ]
 }

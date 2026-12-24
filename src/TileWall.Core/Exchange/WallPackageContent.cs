@@ -78,26 +78,143 @@ public sealed record WallPackageGroup(string Id, string? Title, IReadOnlyList<st
 }
 public sealed record WallPackageGalleryReference(string Id, string ManifestSha256);
 
+/// <summary>Exchange projection of a per-state appearance override (never carries sender local paths).</summary>
+public sealed record WallPackageAppearanceVariant
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BackgroundColor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ManagedMediaReference? Media { get; init; }
+}
+
 /// <summary>Exchange projection: a managed folder is a logical package ID, never a sender path.</summary>
 public sealed record WallPackageImageSource
 {
     public MemberImageSourceKind Kind { get; init; } = MemberImageSourceKind.Automatic;
     public string? Path { get; init; }
     public ManagedMediaReference? Media { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AutoAppearance { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ResponsiveAppearanceMode ResponsiveMode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public IconSourcePreference IconSource { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, WallPackageAppearanceVariant>? AppearanceVariants { get; init; }
     public string? GalleryId { get; init; }
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomaticIconSeries? IconSeries { get; init; }
-    internal static WallPackageImageSource From(MemberImageSource source) => new()
+
+    internal static WallPackageImageSource From(MemberImageSource source)
     {
-        Kind = source.Kind, Media = source.Media, IconSeries = source.IconSeries,
-        Path = source.ManagedGallery is null && source.Media is null ? source.Path : null,
-        GalleryId = source.ManagedGallery?.ContentId,
-    };
-    internal MemberImageSource ToSource() => new()
+        Dictionary<string, WallPackageAppearanceVariant>? variants = null;
+        if (source.AppearanceVariants is { Count: > 0 })
+        {
+            variants = new Dictionary<string, WallPackageAppearanceVariant>(StringComparer.Ordinal);
+            foreach (var (key, variant) in source.AppearanceVariants)
+            {
+                if (variant is null) continue;
+                var projected = new WallPackageAppearanceVariant
+                {
+                    BackgroundColor = variant.BackgroundColor,
+                    Media = variant.Media,
+                };
+                if (projected.BackgroundColor is not null || projected.Media is not null)
+                    variants[key] = projected;
+            }
+            if (variants.Count == 0) variants = null;
+        }
+        return new()
+        {
+            Kind = source.Kind, Media = source.Media,
+            AutoAppearance = source.AutoAppearance,
+            ResponsiveMode = source.ResponsiveMode,
+            IconSource = source.IconSource,
+            AppearanceVariants = variants,
+            IconSeries = source.IconSeries,
+            Path = source.ManagedGallery is null && source.Media is null ? source.Path : null,
+            GalleryId = source.ManagedGallery?.ContentId,
+        };
+    }
+
+    internal MemberImageSource ToSource()
     {
-        Kind = Kind, Path = GalleryId is null ? Path : null, Media = Media, IconSeries = IconSeries,
-        ManagedGallery = GalleryId is { } id ? new(id, id) : null,
-    };
+        Dictionary<string, AppearanceVariant>? variants = null;
+        if (AppearanceVariants is { Count: > 0 })
+        {
+            variants = new Dictionary<string, AppearanceVariant>(StringComparer.Ordinal);
+            foreach (var (key, variant) in AppearanceVariants)
+            {
+                if (variant is null) continue;
+                var restored = new AppearanceVariant
+                {
+                    BackgroundColor = variant.BackgroundColor,
+                    Media = variant.Media,
+                };
+                if (!restored.IsEmpty) variants[key] = restored;
+            }
+            if (variants.Count == 0) variants = null;
+        }
+        return new()
+        {
+            Kind = Kind, Path = GalleryId is null ? Path : null, Media = Media,
+            AutoAppearance = AutoAppearance,
+            ResponsiveMode = ResponsiveMode,
+            IconSource = IconSource,
+            AppearanceVariants = variants,
+            IconSeries = IconSeries,
+            ManagedGallery = GalleryId is { } id ? new(id, id) : null,
+        };
+    }
+
+    public bool Equals(WallPackageImageSource? other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other is null) return false;
+        return Kind == other.Kind &&
+               Path == other.Path &&
+               Equals(Media, other.Media) &&
+               AutoAppearance == other.AutoAppearance &&
+               ResponsiveMode == other.ResponsiveMode &&
+               IconSource == other.IconSource &&
+               VariantsEqual(AppearanceVariants, other.AppearanceVariants) &&
+               GalleryId == other.GalleryId &&
+               Equals(IconSeries, other.IconSeries);
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Kind);
+        hash.Add(Path);
+        hash.Add(Media);
+        hash.Add(AutoAppearance);
+        hash.Add(ResponsiveMode);
+        hash.Add(IconSource);
+        if (AppearanceVariants is { Count: > 0 })
+        {
+            foreach (var (key, value) in AppearanceVariants.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                hash.Add(key, StringComparer.Ordinal);
+                hash.Add(value);
+            }
+        }
+        hash.Add(GalleryId);
+        hash.Add(IconSeries);
+        return hash.ToHashCode();
+    }
+
+    private static bool VariantsEqual(
+        IReadOnlyDictionary<string, WallPackageAppearanceVariant>? left,
+        IReadOnlyDictionary<string, WallPackageAppearanceVariant>? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || left.Count == 0) return right is null || right.Count == 0;
+        if (right is null || left.Count != right.Count) return false;
+        foreach (var (key, value) in left)
+            if (!right.TryGetValue(key, out var other) || !Equals(value, other)) return false;
+        return true;
+    }
 }
 public readonly record struct WallPackageBounds(int Column, int Row, int Width, int Height)
 {

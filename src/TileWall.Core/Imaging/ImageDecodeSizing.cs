@@ -32,12 +32,14 @@ internal static class ImageDecodeSizing
     }
 
     internal static (int FrameIndex, int Width, int Height) ForSeries(AutomaticIconSeries series,
-        int canvasWidthPixels, int canvasHeightPixels, MemberImageDisplay display)
+        int canvasWidthPixels, int canvasHeightPixels, MemberImageDisplay display, bool darkTheme = true)
     {
-        var reference = series.Frames[series.SelectedFrame];
+        var frames = AutomaticIconSeriesRules.ActiveFrames(series, darkTheme);
+        var selectedIndex = AutomaticIconSeriesRules.ActiveSelectedFrame(series, darkTheme);
+        var reference = frames[selectedIndex];
         var demand = DisplayDemand(reference.Width, reference.Height, canvasWidthPixels, canvasHeightPixels, display);
-        var index = AutomaticIconSeriesRules.SelectFrame(series, demand.Width, demand.Height);
-        var frame = series.Frames[index];
+        var index = AutomaticIconSeriesRules.SelectFrame(frames, demand.Width, demand.Height);
+        var frame = frames[index];
         return (index, Math.Min(frame.Width, demand.Width), Math.Min(frame.Height, demand.Height));
     }
 

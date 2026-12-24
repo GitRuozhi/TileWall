@@ -9,7 +9,7 @@ namespace TileWall.Views;
 internal sealed partial class SharedMemberEditorDialog
 {
     private sealed record PreviewAnimationDemand(long SourceRevision, string? Path, int Width, int Height,
-        MemberImageSource Source, MemberImageDisplay Display, bool Blur);
+        MemberImageSource Source, MemberImageDisplay Display, bool Blur, bool DarkTheme);
 
     private UISettings? _previewAnimationSettings;
     private bool _previewAnimationSubscribed;
@@ -56,7 +56,8 @@ internal sealed partial class SharedMemberEditorDialog
         return new(_sourceRevision, _previewPath,
             Math.Max(1, (int)Math.Ceiling(metrics.WidthOf(_draft.LocalBounds.Width) * scale)),
             Math.Max(1, (int)Math.Ceiling(metrics.HeightOf(_draft.LocalBounds.Height) * scale)),
-            _draft.Images, _draft.ImageDisplay, _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur);
+            _draft.Images, _draft.ImageDisplay, _draft.Visual.BackgroundMode == MemberBackgroundMode.Blur,
+            CurrentPreviewDarkTheme);
     }
 
     private void SyncPreviewAnimation()
@@ -69,7 +70,7 @@ internal sealed partial class SharedMemberEditorDialog
         var member = _draft;
         _previewAnimationDemand = demand;
         _previewAnimation = new MemberImagePlayback(_preview.DispatcherQueue, token =>
-            _images.OpenMemberAnimationAsync(member, demand.Width, demand.Height, demand.Path, token), frame =>
+            _images.OpenMemberAnimationAsync(member, demand.Width, demand.Height, demand.Path, token, demand.DarkTheme), frame =>
         {
             if (CurrentPreviewAnimationDemand() == demand) _preview.UpdateAnimatedFrame(frame);
         });

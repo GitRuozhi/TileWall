@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -40,10 +41,10 @@ public sealed partial class WallImageService
         }
     }
 
-    private static async Task<PreparedMediaAsset> PrepareMediaCoreAsync(string path, CancellationTokenSource request)
+    private async Task<PreparedMediaAsset> PrepareMediaCoreAsync(string path, CancellationTokenSource request)
     {
         using (request)
-            return await Task.Run(async () => (await VerifyOriginalAsync(path, request.Token).ConfigureAwait(false)).Asset,
+            return await RunDetachableAsync(async token => (await VerifyOriginalAsync(path, token).ConfigureAwait(false)).Asset,
                 request.Token).ConfigureAwait(false);
     }
 
@@ -60,14 +61,14 @@ public sealed partial class WallImageService
         }
     }
 
-    private static async Task<bool> VerifyPackageImageCoreAsync(ReadOnlyMemory<byte> bytes, string extension,
+    private async Task<bool> VerifyPackageImageCoreAsync(ReadOnlyMemory<byte> bytes, string extension,
         CancellationTokenSource request)
     {
         using (request)
         {
             try
             {
-                var actual = await Task.Run(() => ProbeOriginalBytesAsync(bytes, request.Token), request.Token).ConfigureAwait(false);
+                var actual = await RunDetachableAsync(token => ProbeOriginalBytesAsync(bytes, token), request.Token).ConfigureAwait(false);
                 return PreparedMediaAsset.NormalizeExtension(extension) == actual;
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException or
@@ -237,6 +238,98 @@ public sealed partial class WallImageService
             catch (OperationCanceledException) { return cancelled; }
         }
     }
+    private Task<T> RunDetachableAsync<T>(Func<CancellationToken, T> action, CancellationToken ct,
+        Action<T>? onAbandoned = null) =>
+        RunDetachableAsync(token => Task.FromResult(action(token)), ct, onAbandoned);
+
+    private async Task<T> RunDetachableAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct,
+        Action<T>? onAbandoned = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var abandoned = 0;
+        var work = Task.Run(async () =>
+        {
+            try
+            {
+                var value = await action(ct).ConfigureAwait(false);
+                if (Volatile.Read(ref abandoned) != 0)
+                {
+                    onAbandoned?.Invoke(value);
+                    return (Value: default(T)!, Exception: (ExceptionDispatchInfo?)null, CleanedUp: true);
+                }
+                return (Value: value, Exception: (ExceptionDispatchInfo?)null, CleanedUp: false);
+            }
+            catch (Exception ex)
+            {
+                return (Value: default(T)!, Exception: ExceptionDispatchInfo.Capture(ex), CleanedUp: true);
+            }
+        });
+        _ = TrackCacheWork(work);
+        (T Value, ExceptionDispatchInfo? Exception, bool CleanedUp) outcome;
+        try
+        {
+            outcome = await work.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            Interlocked.Exchange(ref abandoned, 1);
+            if (onAbandoned is not null)
+            {
+                _ = work.ContinueWith(completed =>
+                {
+                    if (completed.IsCompletedSuccessfully && !completed.Result.CleanedUp && completed.Result.Exception is null)
+                        onAbandoned(completed.Result.Value);
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            throw;
+        }
+        if (ct.IsCancellationRequested)
+        {
+            if (!outcome.CleanedUp && outcome.Exception is null) onAbandoned?.Invoke(outcome.Value);
+            ct.ThrowIfCancellationRequested();
+        }
+        outcome.Exception?.Throw();
+        return outcome.Value;
+    }
+
+    private Task<T> RunDetachableWithSlotAsync<T>(Func<CancellationToken, T> action, CancellationToken ct) =>
+        RunDetachableWithSlotAsync(token => Task.FromResult(action(token)), ct);
+
+    private async Task<T> RunDetachableWithSlotAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await _slots.WaitAsync(ct).ConfigureAwait(false);
+        Task<(T Value, ExceptionDispatchInfo? Exception)> work;
+        try
+        {
+            work = Task.Run(async () =>
+            {
+                try
+                {
+                    return (Value: await action(ct).ConfigureAwait(false), Exception: (ExceptionDispatchInfo?)null);
+                }
+                catch (Exception ex)
+                {
+                    return (Value: default(T)!, Exception: ExceptionDispatchInfo.Capture(ex));
+                }
+                finally
+                {
+                    _slots.Release();
+                }
+            });
+        }
+        catch
+        {
+            _slots.Release();
+            throw;
+        }
+        _ = TrackCacheWork(work);
+        var outcome = await work.WaitAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        outcome.Exception?.Throw();
+        return outcome.Value;
+    }
+
     private Task TrackCacheWork(Task task)
     {
         lock (_workGate) _cacheWork.Add(task);

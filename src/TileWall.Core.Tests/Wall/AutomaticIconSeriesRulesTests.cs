@@ -202,4 +202,47 @@ public sealed class AutomaticIconSeriesRulesTests
         Assert.False(AutomaticIconSeriesRules.SameSelectedFrame(series, series with
         { Frames = [series.Frames[0], series.Frames[1] with { Width = 256, Height = 256 }] }));
     }
+
+    [Fact]
+    public void EdgeFit_LowResolutionSourceFallsBackToOriginalOneToOneWithoutBlur()
+    {
+        var series = Series((48, 48));
+        var (result, display) = AutomaticIconSeriesRules.ApplyEdgeFitDefaults(series, 140, 140, measuredEdgeFitScale: 1.8);
+        Assert.Equal(0, result.SelectedFrame);
+        Assert.Equal(TileWall.Core.Imaging.ImageDisplayMode.Original, display.Mode);
+        Assert.Equal(1.0, display.CustomScale);
+    }
+
+    [Fact]
+    public void EdgeFit_ClampsScaleToMaximumSharpNativeCoverage()
+    {
+        var series = Series((48, 48), (180, 180));
+        // 180px on 140px tile covers Fill 100%, max 0.1-stepped sharp scale is 1.2 (168px <= 180px; 1.3 requires 182px > 180px).
+        var (result, display) = AutomaticIconSeriesRules.ApplyEdgeFitDefaults(series, 140, 140, measuredEdgeFitScale: 1.6);
+        Assert.Equal(1, result.SelectedFrame);
+        Assert.Equal(TileWall.Core.Imaging.ImageDisplayMode.Custom, display.Mode);
+        Assert.Equal(1.2, display.CustomScale, 8);
+    }
+
+    [Fact]
+    public void EdgeFit_BelowOnePointOneHeadroomFallsBackToFillOneHundredPercent()
+    {
+        var series = Series((145, 145));
+        // 145px on 140px tile covers Fill 100%, but 1.1x needs 154px > 145px.
+        var (result, display) = AutomaticIconSeriesRules.ApplyEdgeFitDefaults(series, 140, 140, measuredEdgeFitScale: 1.5);
+        Assert.Equal(0, result.SelectedFrame);
+        Assert.Equal(TileWall.Core.Imaging.ImageDisplayMode.Fill, display.Mode);
+        Assert.Equal(1.0, display.CustomScale, 8);
+    }
+
+    [Fact]
+    public void EdgeFit_HighResolutionSourceAppliesFullMeasuredScaleAndSelectsCoveringFrame()
+    {
+        var series = Series((64, 64), (160, 160), (256, 256), (512, 512));
+        // 140px * 1.5 = 210px -> 256px frame (index 2) is the smallest covering frame.
+        var (result, display) = AutomaticIconSeriesRules.ApplyEdgeFitDefaults(series, 140, 140, measuredEdgeFitScale: 1.5);
+        Assert.Equal(2, result.SelectedFrame);
+        Assert.Equal(TileWall.Core.Imaging.ImageDisplayMode.Custom, display.Mode);
+        Assert.Equal(1.5, display.CustomScale, 8);
+    }
 }

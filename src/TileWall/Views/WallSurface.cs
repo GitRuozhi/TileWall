@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TileWall.Core.Grid;
+using TileWall.Core.Shell;
 using TileWall.Core.Storage;
 using TileWall.Core.Wall;
 using TileWall.Core.Components;
@@ -99,10 +100,16 @@ public sealed partial class WallSurface : Canvas
     internal Func<WallMember, WallMember?>? FindPinnedMember { get; set; }
     internal Func<WallMember, bool?>? CanAdminRecent { get; set; }
     internal Func<WallMember, bool?>? CanLocateRecent { get; set; }
+    internal Func<WallMember, MemberContextMenuScope, MemberContextMenuCapabilities>? ResolveMemberMenuCapabilities { get; set; }
     public event Action<string>? MemberEditRequested;
     public event Action<string>? MemberRemoveRequested;
     public event Action<string>? MemberAdminRequested;
     public event Action<string>? MemberLocationRequested;
+    public event Action<string>? MemberAppSettingsRequested;
+    public event Action<string>? MemberUninstallRequested;
+    public event Action<string>? MemberEmptyRecycleBinRequested;
+    public event Action<string>? MemberComputerManagementRequested;
+    public event Action<string>? MemberSystemPropertiesRequested;
     public event Action<string, GridSize>? MemberSizeRequested;
     internal event Action<string, string>? SecondaryCalendarRequested;
     internal event Action<string?>? CalendarFeedbackChanged;
@@ -893,6 +900,8 @@ public sealed partial class WallSurface : Canvas
                     new(() => NewRecentlyUsedGroupRequested?.Invoke(lane)),
                 MenuAction.NewRecentlyAddedGroup when _recentlyAddedGroupId is null =>
                     new(() => NewRecentlyAddedGroupRequested?.Invoke(lane)),
+                MenuAction.NewFolderGroup =>
+                    new(() => NewFolderGroupRequested?.Invoke(lane)),
                 MenuAction.Import => new(() => ImportRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.Settings => new(() => SettingsRequested?.Invoke(), LogClick: true),
                 _ => null,
@@ -944,7 +953,7 @@ public sealed partial class WallSurface : Canvas
                     MenuAction.RemoveRecentlyUsedGroup when group.IsAutomatic =>
                         new(() => RunAfterMenu(() => RemoveRecentlyUsedGroupRequested?.Invoke(group.Id)),
                             settings?.LayoutLocked != true, settings?.LayoutLocked == true ? "Wall.LayoutLocked" : null),
-                    _ => new(() => { }, IsEnabled: false),
+                    _ => null,
                 });
             if (menu.Items.Count == 0) return;
             groupMenu = menu;
@@ -1103,11 +1112,11 @@ public sealed partial class WallSurface : Canvas
         {
             args.Handled = true;
             if (canOpen?.Invoke() == false) return;
-            var recent = recentlyUsed ? ReadRecentItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) ??
-                ReadRecentlyAddedItems?.Invoke().FirstOrDefault(item => item.Source.Id == member.Id) : null;
+            var isFolderGroup = false;
+            var recent = recentlyUsed ? FindAutomaticItem(member.Id, out isFolderGroup) : null;
             if (recentlyUsed && recent is null) return;
             // Project before showing so an empty menu stays closed.
-            var menu = CreateMemberContextMenu(recent?.Source ?? member, recent);
+            var menu = CreateMemberContextMenu(recent?.Source ?? member, recent, isFolderGroup: isFolderGroup);
             if (menu.Items.Count == 0) return;
             activeMenu = menu;
             menu.Closed += (_, _) =>
@@ -1122,18 +1131,23 @@ public sealed partial class WallSurface : Canvas
     }
 
     private MenuFlyout CreateMemberContextMenu(WallMember member, RecentWallItem? recent,
-        WallMember? commandMember = null)
+        WallMember? commandMember = null, bool isFolderGroup = false)
     {
         // A "刚刚" entry is a synthetic install record. When the application is already
         // pinned, project the real wall member so admin/location use its managed entry.
         if (commandMember is null && recent?.IsRecentlyAdded == true &&
             FindPinnedMember?.Invoke(member) is { } pinned && pinned.Id != member.Id)
-            return CreateMemberContextMenu(pinned, recent, pinned);
+            return CreateMemberContextMenu(pinned, recent, pinned, isFolderGroup: false);
         commandMember ??= member;
         var id = commandMember.Id;
         var settings = ReadCommittedMenuSettings?.Invoke() ?? _document?.Settings;
         var menu = CreateContextMenu();
+        var scope = recent is null ? MemberContextMenuScope.PinnedWall
+            : isFolderGroup ? MemberContextMenuScope.FolderGroup
+            : recent.IsRecentlyAdded ? MemberContextMenuScope.RecentlyAdded
+            : MemberContextMenuScope.RecentlyUsed;
         bool? entryExists = null;
+        MemberContextMenuCapabilities? capabilities = null;
         var actions = member switch
         {
             SearchMember => WallContextMenu.SearchActions,
@@ -1147,15 +1161,74 @@ public sealed partial class WallSurface : Canvas
             ResolveCommand);
         return menu;
 
+        MemberContextMenuCapabilities ReadCapabilities() => capabilities ??=
+            ResolveMemberMenuCapabilities?.Invoke(commandMember, scope) ??
+            EvaluateFallbackCapabilities();
+
+        MemberContextMenuCapabilities EvaluateFallbackCapabilities()
+        {
+            var isPinned = CanPinMember?.Invoke(commandMember) == false;
+            if (recent?.IsRecentlyAdded == true && commandMember.Entry is null)
+            {
+                var canAdmin = CanAdminRecent?.Invoke(commandMember) == true;
+                var canLocate = CanLocateRecent?.Invoke(commandMember) == true;
+                return new MemberContextMenuCapabilities(
+                    CanNextImage: false,
+                    CanRunAsAdmin: canAdmin,
+                    CanOpenLocation: canLocate,
+                    CanEmptyRecycleBin: false,
+                    CanOpenComputerManagement: false,
+                    CanOpenSystemProperties: false,
+                    CanOpenAppSettings: false,
+                    CanUninstallApp: false,
+                    IsPackagedAppUninstall: false,
+                    CanResize: false,
+                    CanEdit: false,
+                    CanRemove: false,
+                    CanPinToWall: !isPinned,
+                    AdminUnavailableReasonKey: canAdmin ? null : "Wall.NoManagedEntry");
+            }
+            entryExists ??= commandMember.Entry is not null && ResolveEntryPath?.Invoke(commandMember) is { } path && File.Exists(path);
+            var localTarget = entryExists == true ? ResolveLocationTarget?.Invoke(commandMember) : null;
+            return MemberContextMenuRules.Evaluate(new MemberContextMenuTarget(
+                Scope: scope,
+                HasEntry: commandMember.Entry is not null,
+                EntryExists: entryExists == true,
+                IsPinned: isPinned || scope == MemberContextMenuScope.PinnedWall,
+                HasImageGallery: commandMember.Images.Kind == MemberImageSourceKind.Folder,
+                LocalTargetPath: localTarget,
+                LocalTargetIsDirectory: localTarget is not null && Directory.Exists(localTarget),
+                IsUrl: commandMember.Entry?.Kind == ManagedEntryKind.Url));
+        }
+
+        string? MissingEntryHelpKey()
+        {
+            if (recent?.IsRecentlyAdded == true && commandMember.Entry is null) return null;
+            if (commandMember.Entry is null) return "Wall.NoManagedEntry";
+            entryExists ??= ResolveEntryPath?.Invoke(commandMember) is { } path && File.Exists(path);
+            return entryExists == true ? null : "Wall.EntryMissing";
+        }
+
+        WallMenuCommand CapabilityCommand(Action execute, bool enabled, string? unavailableHelpKey = null) =>
+            new(execute, enabled, enabled ? null : unavailableHelpKey);
+
         WallMenuCommand? ResolveCommand(WallMenuItemDefinition item)
         {
-            // Automatic-group entries share the normal member menu catalog. Only
-            // pinning and the two managed-entry commands apply there; the rest stay
-            // in the definition so menu visibility settings can hide or gray them.
-            if (recent is not null && item.Id is not (MenuAction.PinToWall or MenuAction.Admin or MenuAction.Location))
-                return new(() => { }, IsEnabled: false);
-            if (item.Id == MenuAction.PinToWall && CanPinMember?.Invoke(commandMember) is { } canPin)
-                return new(() => MemberPinRequested?.Invoke(id), canPin, canPin ? null : "Wall.AlreadyPinned");
+            // Automatic-group entries share the normal member menu catalog.
+            // Only pinning and applicable target actions appear there; Size / Edit / Remove / NextImage
+            // do not apply to automatic-group projections.
+            if (recent is not null && item.Id is not (
+                    MenuAction.PinToWall or MenuAction.Admin or MenuAction.Location or
+                    MenuAction.EmptyRecycleBin or MenuAction.ComputerManagement or
+                    MenuAction.SystemProperties or MenuAction.AppSettings or MenuAction.UninstallApp))
+                return null;
+            if (item.Id == MenuAction.PinToWall)
+            {
+                if (recent is null) return null;
+                return CanPinMember?.Invoke(commandMember) is { } canPin
+                    ? new(() => MemberPinRequested?.Invoke(id), canPin, canPin ? null : "Wall.AlreadyPinned")
+                    : null;
+            }
             if (item.Size is { } size)
                 return commandMember is TileMember or SearchMember or ClockMember or CalendarMember or WeatherMember
                     ? new(() => MemberSizeRequested?.Invoke(id, size)) : null;
@@ -1164,26 +1237,48 @@ public sealed partial class WallSurface : Canvas
                     IsChecked: identifier == CalendarSecondaryDates.GetEffectiveIdentifier(calendar.SecondaryCalendar));
             if (item.WeatherUnit is { } unit && commandMember is WeatherMember weather)
                 return new(() => WeatherUnitRequested?.Invoke(id, unit), IsChecked: unit == weather.TemperatureUnit);
-            if (recent?.IsRecentlyAdded == true && commandMember.Entry is null &&
-                (item.Id is MenuAction.Admin or MenuAction.Location))
-            {
-                var available = item.Id == MenuAction.Admin
-                    ? CanAdminRecent?.Invoke(commandMember) == true
-                    : CanLocateRecent?.Invoke(commandMember) == true;
-                return item.Id == MenuAction.Admin
-                    ? new(() => MemberAdminRequested?.Invoke(id), available, available ? null : "Wall.NoManagedEntry")
-                    : new(() => MemberLocationRequested?.Invoke(id), available, available ? null : "Wall.NoManagedEntry");
-            }
             return item.Id switch
             {
                 MenuAction.NextImage when commandMember.Images.Kind == MemberImageSourceKind.Folder => NextImageCommand(),
-                MenuAction.Admin => ManagedCommand(() => MemberAdminRequested?.Invoke(id), () => commandMember.Entry?.Kind == ManagedEntryKind.Lnk),
-                MenuAction.Location => ManagedCommand(() => MemberLocationRequested?.Invoke(id), () => ResolveLocationTarget?.Invoke(commandMember) is not null),
+                MenuAction.Admin => ResolveAdminCommand(),
+                MenuAction.Location => ResolveLocationCommand(),
+                MenuAction.EmptyRecycleBin when ReadCapabilities().IsRecycleBin =>
+                    CapabilityCommand(() => MemberEmptyRecycleBinRequested?.Invoke(id),
+                        ReadCapabilities().CanEmptyRecycleBin, "Wall.RecycleBinEmpty"),
+                MenuAction.ComputerManagement when ReadCapabilities().CanOpenComputerManagement =>
+                    new(() => MemberComputerManagementRequested?.Invoke(id)),
+                MenuAction.SystemProperties when ReadCapabilities().CanOpenSystemProperties =>
+                    new(() => MemberSystemPropertiesRequested?.Invoke(id)),
+                MenuAction.AppSettings when ReadCapabilities().CanOpenAppSettings =>
+                    new(() => MemberAppSettingsRequested?.Invoke(id)),
+                MenuAction.UninstallApp when ReadCapabilities().CanUninstallApp =>
+                    new(() => MemberUninstallRequested?.Invoke(id)),
                 MenuAction.Edit => new(() => MemberEditRequested?.Invoke(id), LogClick: true),
                 MenuAction.WeatherLocation => new(() => WeatherLocationRequested?.Invoke(id)),
                 MenuAction.Remove => new(() => MemberRemoveRequested?.Invoke(id), LogClick: true),
                 _ => null,
             };
+        }
+
+        WallMenuCommand? ResolveAdminCommand()
+        {
+            var caps = ReadCapabilities();
+            if (caps.CanRunAsAdmin) return new(() => MemberAdminRequested?.Invoke(id));
+            // Keep special system/packaged/web tiles concise instead of graying out irrelevant Admin.
+            if (caps.IsRecycleBin || caps.CanOpenComputerManagement || caps.CanOpenAppSettings) return null;
+            return caps.AdminUnavailableReasonKey is "Wall.EntryMissing" or "Wall.NoManagedEntry"
+                ? CapabilityCommand(() => MemberAdminRequested?.Invoke(id), false, caps.AdminUnavailableReasonKey)
+                : null;
+        }
+
+        WallMenuCommand? ResolveLocationCommand()
+        {
+            var caps = ReadCapabilities();
+            if (caps.CanOpenLocation) return new(() => MemberLocationRequested?.Invoke(id));
+            if (caps.IsRecycleBin || caps.CanOpenComputerManagement || caps.CanOpenAppSettings) return null;
+            return MissingEntryHelpKey() is { } helpKey
+                ? CapabilityCommand(() => MemberLocationRequested?.Invoke(id), false, helpKey)
+                : null;
         }
 
         WallMenuCommand NextImageCommand()
@@ -1197,13 +1292,6 @@ public sealed partial class WallSurface : Canvas
                 MemberNextImageRequested?.Invoke(id);
             };
             return new(() => requested = true, enabled, enabled ? "Wall.NextImage" : "Wall.NextImageUnavailable", LogClick: true);
-        }
-
-        WallMenuCommand ManagedCommand(Action execute, Func<bool>? supportsCommand = null)
-        {
-            entryExists ??= commandMember.Entry is not null && ResolveEntryPath?.Invoke(commandMember) is { } path && File.Exists(path);
-            if (entryExists != true) return new(execute, false, commandMember.Entry is null ? "Wall.NoManagedEntry" : "Wall.EntryMissing");
-            return new(execute, supportsCommand?.Invoke() != false);
         }
     }
 

@@ -88,6 +88,7 @@ internal static class ForwardDataCompatibility
             {
                 ExtensionData = old.Images.ExtensionData,
                 Media = MergeMedia(old.Images.Media, value.Images.Media),
+                AppearanceVariants = MergeVariants(old.Images.AppearanceVariants, value.Images.AppearanceVariants),
                 ManagedGallery = MergeGallery(old.Images.ManagedGallery, value.Images.ManagedGallery),
             };
             if (images.IconSeries is { } series && old.Images.IconSeries is { } oldSeries && series.Identity == oldSeries.Identity)
@@ -159,6 +160,13 @@ internal static class ForwardDataCompatibility
         {
             ExtensionData = null,
             Media = member.Images.Media is { } media ? media with { ExtensionData = null } : null,
+            AppearanceVariants = member.Images.AppearanceVariants is { Count: > 0 } variants
+                ? variants.ToDictionary(pair => pair.Key, pair => pair.Value is null ? null! : pair.Value with
+                {
+                    ExtensionData = null,
+                    Media = pair.Value.Media is { } variantMedia ? variantMedia with { ExtensionData = null } : null,
+                }, StringComparer.Ordinal)
+                : null,
             ManagedGallery = member.Images.ManagedGallery is { } gallery ? gallery with { ExtensionData = null } : null,
             IconSeries = member.Images.IconSeries is { } series ? series with
             {
@@ -190,10 +198,32 @@ internal static class ForwardDataCompatibility
         {
             if (Any(member.ExtensionData) || Any(member.Visual.ExtensionData) || Any(member.ImageDisplay.ExtensionData) ||
                 Any(member.Entry?.ExtensionData) || Any(member.Images.ExtensionData) || Any(member.Images.Media?.ExtensionData) ||
+                (member.Images.AppearanceVariants?.Values.Any(v => Any(v?.ExtensionData) || Any(v?.Media?.ExtensionData)) == true) ||
                 Any(member.Images.ManagedGallery?.ExtensionData) || Any(member.Carousel?.ExtensionData) || Source(member.ImportSource)) return true;
             if (member.Images.IconSeries is { } series && (Any(series.ExtensionData) ||
                 series.Frames.Any(frame => Any(frame.ExtensionData) || Any(frame.Media.ExtensionData)))) return true;
         }
         return false;
+    }
+
+    private static IReadOnlyDictionary<string, AppearanceVariant>? MergeVariants(
+        IReadOnlyDictionary<string, AppearanceVariant>? oldVariants,
+        IReadOnlyDictionary<string, AppearanceVariant>? newVariants)
+    {
+        if (newVariants is null || newVariants.Count == 0) return null;
+        if (oldVariants is null || oldVariants.Count == 0) return newVariants;
+        var merged = new Dictionary<string, AppearanceVariant>(newVariants.Count, StringComparer.Ordinal);
+        foreach (var (key, value) in newVariants)
+        {
+            if (value is null) { merged[key] = value!; continue; }
+            merged[key] = oldVariants.TryGetValue(key, out var old) && old is not null
+                ? value with
+                {
+                    ExtensionData = old.ExtensionData,
+                    Media = MergeMedia(old.Media, value.Media),
+                }
+                : value;
+        }
+        return merged;
     }
 }

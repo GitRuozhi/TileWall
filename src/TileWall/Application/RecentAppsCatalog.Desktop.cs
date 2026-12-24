@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+using TileWall.Core.Application;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
 using TileWall.Core.Import;
@@ -30,18 +33,25 @@ internal sealed partial class RecentAppsCatalog
             programs.Roots.Any(root => !root.Complete))
             return (previous.DesktopReady, previous.Desktop);
 
+        var now = DateTimeOffset.UtcNow;
+        var localUtcOffset = TimeZoneInfo.Local.GetUtcOffset(now.UtcDateTime);
+
         var registrations = _registrations.Values.SelectMany(items => items)
             .ToDictionary(item => item.Key, IdentityComparer);
         var previousByKey = previous.Desktop.ToDictionary(item => item.Registration.Key, IdentityComparer);
         var removed = previous.Desktop.Where(item => !registrations.ContainsKey(item.Registration.Key)).ToArray();
         var byProductCode = registrations.Values.Where(item => item.ProductCode is not null)
             .ToLookup(item => item.ProductCode!.Value);
-        var byExecutable = registrations.Values.Where(item => item.DisplayExecutable is not null)
-            .ToLookup(item => item.DisplayExecutable!, IdentityComparer);
-        var byDirectory = registrations.Values.Where(item => item.InstallLocation is not null)
-            .ToLookup(item => item.InstallLocation!, IdentityComparer);
+        var registrationDescriptors = registrations.Values.Select(item => new DesktopRegistrationDescriptor(
+            item.Key, item.DisplayName, item.DisplayExecutable, item.InstallLocation, item.UninstallDirectory,
+            item.ParentKeyName is not null)).ToArray();
+        var pathIndex = RecentDesktopAppRules.CreatePathIndex(registrationDescriptors);
+
         var candidates = new Dictionary<string, List<DesktopEntry>>(IdentityComparer);
         var seenShortcuts = new HashSet<string>(IdentityComparer);
+        var eligibleShortcuts = new List<(DesktopShortcutDescriptor Descriptor, DesktopEntry Entry)>();
+        var matchedShortcutKeys = new HashSet<string>(IdentityComparer);
+        var claimedTargetKeys = new HashSet<string>(IdentityComparer);
         var shortcuts = programs.Sources.Where(IsLaunchShortcut).ToArray();
         ReadShortcutOwners(shortcuts, token);
         foreach (var source in shortcuts)
@@ -63,8 +73,19 @@ internal sealed partial class RecentAppsCatalog
                 .OrderByDescending(item => item.Root.Hive == (candidate.Source == SourceKind.User
                     ? RegistryHive.CurrentUser : RegistryHive.LocalMachine)).FirstOrDefault();
             var dependency = source.Dependencies.FirstOrDefault(item => item.Available && IdentityComparer.Equals(item.Path, executable));
-            AddCandidate(registration, entry, executable, dependency is null ? null :
-                new ExecutableStamp(dependency.Length, dependency.LastWriteUtcTicks));
+            var shortcutStamp = dependency is null ? null : new ExecutableStamp(dependency.Length, dependency.LastWriteUtcTicks);
+            if (TryCreateDesktopEntry(entry, executable, shortcutStamp) is not { } desktopEntry) continue;
+            eligibleShortcuts.Add((new DesktopShortcutDescriptor(entry.Key, entry.Name, executable, desktopEntry.TargetKey), desktopEntry));
+            if (AddCandidate(registration, desktopEntry))
+            {
+                matchedShortcutKeys.Add(entry.Key);
+                claimedTargetKeys.Add(desktopEntry.TargetKey);
+            }
+            else if (owner?.ProductCode is not null)
+            {
+                // Advertised MSI shortcut with an authoritative ProductCode must not be re-bound by name.
+                matchedShortcutKeys.Add(entry.Key);
+            }
         }
         foreach (var stale in _shortcutOwners.Keys.Where(key => !seenShortcuts.Contains(key)).ToArray())
             _shortcutOwners.Remove(stale);
@@ -76,8 +97,23 @@ internal sealed partial class RecentAppsCatalog
                         Identity: { IsUrl: false }, Directory: false, TargetIsDirectory: false,
                         Availability: ImportTargetAvailability.Available, Exclusion: StartMenuExclusion.None }) continue;
                 var executable = ExecutablePath(app.LinkedTargetPath ?? app.Identity.Target);
-                if (executable is not null) AddCandidate(MatchPath(executable), app, executable, null);
+                if (executable is not null && TryCreateDesktopEntry(app, executable, null) is { } desktopEntry &&
+                    AddCandidate(MatchPath(executable), desktopEntry))
+                    claimedTargetKeys.Add(desktopEntry.TargetKey);
             }
+
+        var matchedRegistrationKeys = candidates.Keys.ToHashSet(IdentityComparer);
+        var nameMatches = RecentDesktopAppRules.MatchUnmatchedByUniqueName(
+            registrationDescriptors,
+            matchedRegistrationKeys,
+            eligibleShortcuts.Select(item => item.Descriptor),
+            matchedShortcutKeys,
+            claimedTargetKeys);
+        if (nameMatches.Count != 0)
+            foreach (var (descriptor, desktopEntry) in eligibleShortcuts)
+                if (nameMatches.TryGetValue(descriptor.Key, out var registrationKey) &&
+                    registrations.TryGetValue(registrationKey, out var matchedRegistration))
+                    AddCandidate(matchedRegistration, desktopEntry);
 
         var result = new List<DesktopObservation>(registrations.Count);
         var entries = new Dictionary<string, NativeImportEntry>(IdentityComparer);
@@ -105,10 +141,16 @@ internal sealed partial class RecentAppsCatalog
                     ? prior.ProductVersion : ReadExecutableVersion(main.Executable, stamp)
                 : null;
             var displayVersion = registration.DisplayVersion ?? prior?.Registration.DisplayVersion;
-            var timestamp = prior?.RecentAt;
-            if (main is not null && MsiCompletionTime(registration, registrations.Values) is { } time &&
-                (timestamp is null || time > timestamp)) timestamp = time;
-            if (registration.ParentKeyName is not null) timestamp = null;
+            var msiTime = main is not null ? MsiCompletionTime(registration, registrations.Values) : null;
+            var timestamp = RecentDesktopAppRules.ResolveRecentAt(
+                new DesktopRecencyInput(
+                    IsPatch: registration.ParentKeyName is not null,
+                    InstallDate: registration.InstallDate,
+                    LastWriteUtc: registration.LastWriteUtc,
+                    MsiCompletionTime: msiTime),
+                now,
+                Retention,
+                localUtcOffset);
             result.Add(new(registration with { DisplayVersion = displayVersion }, upgradeCode,
                 main?.Entry.Key ?? prior?.EntryKey, main?.Executable ?? prior?.ExecutablePath,
                 productVersion ?? (sameExecutable || main is null ? prior?.ProductVersion : null),
@@ -129,34 +171,32 @@ internal sealed partial class RecentAppsCatalog
         foreach (var entry in entries) _desktopEntries.Add(entry.Key, entry.Value);
         return (true, result.OrderBy(item => item.Registration.Key, IdentityComparer).ToArray());
 
-        Registration? MatchPath(string path)
-        {
-            var exact = byExecutable[path].Take(2).ToArray();
-            if (exact.Length != 0) return exact.Length == 1 ? exact[0] : null;
-            for (var dir = Path.GetDirectoryName(path); dir is not null; dir = Path.GetDirectoryName(dir))
-            {
-                var matching = byDirectory[dir].Take(2).ToArray();
-                if (matching.Length != 0) return matching.Length == 1 ? matching[0] : null;
-            }
-            return null;
-        }
+        Registration? MatchPath(string path) =>
+            RecentDesktopAppRules.MatchPath(pathIndex, path) is { } key ? registrations.GetValueOrDefault(key) : null;
 
-        void AddCandidate(Registration? registration, NativeImportEntry entry, string executable, ExecutableStamp? stamp)
+        bool AddCandidate(Registration? registration, DesktopEntry desktopEntry)
         {
-            if (registration is null) return;
+            if (registration is null) return false;
             if (registration.ParentKeyName is { } parent)
             {
                 if (!registrations.TryGetValue(RegistrationKey(registration.Root, parent), out var parentRegistration) ||
-                    parentRegistration.ParentKeyName is not null) return;
+                    parentRegistration.ParentKeyName is not null) return false;
                 registration = parentRegistration;
             }
-            var identity = entry.Identity!;
-            var actual = LaunchIdentityService.ForPath(executable, identity.Arguments, identity.WorkingDirectory);
-            if (StartMenuSelectionRules.Classify(entry.Name, actual, false) != StartMenuExclusion.None ||
-                AuxiliaryEntry().IsMatch(entry.Name) || AuxiliaryExecutable().IsMatch(Path.GetFileNameWithoutExtension(executable))) return;
             if (!candidates.TryGetValue(registration.Key, out var group)) candidates.Add(registration.Key, group = []);
-            group.Add(new(entry, executable, actual.ComparisonTarget(null), stamp));
+            group.Add(desktopEntry);
+            return true;
         }
+    }
+
+    private static DesktopEntry? TryCreateDesktopEntry(NativeImportEntry entry, string executable, ExecutableStamp? stamp)
+    {
+        var identity = entry.Identity!;
+        var actual = LaunchIdentityService.ForPath(executable, identity.Arguments, identity.WorkingDirectory);
+        if (StartMenuSelectionRules.Classify(entry.Name, actual, false) != StartMenuExclusion.None ||
+            AuxiliaryEntry().IsMatch(entry.Name) || AuxiliaryExecutable().IsMatch(Path.GetFileNameWithoutExtension(executable)))
+            return null;
+        return new(entry, executable, actual.ComparisonTarget(null), stamp);
     }
 
     private static bool IsLaunchShortcut(StartMenuCachedSource source) =>
@@ -168,13 +208,34 @@ internal sealed partial class RecentAppsCatalog
     {
         if (candidates is null) return null;
         var productName = ProductDisplayName(product.DisplayName);
-        var ranked = candidates.Select(candidate => (Candidate: candidate, Score: Score(candidate)))
+        var ranked = candidates.Select(candidate => (
+                Candidate: candidate,
+                Score: Score(candidate),
+                NoArgs: string.IsNullOrWhiteSpace(candidate.Entry.Identity?.Arguments),
+                Depth: RelativeDepth(Path.GetDirectoryName(candidate.Entry.SourcePath ?? candidate.Entry.Target)),
+                NameLength: candidate.Entry.Name.Length))
             .GroupBy(item => item.Candidate.TargetKey, IdentityComparer)
             .Select(group => group.OrderByDescending(item => item.Score)
                 .ThenByDescending(item => item.Candidate.Entry.Kind == NativeImportTarget.Shortcut)
+                .ThenByDescending(item => item.NoArgs)
+                .ThenBy(item => item.Depth)
+                .ThenBy(item => item.NameLength)
                 .ThenBy(item => item.Candidate.Entry.Key, IdentityComparer).First())
-            .OrderByDescending(item => item.Score).Take(2).ToArray();
-        return ranked.Length == 1 || ranked[0].Score > ranked[1].Score ? ranked[0].Candidate : null;
+            .OrderByDescending(item => item.Score)
+            .ThenByDescending(item => item.NoArgs)
+            .ThenBy(item => item.Depth)
+            .ThenBy(item => item.NameLength)
+            .Take(2).ToArray();
+        if (ranked.Length == 0) return null;
+        if (ranked.Length == 1) return ranked[0].Candidate;
+        var first = ranked[0];
+        var second = ranked[1];
+        if (first.Score != second.Score ||
+            first.NoArgs != second.NoArgs ||
+            first.Depth != second.Depth ||
+            first.NameLength != second.NameLength)
+            return first.Candidate;
+        return null;
 
         int Score(DesktopEntry candidate)
         {
@@ -183,6 +244,11 @@ internal sealed partial class RecentAppsCatalog
             if (IdentityComparer.Equals(candidate.Entry.Key, priorEntry)) return 2;
             return 1;
         }
+
+        static int RelativeDepth(string? relativeDir) =>
+            string.IsNullOrWhiteSpace(relativeDir)
+                ? 0
+                : relativeDir.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Length;
     }
 
     private static DesktopObservation? FindPredecessor(
@@ -220,11 +286,19 @@ internal sealed partial class RecentAppsCatalog
                             RegistrationString(entry, "ReleaseType") is not null) continue;
                         var productCode = entry.GetValue("WindowsInstaller") is 1 && Guid.TryParse(key, out var product)
                             ? product : (Guid?)null;
+                        var installDate = RecentDesktopAppRules.ParseInstallDate(RegistrationString(entry, "InstallDate"));
+                        var lastWriteUtc = ReadKeyLastWriteUtc(entry);
+                        var uninstallDirectory = RecentDesktopAppRules.ExtractUninstallDirectory(
+                            RegistrationString(entry, "UninstallString"),
+                            RegistrationString(entry, "QuietUninstallString"));
                         records.Add(new(root, key, displayName, RegistrationString(entry, "Publisher"),
                             RegistrationString(entry, "DisplayVersion"), productCode,
                             InstallationDirectory(RegistrationString(entry, "InstallLocation")),
                             DisplayExecutable(RegistrationString(entry, "DisplayIcon")),
-                            RegistrationString(entry, "ParentKeyName")));
+                            RegistrationString(entry, "ParentKeyName"),
+                            installDate,
+                            lastWriteUtc,
+                            uninstallDirectory));
                     }
                 _registrations[root] = records.ToArray();
             }
@@ -304,10 +378,21 @@ internal sealed partial class RecentAppsCatalog
         catch (Exception ex) when (SourceReadFailure(ex)) { return null; }
     }
 
-    private static string ProductDisplayName(string name) => VersionSuffix().Replace(name.Trim(), "");
+    private static string ProductDisplayName(string name) => RecentDesktopAppRules.NormalizeProductName(name);
 
-    [GeneratedRegex(@"(?:\s+(?:SP\s*\d+|[vV]?\d+(?:\.\d+)*))+$", RegexOptions.CultureInvariant)]
-    private static partial Regex VersionSuffix();
+    private static DateTimeOffset? ReadKeyLastWriteUtc(RegistryKey key)
+    {
+        if (RegQueryInfoKeyW(key.Handle, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, out var fileTime) != 0 || fileTime <= 0)
+            return null;
+        try { return new DateTimeOffset(DateTime.FromFileTimeUtc(fileTime)); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    [DllImport("advapi32.dll", ExactSpelling = true)]
+    private static extern int RegQueryInfoKeyW(SafeRegistryHandle hKey, nint lpClass, nint lpcchClass,
+        nint lpReserved, nint lpcSubKeys, nint lpcbMaxSubKeyLen, nint lpcbMaxClassLen, nint lpcValues,
+        nint lpcbMaxValueNameLen, nint lpcbMaxValueLen, nint lpcbSecurityDescriptor, out long lpftLastWriteTime);
+
     [GeneratedRegex(@"(?:\b(?:license manager|activation|diagnostics?|configuration|settings|task scheduler|queue manager|network monitor|background downloader|safe mode|support assistant)\b|诊断|許可管理|许可管理|后台下载|设置向导|設定精靈|性能测试|效能測試|快速启动|快速啟動)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AuxiliaryEntry();
     [GeneratedRegex(@"^(?:setup|install|installer|uninstall(?:er)?|unins\d*|update|updater|repair|diagnostics?|licen[cs]e(?:manager)?)(?:[-_. ].*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -315,7 +400,8 @@ internal sealed partial class RecentAppsCatalog
 
     private readonly record struct RegistrationRoot(RegistryHive Hive, RegistryView View);
     private sealed record Registration(RegistrationRoot Root, string Subkey, string DisplayName, string? Publisher,
-        string? DisplayVersion, Guid? ProductCode, string? InstallLocation, string? DisplayExecutable, string? ParentKeyName)
+        string? DisplayVersion, Guid? ProductCode, string? InstallLocation, string? DisplayExecutable, string? ParentKeyName,
+        DateOnly? InstallDate = null, DateTimeOffset? LastWriteUtc = null, string? UninstallDirectory = null)
     {
         [System.Text.Json.Serialization.JsonIgnore]
         public string Key => RegistrationKey(Root, Subkey);

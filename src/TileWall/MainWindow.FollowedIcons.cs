@@ -23,6 +23,8 @@ public sealed partial class MainWindow
     private readonly Dictionary<bool, PreparedAutomaticIconSeries> _recycleIconFrames = [];
     private readonly Dictionary<string, RecycleIconIdentity> _recycleIconIdentities = new(StringComparer.Ordinal);
     private Dictionary<string, WallMember[]> _followedIconGroups = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, WallMember> _pendingDualThemeBackfill = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _dualThemeBackfillAttempted = new(StringComparer.Ordinal);
     private HashSet<string> _recycleIconMembers = new(StringComparer.Ordinal);
     private ShellMessageHost? _followedIconHost;
     private DispatcherQueueTimer? _followedIconWake;
@@ -124,6 +126,19 @@ public sealed partial class MainWindow
                     InvalidOperationException or System.Runtime.InteropServices.COMException)
                 { AppLog.Warn("FollowedIcon", ex.GetType().Name); }
             }
+            if (_pendingDualThemeBackfill.Count > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                if (CanAcceptFollowedIconWrite)
+                {
+                    var batch = _pendingDualThemeBackfill.Values.ToArray();
+                    _pendingDualThemeBackfill.Clear();
+                    try { await BackfillDualThemeIconsAsync(batch, token); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+                        InvalidOperationException or System.Runtime.InteropServices.COMException)
+                    { AppLog.Warn("DualThemeBackfill", ex.GetType().Name); }
+                }
+            }
             if (_followedIconFactsDirty)
             {
                 _followedIconFactsDirty = false;
@@ -136,8 +151,8 @@ public sealed partial class MainWindow
         finally
         {
             _followedIconWork = null;
-            if (!token.IsCancellationRequested && (_pendingIconSources.Count > 0 || _recycleIconPending ||
-                !ReferenceEquals(_iconBoundDocument, Document))) ScheduleFollowedIconWork();
+            if (!token.IsCancellationRequested && (_pendingIconSources.Count > 0 || _pendingDualThemeBackfill.Count > 0 ||
+                _recycleIconPending || !ReferenceEquals(_iconBoundDocument, Document))) ScheduleFollowedIconWork();
         }
     }
 
@@ -154,16 +169,36 @@ public sealed partial class MainWindow
                 !previous.Any(old => SameFollowedIconMember(old, member)))) _pendingIconSources.Add(key);
         foreach (var key in _iconObservations.Keys.Except(groups.Keys, StringComparer.OrdinalIgnoreCase).ToArray())
             _iconObservations.Remove(key);
+        var backfillCandidates = document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+            .Where(member => IsEligibleForDualThemeBackfill(member) &&
+                (_images.HasBundledLightVariant(member.Images.IconSeries!.Identity) ||
+                 IsLegacyWebsiteBackfillCandidate(member) ||
+                 member.Images.FollowedIcon is null && IsLegacyPackageBackfillCandidate(member)))
+            .ToArray();
         if (_followedIconFacts.Count > 0)
         {
             var live = groups.Values.SelectMany(group => group).Select(member =>
                 FollowedIconObservationCache.Key(member.Images.FollowedIcon!, member.Images.IconSeries!))
                 .ToHashSet(StringComparer.Ordinal);
+            foreach (var member in backfillCandidates)
+                live.Add(DualThemeBackfillFactKey(member));
             foreach (var key in _followedIconFacts.Keys.Where(key => !live.Contains(key)).ToArray())
                 _followedIconFactsDirty |= _followedIconFacts.Remove(key);
         }
+        _pendingDualThemeBackfill.Clear();
+        foreach (var member in backfillCandidates)
+        {
+            var attemptKey = DualThemeBackfillAttemptKey(member);
+            if (_dualThemeBackfillAttempted.Contains(attemptKey) ||
+                _followedIconFacts.ContainsKey(DualThemeBackfillFactKey(member)))
+                continue;
+            _pendingDualThemeBackfill[member.Id] = member;
+        }
         _followedIconGroups = groups;
-        var recycleCandidates = members.Where(member => SystemRecycleBin.IsIdentity(member.TargetInput)).ToArray();
+        var recycleCandidates = members.Where(member =>
+            member.Images.IsResponsiveEnabled &&
+            member.Images.IconSource is IconSourcePreference.Auto or IconSourcePreference.Shell &&
+            SystemRecycleBin.IsIdentity(member.TargetInput)).ToArray();
         foreach (var id in _recycleIconIdentities.Keys.Except(recycleCandidates.Select(member => member.Id)).ToArray())
             _recycleIconIdentities.Remove(id);
         foreach (var member in recycleCandidates)
@@ -179,14 +214,17 @@ public sealed partial class MainWindow
         }
         var recycleIds = _recycleIconIdentities.Where(pair => pair.Value.Matches)
             .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
-        if (!_recycleIconMembers.SetEquals(recycleIds))
+        var recycleMembersChanged = !_recycleIconMembers.SetEquals(recycleIds);
+        if (recycleMembersChanged)
         {
             _recycleIconMembers = recycleIds;
             _recycleIconPending = _recycleIconMembers.Count > 0;
-            if (_recycleIconFull is { } full && _recycleIconFrames.TryGetValue(full, out var prepared))
-                _puzzles.SetSystemRecycleBinIcon(_recycleIconMembers, prepared);
-            else _puzzles.SetSystemRecycleBinIcon(_recycleIconMembers, null);
         }
+        if (_recycleIconMembers.Count > 0 && _recycleIconFull is { } full &&
+            _recycleIconFrames.TryGetValue(full, out var prepared))
+            _puzzles.SetSystemRecycleBinIcon(_recycleIconMembers, prepared);
+        else if (recycleMembersChanged)
+            _puzzles.SetSystemRecycleBinIcon(_recycleIconMembers, null);
         _iconBoundDocument = document;
         UpdateFollowedIconWatches();
     }
@@ -217,8 +255,10 @@ public sealed partial class MainWindow
         foreach (var directory in directories)
         {
             if (_followedIconWatches.ContainsKey(directory)) continue;
+            var isRecycle = SystemRecycleBin.IsIdentity(directory);
             _followedIconWatches.Add(directory, host.WatchShellItems([directory],
-                recursively: SystemRecycleBin.IsIdentity(directory), changed => FollowedShellChanged(directory, changed)));
+                recursively: isRecycle, changed => FollowedShellChanged(directory, changed),
+                watchImageUpdates: isRecycle));
         }
     }
 
@@ -256,7 +296,13 @@ public sealed partial class MainWindow
     {
         if (_recycleIconMembers.Count == 0) return;
         var full = await Task.Run(SystemRecycleBin.IsFull, token);
-        if (full is not { } state || full == _recycleIconFull) return;
+        if (full is not { } state) return;
+        if (state == _recycleIconFull)
+        {
+            if (_recycleIconFrames.TryGetValue(state, out var existing))
+                _puzzles.SetSystemRecycleBinIcon(_recycleIconMembers, existing);
+            return;
+        }
         if (!_recycleIconFrames.TryGetValue(state, out var prepared))
         {
             prepared = await _images.PrepareSystemRecycleBinIconAsync(state, token);
@@ -272,13 +318,22 @@ public sealed partial class MainWindow
     private async Task RefreshBoundIconAsync(string key, WallMember[] group, CancellationToken token)
     {
         var observation = CurrentIconObservation(key, group[0]);
-        var stamp = await Task.Run(() => WallImageService.ObserveFollowedIcon(observation), token);
-        if (stamp is not null && stamp == observation.Observation &&
+        var effectiveObservation = observation;
+        if (observation.Kind == FollowedIconKind.Shortcut &&
+            group.Length == 1 &&
+            await Task.Run(() => _images.ResolvePreferredShortcutIconSource(group[0], observation.Source), token) is { } preferred &&
+            !string.Equals(preferred, observation.Source, StringComparison.OrdinalIgnoreCase))
+        {
+            effectiveObservation = observation with { Source = preferred, Observation = null };
+        }
+        var stamp = await Task.Run(() => WallImageService.ObserveFollowedIcon(effectiveObservation), token);
+        if (ReferenceEquals(effectiveObservation, observation) &&
+            stamp is not null && stamp == observation.Observation &&
             group.All(member => CurrentIconObservation(key, member).Observation == stamp)) return;
         var scale = Scale;
         var width = group.Max(member => IconWidth(member, scale));
         var height = group.Max(member => IconHeight(member, scale));
-        var prepared = await _images.RefreshFollowedIconSeriesAsync(group[0], observation, width, height, token);
+        var prepared = await _images.RefreshFollowedIconSeriesAsync(group[0], effectiveObservation, width, height, token);
         token.ThrowIfCancellationRequested();
         if (prepared?.FollowedIcon is not { } refreshed || prepared.SourceStillCurrent?.Invoke() != true) return;
         if (_pendingIconSources.Contains(key) || !CanAcceptFollowedIconWrite)
@@ -332,6 +387,153 @@ public sealed partial class MainWindow
         UpdateFollowedIconWatches();
     }
 
+    private async Task BackfillDualThemeIconsAsync(WallMember[] batch, CancellationToken token)
+    {
+        var scale = Scale;
+        var upgrades = new Dictionary<string, (WallMember Original, AutomaticIconSeries Series,
+            FollowedIconSource? Followed, Func<bool>? StillCurrent, IReadOnlyList<PreparedMediaAsset> Assets)>(StringComparer.Ordinal);
+
+        foreach (var member in batch)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsEligibleForDualThemeBackfill(member)) continue;
+            var series = member.Images.IconSeries!;
+            var attemptKey = DualThemeBackfillAttemptKey(member);
+            if (_dualThemeBackfillAttempted.Contains(attemptKey)) continue;
+
+            if (_images.HasBundledLightVariant(series.Identity))
+            {
+                var lightAsset = await _images.TryPrepareBundledLightMediaAssetAsync(series.Identity, token);
+                if (lightAsset is null)
+                {
+                    _dualThemeBackfillAttempted.Add(attemptKey);
+                    continue;
+                }
+                var reference = series.Frames[Math.Clamp(series.SelectedFrame, 0, series.Frames.Count - 1)];
+                var (w, h) = _images.TryResolveBundledLightAsset(series.Identity, out _, out _, out _, out _,
+                    out var sourceWidth, out var sourceHeight)
+                    ? (sourceWidth ?? reference.Width, sourceHeight ?? reference.Height)
+                    : (reference.Width, reference.Height);
+                var upgraded = series with
+                {
+                    LightFrames = [new AutomaticIconFrame(lightAsset.Reference, w, h)],
+                    LightSelectedFrame = 0,
+                };
+                upgrades[member.Id] = (member, upgraded, member.Images.FollowedIcon, null, [lightAsset]);
+            }
+            else if (IsLegacyWebsiteBackfillCandidate(member))
+            {
+                var width = IconWidth(member, scale);
+                var height = IconHeight(member, scale);
+                var entryPath = _session.ManagedEntryPath(member) ?? member.TargetInput;
+                var probeMember = member with { Images = member.Images with { IconSeries = null, FollowedIcon = null } };
+                var prepared = await _images.PrepareAutomaticIconSeriesAsync(probeMember, entryPath, width, height, token);
+                token.ThrowIfCancellationRequested();
+                if (prepared is null || prepared.Series.LightFrames is not { Count: > 0 } ||
+                    prepared.SourceStillCurrent?.Invoke() == false)
+                {
+                    _dualThemeBackfillAttempted.Add(attemptKey);
+                    continue;
+                }
+                var bounds = member.LocalBounds;
+                var sized = AutomaticIconSeriesRules.SelectForSize(prepared.Series, bounds.Width, bounds.Height, width, height);
+                upgrades[member.Id] = (member, sized, prepared.FollowedIcon, prepared.SourceStillCurrent, prepared.Assets);
+            }
+            else if (member.Images.FollowedIcon is null && IsLegacyPackageBackfillCandidate(member))
+            {
+                var width = IconWidth(member, scale);
+                var height = IconHeight(member, scale);
+                var entryPath = _session.ManagedEntryPath(member);
+                var prepared = await _images.RefreshLegacyPackageDualThemeAsync(member, entryPath, width, height, token);
+                token.ThrowIfCancellationRequested();
+                if (prepared is null || prepared.SourceStillCurrent?.Invoke() == false)
+                {
+                    _dualThemeBackfillAttempted.Add(attemptKey);
+                    continue;
+                }
+                if (prepared.Series.LightFrames is not { Count: > 0 })
+                {
+                    _dualThemeBackfillAttempted.Add(attemptKey);
+                    if (prepared.FollowedIcon?.Observation is { } obs)
+                    {
+                        var factKey = DualThemeBackfillFactKey(member);
+                        if (_followedIconFacts.GetValueOrDefault(factKey) != obs)
+                        {
+                            _followedIconFacts[factKey] = obs;
+                            _followedIconFactsDirty = true;
+                        }
+                    }
+                    continue;
+                }
+                var bounds = member.LocalBounds;
+                var sized = AutomaticIconSeriesRules.SelectForSize(prepared.Series, bounds.Width, bounds.Height, width, height);
+                upgrades[member.Id] = (member, sized, prepared.FollowedIcon, prepared.SourceStillCurrent, prepared.Assets);
+            }
+        }
+
+        if (upgrades.Count == 0) return;
+        token.ThrowIfCancellationRequested();
+        if (!CanAcceptFollowedIconWrite)
+        {
+            foreach (var member in batch) _pendingDualThemeBackfill[member.Id] = member;
+            return;
+        }
+
+        var document = Document;
+        var accepted = new Dictionary<string, (AutomaticIconSeries Series, FollowedIconSource? Followed)>(StringComparer.Ordinal);
+        var assetsBySha = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
+        var observedUpdates = new List<(string Key, FollowedIconSource Binding, AutomaticIconSeries Series)>();
+
+        foreach (var member in document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members))
+        {
+            if (!upgrades.TryGetValue(member.Id, out var upgrade)) continue;
+            if (!IsEligibleForDualThemeBackfill(member) || !SameFollowedIconMember(upgrade.Original, member)) continue;
+            if (upgrade.StillCurrent?.Invoke() == false) continue;
+            if (SameIconPixels(member.Images.IconSeries!, upgrade.Series))
+            {
+                _dualThemeBackfillAttempted.Add(DualThemeBackfillAttemptKey(member));
+                continue;
+            }
+            accepted[member.Id] = (upgrade.Series, upgrade.Followed ?? member.Images.FollowedIcon);
+            foreach (var asset in upgrade.Assets)
+                assetsBySha.TryAdd(asset.Reference.Sha256, asset);
+            if (upgrade.Followed is { } binding)
+                observedUpdates.Add((FollowedIconKey(binding), binding, upgrade.Series));
+        }
+
+        if (accepted.Count == 0) return;
+        var next = document with
+        {
+            Generation = checked(document.Generation + 1),
+            Lanes = document.Lanes.Select(lane => lane with
+            {
+                Groups = lane.Groups.Select(start => start with
+                {
+                    Members = start.Members.Select(member => accepted.TryGetValue(member.Id, out var change)
+                        ? member with { Images = member.Images with { IconSeries = change.Series, FollowedIcon = change.Followed } }
+                        : member).ToArray(),
+                }).ToArray(),
+            }).ToArray(),
+        };
+        var proposal = new WallProposal(next, WallLayoutEngine.Measure(next, _metrics));
+        var error = await CommitProposalAsync(proposal, preparedMedia: assetsBySha.Values.ToArray(), background: true,
+            prepareFormalMedia: false, followedIconRefresh: true);
+        if (error is not null)
+        {
+            AppLog.Warn("DualThemeBackfillSave", error);
+            return;
+        }
+        foreach (var (id, upgrade) in upgrades)
+            if (accepted.ContainsKey(id))
+                _dualThemeBackfillAttempted.Add(DualThemeBackfillAttemptKey(upgrade.Original));
+        if (observedUpdates.Count > 0)
+        {
+            foreach (var (key, binding, series) in observedUpdates)
+                _iconObservations[key] = (binding, series);
+            UpdateFollowedIconWatches();
+        }
+    }
+
     private FollowedIconSource CurrentIconObservation(string key, WallMember member)
     {
         var bound = member.Images.FollowedIcon!;
@@ -372,10 +574,56 @@ public sealed partial class MainWindow
         old.TargetInput == current.TargetInput && old.SourceShortcutPath == current.SourceShortcutPath &&
         old.Images.FollowedIcon == current.Images.FollowedIcon &&
         AutomaticIconSeriesRules.SameSeries(old.Images.IconSeries, current.Images.IconSeries);
+    private static bool IsEligibleForDualThemeBackfill(WallMember member) =>
+        member is TileMember &&
+        member.ResourceOrigin == MemberResourceOrigin.Local &&
+        member.Images.Kind == MemberImageSourceKind.Automatic &&
+        member.Images.ResponsiveMode == ResponsiveAppearanceMode.Auto &&
+        member.Images.IconSource == IconSourcePreference.Auto &&
+        member.Images.AutoAppearance != false &&
+        member.Images.IconSeries is { LightFrames: null };
+
+    private bool IsLegacyWebsiteBackfillCandidate(WallMember member) =>
+        member.Images.IconSeries?.Identity is { } id &&
+        !id.StartsWith("website:", StringComparison.Ordinal) &&
+        member.TargetInput is { } input &&
+        Uri.TryCreate(input, UriKind.Absolute, out var uri) &&
+        uri.Scheme is "http" or "https" &&
+        _images.HasBundledLightVariant("website:" + uri.Host);
+
+    private static bool IsLegacyPackageBackfillCandidate(WallMember member) =>
+        member.Images.IconSeries?.Identity is { } id &&
+        (id.StartsWith("package:", StringComparison.Ordinal) ||
+         member.TargetInput?.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) == true ||
+         id.StartsWith("protocol-logo:", StringComparison.Ordinal) ||
+         member.Entry?.Kind == ManagedEntryKind.Url &&
+         member.TargetInput is { } uriInput && Uri.TryCreate(uriInput, UriKind.Absolute, out var uri) &&
+         !uri.IsFile && uri.Scheme is not ("http" or "https") ||
+         member.Entry?.Kind == ManagedEntryKind.Lnk &&
+         (id.StartsWith("shell-", StringComparison.Ordinal) ||
+          id.StartsWith("browser-logo:", StringComparison.Ordinal)));
+
+    private static string DualThemeBackfillAttemptKey(WallMember member) =>
+        $"{member.Id}|{member.Images.IconSeries?.Identity}|{member.Entry?.ObjectId}|{member.TargetInput}";
+
+    private static string DualThemeBackfillFactKey(WallMember member) =>
+        "dual-backfill-v2:" + DualThemeBackfillAttemptKey(member);
+
     private static bool SameIconPixels(AutomaticIconSeries old, AutomaticIconSeries next) =>
-        old.Frames.Count == next.Frames.Count && old.Frames.Zip(next.Frames).All(frames =>
-            frames.First.Media == frames.Second.Media && frames.First.Width == frames.Second.Width &&
-            frames.First.Height == frames.Second.Height);
+        SameIconFrameList(old.Frames, next.Frames) &&
+        SameIconFrameList(old.LightFrames, next.LightFrames);
+
+    private static bool SameIconFrameList(IReadOnlyList<AutomaticIconFrame>? left, IReadOnlyList<AutomaticIconFrame>? right)
+    {
+        if (left is null || left.Count == 0) return right is null || right.Count == 0;
+        if (right is null || left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (left[i].Media != right[i].Media || left[i].Width != right[i].Width || left[i].Height != right[i].Height)
+                return false;
+        }
+        return true;
+    }
 
     private async Task StopFollowedIconsAsync()
     {

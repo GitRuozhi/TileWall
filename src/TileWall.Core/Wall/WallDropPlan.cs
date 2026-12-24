@@ -51,7 +51,9 @@ internal sealed record WallDropPlan(WallDocument Basis, WallLayoutResult Display
             {
                 var first = a.Groups[group];
                 var second = b.Groups[group];
-                if (first.Id != second.Id || first.Title != second.Title || first.ReservedRows != second.ReservedRows ||
+                if (first.Id != second.Id || first.Title != second.Title || first.Kind != second.Kind ||
+                    first.ReservedRows != second.ReservedRows ||
+                    !SameFolder(first.Folder, second.Folder) ||
                     !SameSource(first.ImportSource, second.ImportSource) || first.UserClaimed != second.UserClaimed ||
                     first.Members.Count != second.Members.Count) return false;
                 for (var member = 0; member < first.Members.Count; member++)
@@ -66,6 +68,10 @@ internal sealed record WallDropPlan(WallDocument Basis, WallLayoutResult Display
         }
         return true;
     }
+
+    private static bool SameFolder(FolderGroupConfig? a, FolderGroupConfig? b) =>
+        a == b || a is not null && b is not null && a with { ExtensionData = null } == b with { ExtensionData = null } &&
+        ForwardDataCompatibility.FieldsEqual(a.ExtensionData, b.ExtensionData);
 
     private static bool SameSource(ImportSourceMetadata? a, ImportSourceMetadata? b) =>
         a == b || a is not null && b is not null && a with { ExtensionData = null } == b with { ExtensionData = null } &&

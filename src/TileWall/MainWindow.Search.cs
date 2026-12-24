@@ -102,7 +102,9 @@ public sealed partial class MainWindow
         {
             _searchIndex ??= document.EnumerateAllMembers().Concat(document.RecentSeeds.Select(seed => seed.Source))
                 .Concat(_recentlyAddedItems.Select(item => item.Source))
+                .Concat(_folderGroups?.GetAllItems().Select(item => item.Source) ?? [])
                 .Where(member => member is not SearchMember)
+                .GroupBy(member => member.Id, StringComparer.Ordinal).Select(group => group.First())
                 .ToDictionary(member => member.Id, member =>
                     new WallSearchText(member is TileMember or PuzzleMember ? MemberPresentationRules.ResolveTitle(member)
                         : WallMemberVisualFactory.ResolveTitle(member),
@@ -124,7 +126,13 @@ public sealed partial class MainWindow
         foreach (var group in document.Lanes.SelectMany(lane => lane.Groups))
         {
             var member = group.IsAutomatic
-                ? (group.IsRecentlyUsed ? _recentItems : _recentlyAddedItems).OrderBy(item => item.Bounds.Row).ThenBy(item => item.Bounds.Column)
+                ? (group.Kind switch
+                {
+                    StartGroupKind.RecentlyUsed => _recentItems,
+                    StartGroupKind.RecentlyAdded => _recentlyAddedItems,
+                    StartGroupKind.Folder => _folderGroups?.GetSnapshot(group.Id)?.Items ?? [],
+                    _ => [],
+                }).OrderBy(item => item.Bounds.Row).ThenBy(item => item.Bounds.Column)
                     .Select(item => item.Source).FirstOrDefault(CanOpenMatch)
                 : MemberLayoutOrder.Order(group.Members).FirstOrDefault(CanOpenMatch);
             if (member is not null) return new(member.Id, group.IsAutomatic);
@@ -133,7 +141,8 @@ public sealed partial class MainWindow
 
         bool CanOpenMatch(WallMember member) => !nonMatches.Contains(member.Id) &&
             (member is WeatherMember || member is TileMember or PuzzleMember &&
-                (_session.ManagedEntryPath(member) is not null || _recentlyAddedEntries.ContainsKey(member.Id)));
+                (_session.ManagedEntryPath(member) is not null || _recentlyAddedEntries.ContainsKey(member.Id) ||
+                 _folderGroups?.TryResolveItem(member.Id, out _) == true));
     }
 
     private void ApplySearchToSurface(WallSurface surface)

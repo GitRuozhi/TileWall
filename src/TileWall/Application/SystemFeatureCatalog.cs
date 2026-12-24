@@ -36,7 +36,7 @@ internal static class SystemFeatureCatalog
         new("connections", "Catalog.Location.connections", "shell:ConnectionsFolder"),
         new("printers", "Catalog.Location.printers", "shell:PrintersFolder"),
         new("libraries", "Catalog.Location.libraries", "shell:Libraries"),
-        new("control-panel", "Catalog.Location.control-panel", "shell:ControlPanelFolder"),
+        new("control-panel", "Catalog.Location.control-panel", "shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}"),
         new("windows-tools", "Catalog.Location.windows-tools", "shell:Common Administrative Tools"),
         new("user-tools", "Catalog.Location.user-tools", "shell:Administrative Tools"),
         new("fonts", "Catalog.Location.fonts", "shell:Fonts"),
@@ -352,7 +352,7 @@ internal static class SystemFeatureCatalog
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or COMException)
         {
             result.Add(CreateEntry(NativeImportCatalog.Key("system|control-panel-unavailable"), names["Catalog.Location.control-panel"],
-                "shell:ControlPanelFolder", NativeImportTarget.Shell, ControlPanelGroups["Microsoft.ActionCenter"], true,
+                "shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}", NativeImportTarget.Shell, ControlPanelGroups["Microsoft.ActionCenter"], true,
                 error: "SourceUnavailable"));
         }
         return result.DistinctBy(entry => entry.Key).ToArray();

@@ -15,13 +15,15 @@ public sealed partial class ShellMessageHost
     private const int NewDelivery = 0x8000;
     private const int DiskEvents = 0x0002381f;
     private const int AttributeChange = 0x00000800;
+    private const int UpdateImage = 0x00008000;
     private const uint FileSystemPath = 0x80058000;
     private const uint FirstShellWatchMessage = 0x8340;
     private uint _nextShellWatchMessage = FirstShellWatchMessage;
     private readonly Dictionary<uint, ShellWatch> _shellWatches = [];
 
     // Call and dispose on the host thread. Windows requires one entry per registration.
-    internal IDisposable WatchShellItems(IEnumerable<string> paths, bool recursively, Action<ShellItemChange> changed)
+    internal IDisposable WatchShellItems(IEnumerable<string> paths, bool recursively, Action<ShellItemChange> changed,
+        bool watchImageUpdates = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_nextShellWatchMessage >= 0xc000) _nextShellWatchMessage = FirstShellWatchMessage;
@@ -40,6 +42,12 @@ public sealed partial class ShellMessageHost
             }
             finally { Marshal.FreeCoTaskMem(pidl); }
         }
+        if (watchImageUpdates)
+        {
+            var globalEntry = new ChangeEntry { Pidl = IntPtr.Zero, Recursive = false };
+            var id = SHChangeNotifyRegister(Hwnd, NewDelivery | ShellLevel, UpdateImage, message, 1, ref globalEntry);
+            if (id != 0) registrations.Add(id);
+        }
         var watch = new ShellWatch(this, message, registrations, changed);
         _shellWatches.Add(message, watch);
         return watch;
@@ -53,8 +61,16 @@ public sealed partial class ShellMessageHost
         ShellItemChange result;
         try
         {
-            if (items == IntPtr.Zero) return true;
-            result = new(ReadPath(Marshal.ReadIntPtr(items)), ReadPath(Marshal.ReadIntPtr(items, IntPtr.Size)), evt);
+            if ((evt & UpdateImage) != 0)
+            {
+                // SHCNE_UPDATEIMAGE carries an image-list index rather than a PIDL pointer.
+                result = new(null, null, evt);
+            }
+            else
+            {
+                if (items == IntPtr.Zero) return true;
+                result = new(ReadPath(Marshal.ReadIntPtr(items)), ReadPath(Marshal.ReadIntPtr(items, IntPtr.Size)), evt);
+            }
         }
         finally { SHChangeNotification_Unlock(memory); }
         watch.Changed(result);

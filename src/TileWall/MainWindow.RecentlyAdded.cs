@@ -89,6 +89,14 @@ public sealed partial class MainWindow
     private bool? CanPinWallMember(WallMember member)
     {
         if (member.Entry is not null && FindMember(member.Id) is not null) return false;
+        if (_folderGroups?.TryResolveItem(member.Id, out var folderItem) == true)
+        {
+            if (!_folderGroups.IsSafeChildPath(folderItem.GroupId, folderItem.FullPath)) return false;
+            var key = LaunchIdentityService.NormalizePath(folderItem.FullPath);
+            return !Document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
+                .Any(candidate => !string.IsNullOrWhiteSpace(candidate.TargetInput) &&
+                    string.Equals(LaunchIdentityService.NormalizePath(candidate.TargetInput), key, StringComparison.OrdinalIgnoreCase));
+        }
         var identity = _recentlyAddedEntries.GetValueOrDefault(member.Id)?.Identity?.Key ??
             _session.LaunchIdentityKey(member.Id);
         return identity is null ? null : FindPinnedWallMember(member) is null;
@@ -204,6 +212,11 @@ public sealed partial class MainWindow
 
     private Task PinMemberToWallAsync(string id, SecondaryWallWindow? origin) => QueueUserMutationAsync(async () =>
     {
+        if (_folderGroups?.TryResolveItem(id, out var folderItem) == true)
+        {
+            await PinFolderGroupItemAsync(id, folderItem, origin);
+            return;
+        }
         var recent = _recentlyAddedEntries.GetValueOrDefault(id);
         var seed = recent is null ? _session.FindRecentSeedSource(id) : null;
         var source = recent is null ? seed : _recentlyAddedItems.FirstOrDefault(item => item.Source.Id == id)?.Source;
@@ -266,8 +279,7 @@ public sealed partial class MainWindow
             if (observation.Change is null) { ReportWallStatus(ProductStrings.Get("Wall.AlreadyPinned"), origin); return; }
             var placed = proposal.Document.EnumerateAllMembers().Single(item => item.Id == member.Id);
             var prepared = await PrepareAcceptedTargetImagesAsync([(placed, observation.Input, null)], current.Generation,
-                current.Settings, origin?.RasterizationScale ?? PrimaryDisplayScale, RequireCurrent, CancellationToken.None,
-                initialIconFitPercent: current.Settings.DefaultIconFitPercent);
+                current.Settings, origin?.RasterizationScale ?? PrimaryDisplayScale, RequireCurrent, CancellationToken.None);
             await RequireTargetSourcesCurrentAsync(prepared.Sources, prepared.IconObservations, RequireCurrent, CancellationToken.None);
             if (recent is { Kind: not NativeImportTarget.Shortcut })
                 await executor.ExecuteAsync(() => ConfirmRecentlyAdded(recent));
@@ -278,6 +290,71 @@ public sealed partial class MainWindow
         }
         catch (ImportSourceChangedException) { ReportWallStatus(ProductStrings.Get("Import.SourceChanged"), origin); }
     });
+
+    private async Task PinFolderGroupItemAsync(string id, FolderItemResolution item, SecondaryWallWindow? origin)
+    {
+        if (_folderGroups?.IsSafeChildPath(item.GroupId, item.FullPath) != true ||
+            !(item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath)))
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.EntryMissing"), origin);
+            return;
+        }
+        var current = Document;
+        var path = item.FullPath;
+        var isShortcut = !item.IsDirectory && Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".url";
+        var displayName = MemberPresentationRules.AutomaticTitle(path, targetIsFolder: item.IsDirectory);
+        var member = new TileMember
+        {
+            Id = $"tile-{Guid.NewGuid():N}",
+            LocalBounds = MemberSizeRules.TileBounds(current.Settings.DefaultTileSize),
+            TargetInput = path,
+            SourceShortcutPath = isShortcut ? path : null,
+            TargetDisplayName = displayName,
+            RotationInterval = MemberPresentationRules.NewRotationInterval,
+        };
+        var destination = current.Lanes.SelectMany(lane => lane.Groups).LastOrDefault(group => !group.IsAutomatic);
+        var plan = WallBatchPlanner.TryPlan(current, [member], destination?.Id, null, "pin-" + member.Id,
+            WorkWidthDip, WorkHeightDip, _metrics, appendOnly: true);
+        if (plan.Proposal is not { } proposal)
+        {
+            ReportWallStatus(string.Format(ProductStrings.Get("Import.NoSpace"), ProductStrings.WallRejectionReason(plan.Rejection)), origin);
+            return;
+        }
+        void RequireCurrent()
+        {
+            if (_windowClosing || ShutdownStarted || _persistenceAdmissionClosed || _viewBlocked ||
+                !ReferenceEquals(current, Document) ||
+                _folderGroups?.IsSafeChildPath(item.GroupId, path) != true ||
+                !(item.IsDirectory ? Directory.Exists(path) : File.Exists(path)))
+                throw new ImportSourceChangedException("The source changed.");
+        }
+        try
+        {
+            var executor = _storageExecutor ?? throw new InvalidOperationException("Storage worker is unavailable.");
+            var change = await executor.ExecuteAsync<EntryChange>(() =>
+            {
+                if (isShortcut)
+                {
+                    var bytes = File.ReadAllBytes(path);
+                    var hash = Convert.ToHexString(SHA256.HashData(bytes));
+                    return new EntryChange.CopyShortcut(member.Id, path, hash);
+                }
+                return new EntryChange.CreateLink(member.Id, path);
+            });
+            RequireCurrent();
+            var placed = proposal.Document.EnumerateAllMembers().Single(candidate => candidate.Id == member.Id);
+            var prepared = await PrepareAcceptedTargetImagesAsync([(placed, path, null)], current.Generation,
+                current.Settings, origin?.RasterizationScale ?? PrimaryDisplayScale, RequireCurrent, CancellationToken.None);
+            await RequireTargetSourcesCurrentAsync(prepared.Sources, prepared.IconObservations, RequireCurrent, CancellationToken.None);
+            RequireCurrent();
+            var error = await CommitProposalAsync(WithPreparedTargetImages(proposal, prepared.Members), [change],
+                preparedMedia: prepared.Assets);
+            if (error is not null) ReportWallStatus(error, origin);
+        }
+        catch (ImportSourceChangedException) { ReportWallStatus(ProductStrings.Get("Import.SourceChanged"), origin); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { ReportWallStatus(ProductStrings.Get("Wall.EditFailed"), origin); }
+    }
 
     private bool IsCurrentRecentlyAdded(string id, NativeImportEntry entry) =>
         _recentlyAddedEntries.TryGetValue(id, out var current) && NativeImportCatalog.Facts(current) == NativeImportCatalog.Facts(entry) &&

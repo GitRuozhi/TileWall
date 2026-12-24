@@ -58,7 +58,8 @@ internal static class UserDataSnapshotJson
 {
     internal const int DefaultWallEnvelopeVersion = 3;
     private const int WeatherWallEnvelopeVersion = 4;
-    internal const int CurrentWallEnvelopeVersion = WeatherWallEnvelopeVersion;
+    private const int V5WallEnvelopeVersion = 5;
+    internal const int CurrentWallEnvelopeVersion = V5WallEnvelopeVersion;
     internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -72,17 +73,28 @@ internal static class UserDataSnapshotJson
         var resolver = new DefaultJsonTypeInfoResolver();
         resolver.Modifiers.Add(typeInfo =>
         {
-            if (typeInfo.Type != typeof(WallSettings)) return;
-            foreach (var property in typeInfo.Properties)
+            if (typeInfo.Type == typeof(WallSettings))
             {
-                property.ShouldSerialize = property.Name switch
+                foreach (var property in typeInfo.Properties)
                 {
-                    "showUnavailableControls" => (_, value) => value is true,
-                    "defaultTileSize" => (_, value) => value is TileSizePreset preset && preset != TileSizePreset.Medium,
-                    "defaultIconFitPercent" => (_, value) => value is int percent && percent != 100,
-                    "autoCheckForUpdates" => (_, value) => value is false,
-                    _ => property.ShouldSerialize,
-                };
+                    property.ShouldSerialize = property.Name switch
+                    {
+                        "showUnavailableControls" => (_, value) => value is true,
+                        "defaultTileSize" => (_, value) => value is TileSizePreset preset && preset != TileSizePreset.Medium,
+                        "defaultIconFitPercent" => (_, value) => value is int percent && percent != 100,
+                        "autoCheckForUpdates" => (_, value) => value is false,
+                        _ => property.ShouldSerialize,
+                    };
+                }
+                return;
+            }
+            if (typeInfo.Type == typeof(MemberImageSource))
+            {
+                foreach (var property in typeInfo.Properties)
+                {
+                    if (property.Name is "lightPath" or "lightMedia" or "responsiveAppearance")
+                        property.ShouldSerialize = (_, _) => false;
+                }
             }
         });
         return resolver;
@@ -119,8 +131,24 @@ internal static class UserDataSnapshotJson
             }
             if (version < 5 && typeInfo.Type == typeof(StartGroup))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "reservedRows"));
+            if (version < 6 && typeInfo.Type == typeof(StartGroup))
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "folder"));
             if (version < 4 && typeInfo.Type == typeof(MemberImageSource))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "iconSeries"));
+            if (version < 6 && typeInfo.Type == typeof(MemberImageSource))
+            {
+                foreach (var name in new[] { "autoAppearance", "responsiveMode", "iconSource", "appearanceVariants",
+                    "lightPath", "lightMedia", "responsiveAppearance" })
+                {
+                    var prop = typeInfo.Properties.SingleOrDefault(property => property.Name == name);
+                    if (prop is not null) typeInfo.Properties.Remove(prop);
+                }
+            }
+            if (version < 6 && typeInfo.Type == typeof(AutomaticIconSeries))
+            {
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "lightFrames"));
+                typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "lightSelectedFrame"));
+            }
             if (version == 1 && typeInfo.Type == typeof(WallSettings))
                 typeInfo.Properties.Remove(typeInfo.Properties.Single(property => property.Name == "secondaryHotKey"));
             if (version >= 3 || !typeof(WallMember).IsAssignableFrom(typeInfo.Type)) return;
@@ -139,9 +167,19 @@ internal static class UserDataSnapshotJson
         (metadata.ManifestVersion < UserDataManifest.CurrentFormatVersion ||
          metadata.SettingsVersion < UserDataManifest.CurrentFormatVersion);
 
-    internal static int WallEnvelopeVersionForWrite(WallDocument document) =>
-        document.EnumerateAllMembers().Any(member => member is WeatherMember)
+    internal static int WallEnvelopeVersionForWrite(WallDocument document)
+    {
+        if (document.Lanes.SelectMany(lane => lane.Groups).Any(group => group.Kind == StartGroupKind.Folder) ||
+            document.EnumerateOwnedMembers().Any(member =>
+                member.Images.IconSeries?.LightFrames is { Count: > 0 } ||
+                member.Images.AppearanceVariants is { Count: > 0 } ||
+                member.Images.ResponsiveMode != ResponsiveAppearanceMode.Auto ||
+                member.Images.IconSource != IconSourcePreference.Auto ||
+                member.Images.AutoAppearance is not null))
+            return V5WallEnvelopeVersion;
+        return document.EnumerateAllMembers().Any(member => member is WeatherMember)
             ? WeatherWallEnvelopeVersion : DefaultWallEnvelopeVersion;
+    }
 
     internal static void CheckSupportedEnvelopeVersion(byte[] bytes, int maximumVersion)
     {
@@ -284,6 +322,12 @@ internal static class UserDataSnapshotJson
             if ((wall.SchemaVersion < 3 || manifest.SchemaVersion < 6) && wall.Lanes.Any(lane =>
                 lane?.Groups?.Any(group => group is { Kind: StartGroupKind.RecentlyAdded }) == true))
                 throw new UnsupportedSnapshotStructureException("The recently added group requires root format 6 and active-wall format 3; data remains untouched.");
+            if ((wall.SchemaVersion < V5WallEnvelopeVersion || manifest.SchemaVersion < 6) &&
+                (wall.Lanes.Any(lane => lane?.Groups?.Any(group => group is { Kind: StartGroupKind.Folder } or { Folder: not null }) == true) ||
+                 wall.Lanes.SelectMany(lane => lane?.Groups ?? []).SelectMany(group => group?.Members ?? [])
+                     .Concat(recycle.Members).Concat(wall.RecentSeeds.Select(seed => seed.Source))
+                     .Any(member => member?.Images?.IconSeries is { LightFrames: not null } or { LightSelectedFrame: not null })))
+                throw new UnsupportedSnapshotStructureException("Folder groups and light-theme icon series require root format 6 and active-wall format 5; data remains untouched.");
             if (wall.Lanes.Any(lane => lane?.Groups?.Any(group => group is not null && !Enum.IsDefined(group.Kind)) == true))
                 throw new UnsupportedSnapshotStructureException("The wall contains a newer group type; data remains untouched.");
             if (manifest.SchemaVersion < 6 && settings.Value.ExtensionData is { } extensions &&

@@ -11,24 +11,34 @@ namespace TileWall.Core.Tests.Wall;
 
 public sealed class MemberPresentationTests
 {
-    [Theory]
-    [InlineData(MemberImageSourceKind.Automatic)]
-    [InlineData(MemberImageSourceKind.Single)]
-    [InlineData(MemberImageSourceKind.Folder)]
-    public void InitialBackgroundAppliesOnlyToAnOrdinaryTileWithAutomaticImages(MemberImageSourceKind source)
+    [Fact]
+    public void AutomaticAppearanceOwnsInitialTileBackgroundAndVariantColorsFollowTheme()
     {
         var settings = new WallSettings { DefaultTileBackground = MemberBackgroundMode.Color, DefaultTileBackgroundColor = "#8012BC" };
-        var imageSource = new MemberImageSource { Kind = source };
-        var tile = MemberPresentationRules.ApplyImageSource(new TileMember { Id = "new-tile", LocalBounds = new(0, 0, 2, 2) }, imageSource);
-        var puzzle = MemberPresentationRules.ApplyImageSource(new PuzzleMember
-            { Id = "new-puzzle", LocalBounds = new(0, 0, 2, 2), Partitions = [new(0, 0, 2, 2)] }, imageSource);
+        var tile = MemberPresentationRules.ApplyImageSource(new TileMember { Id = "new-tile", LocalBounds = new(0, 0, 2, 2) }, new MemberImageSource());
         var result = MemberPresentationRules.ApplyInitialTileBackground(tile, settings);
 
-        Assert.Equal(source == MemberImageSourceKind.Automatic ? MemberBackgroundMode.Color : MemberBackgroundMode.Blur,
-            result.Visual.BackgroundMode);
-        Assert.Equal(source == MemberImageSourceKind.Automatic ? "#8012BC" : null, result.Visual.BackgroundColor);
-        Assert.Equal(tile.Visual.BackgroundTransparency, result.Visual.BackgroundTransparency);
-        Assert.Same(puzzle, MemberPresentationRules.ApplyInitialTileBackground(puzzle, settings));
+        Assert.Equal(MemberBackgroundMode.Default, result.Visual.BackgroundMode);
+        Assert.True(MemberPresentationRules.IsAutoAppearance(result));
+
+        var dual = result with
+        {
+            Visual = result.Visual with { BackgroundMode = MemberBackgroundMode.Color, BackgroundColor = "#112233" },
+            Images = result.Images.WithVariant(AppearanceVariantKeys.Light, new AppearanceVariant { BackgroundColor = "#DDEEFF" }) with
+            {
+                AutoAppearance = false,
+                ResponsiveMode = ResponsiveAppearanceMode.LightAndDark,
+            },
+        };
+        Assert.False(MemberPresentationRules.IsAutoAppearance(dual));
+        var darkBg = MemberBackgroundRules.GetColor(dual, dark: true);
+        var lightBg = MemberBackgroundRules.GetColor(dual, dark: false);
+        Assert.Equal((0x11, 0x22, 0x33), (darkBg.R, darkBg.G, darkBg.B));
+        Assert.Equal((0xDD, 0xEE, 0xFF), (lightBg.R, lightBg.G, lightBg.B));
+
+        var nonResponsive = dual with { Images = dual.Images with { ResponsiveMode = ResponsiveAppearanceMode.None } };
+        var lockedLightBg = MemberBackgroundRules.GetColor(nonResponsive, dark: false);
+        Assert.Equal((0x11, 0x22, 0x33), (lockedLightBg.R, lockedLightBg.G, lockedLightBg.B));
     }
     private static TileMember Tile() => new() { Id = "tile", LocalBounds = new GridRect(0, 0, 2, 2) };
 
@@ -271,5 +281,43 @@ public sealed class MemberPresentationTests
         queue.Clear();
         Assert.Equal(new[] { "b", "a" }, frozen.Lanes[0].Groups[0].Members[0].Carousel!.Queue);
         Assert.Equal(new[] { "a", "b" }, frozen.Lanes[0].Groups[0].Members[0].Carousel!.CandidateIds);
+    }
+
+    [Fact]
+    public void IsAutoAppearanceRecognizesTargetInferredSingleImageAndFolderTiles()
+    {
+        var iconTile = Tile() with
+        {
+            TargetInput = @"C:\Apps\Demo.exe",
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Default, BackgroundTransparency = 50 },
+            Images = new MemberImageSource { Kind = MemberImageSourceKind.Automatic },
+        };
+        var imageTile = Tile() with
+        {
+            TargetInput = @"C:\Photos\cover.png",
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Blur, BackgroundTransparency = 50 },
+            Images = new MemberImageSource { Kind = MemberImageSourceKind.Single, Path = @"C:\Photos\cover.png" },
+        };
+        var folderTile = Tile() with
+        {
+            TargetInput = @"C:\Photos\Album",
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Blur, BackgroundTransparency = 50 },
+            Images = new MemberImageSource { Kind = MemberImageSourceKind.Folder, Path = @"C:\Photos\Album\" },
+        };
+        var customCoverTile = Tile() with
+        {
+            TargetInput = @"C:\Games\Game.exe",
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Blur, BackgroundTransparency = 50 },
+            Images = new MemberImageSource { Kind = MemberImageSourceKind.Single, Path = @"C:\Covers\game.png" },
+        };
+
+        Assert.True(MemberPresentationRules.IsAutoAppearance(iconTile));
+        Assert.True(MemberPresentationRules.IsAutoAppearance(imageTile));
+        Assert.True(MemberPresentationRules.IsAutoAppearance(folderTile));
+        Assert.False(MemberPresentationRules.IsAutoAppearance(customCoverTile));
+        Assert.False(MemberPresentationRules.IsAutoAppearance(folderTile with
+        {
+            Images = folderTile.Images with { AutoAppearance = false },
+        }));
     }
 }

@@ -100,7 +100,8 @@ public sealed partial class MainWindow
                     var frame = externalFrames.TryGetValue(member.Id, out var external)
                         ? await PrepareExternalPackagePreviewFrameAsync(external.Member, external.Frame, item.Bounds,
                             rasterScale, outputScale, token)
-                        : await LoadPackagePreviewFrameAsync(snapshot, member, item.Bounds, rasterScale, outputScale, token);
+                        : await LoadPackagePreviewFrameAsync(snapshot, member, item.Bounds, rasterScale, outputScale,
+                            theme == ElementTheme.Dark, token);
                     view = WallMemberVisualFactory.Create(member, frame, _metrics, rasterScale, settings.VisualStyle, interactive: false);
                 }
                 Place(view, item.Bounds);
@@ -160,7 +161,7 @@ public sealed partial class MainWindow
     }
 
     private Task<PuzzleFrame?> LoadPackagePreviewFrameAsync(WallPackageSnapshot snapshot, WallMember member,
-        DipRect bounds, double rasterScale, double outputScale, CancellationToken token)
+        DipRect bounds, double rasterScale, double outputScale, bool darkTheme, CancellationToken token)
     {
         var source = member.Images;
         var width = Math.Max(1, (int)Math.Ceiling(bounds.Width * rasterScale));
@@ -170,9 +171,11 @@ public sealed partial class MainWindow
         {
             // Keep the selected native frame as the geometry reference. Lower the
             // raster work after choosing the icon variant that the wall would show.
-            var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay);
-            var media = series.Frames[request.FrameIndex].Media;
-            var selected = series.Frames[series.SelectedFrame];
+            var frames = AutomaticIconSeriesRules.ActiveFrames(series, darkTheme);
+            var selectedIndex = AutomaticIconSeriesRules.ActiveSelectedFrame(series, darkTheme);
+            var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay, darkTheme);
+            var media = frames[request.FrameIndex].Media;
+            var selected = frames[selectedIndex];
             return _images.LoadPackagePreviewFrameAsync(snapshot, media, request.Width, request.Height, outputScale, blur, null,
                 new PixelSize(selected.Width, selected.Height), token);
         }

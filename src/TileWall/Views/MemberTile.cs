@@ -141,6 +141,12 @@ internal sealed class MemberTile
             AutomationProperties.SetName(HitOwner, displayName);
             AutomationProperties.SetHelpText(Root, targetTip ?? string.Empty);
         }
+        if (_view is { } puzzleView)
+        {
+            var helpText = targetTip ?? string.Empty;
+            foreach (var partButton in puzzleView.Children.OfType<Button>())
+                AutomationProperties.SetHelpText(partButton, helpText);
+        }
         HoverTip.Set(HitOwner, _targetSuppressed ? null : targetTip, hoverRegion: _preview, isTile: true);
         SetAvailability(enabled, blockedReason);
     }
@@ -171,6 +177,8 @@ internal sealed class MemberTile
             }
         }
         AutomationProperties.SetItemStatus(Root, enabled ? string.Empty : reason ?? string.Empty);
+        if (Toggle is not null)
+            AutomationProperties.SetHelpText(Root, enabled ? (_targetTip ?? string.Empty) : (reason ?? _targetTip ?? string.Empty));
     }
 
     internal void SetSelected(bool selected)
@@ -272,7 +280,7 @@ internal sealed class MemberTile
         else
         {
             var isPuzzle = member is PuzzleMember;
-            var interactive = _contentMode is MemberTileContentMode.Editor or MemberTileContentMode.Wall;
+            var interactive = _contentMode == MemberTileContentMode.Wall;
             var externalInteraction = _contentMode == MemberTileContentMode.Preview && !isPuzzle;
             var previewHover = _contentMode is MemberTileContentMode.Batch or MemberTileContentMode.Editor ||
                 _contentMode == MemberTileContentMode.Preview && isPuzzle;

@@ -61,12 +61,54 @@ public static class MemberPresentationRules
         };
     }
 
-    /// <summary>Apply the user's creation preference after resolving a new ordinary tile's image source.</summary>
-    internal static WallMember ApplyInitialTileBackground(WallMember member, WallSettings settings) =>
-        member is TileMember && member.Images.Kind == MemberImageSourceKind.Automatic
-            ? member with { Visual = member.Visual with
-                { BackgroundMode = settings.DefaultTileBackground, BackgroundColor = settings.DefaultTileBackgroundColor } }
-            : member;
+    /// <summary>Automatic appearance owns new ordinary tiles; Settings no longer overrides initial background.</summary>
+    internal static WallMember ApplyInitialTileBackground(WallMember member, WallSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(settings);
+        return member;
+    }
+
+    /// <summary>Whether an ordinary tile is currently managed by Automatic Appearance.</summary>
+    public static bool IsAutoAppearance(WallMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member is not TileMember) return false;
+        if (member.Images.AutoAppearance is { } explicitFlag) return explicitFlag;
+        if (member.Visual.BackgroundTransparency != 50 ||
+            member.Images.ResponsiveMode != ResponsiveAppearanceMode.Auto ||
+            member.Images.AppearanceVariants is { Count: > 0 })
+            return false;
+        if (member.Images.Kind == MemberImageSourceKind.Automatic)
+            return member.Visual.BackgroundMode == MemberBackgroundMode.Default &&
+                   member.Images.IconSource == IconSourcePreference.Auto &&
+                   member.Images.FollowedIcon?.Kind != FollowedIconKind.Executable;
+        if (member.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder)
+            return member.Visual.BackgroundMode == MemberBackgroundMode.Blur &&
+                   FollowsTargetPath(member);
+        return false;
+    }
+
+    private static bool FollowsTargetPath(WallMember member)
+    {
+        if (member.ResourceOrigin != MemberResourceOrigin.Local ||
+            string.IsNullOrWhiteSpace(member.Images.Path) ||
+            string.IsNullOrWhiteSpace(member.TargetInput) ||
+            !Path.IsPathFullyQualified(member.Images.Path) ||
+            !Path.IsPathFullyQualified(member.TargetInput))
+            return false;
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(member.TargetInput)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(member.Images.Path)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Bind a newly prepared icon; only an unmodified creation default may change its display policy.</summary>
     public static WallMember ApplyAutomaticImageDefaults(WallMember member, AutomaticIconSeries series,
@@ -94,17 +136,29 @@ public static class MemberPresentationRules
         if (visual.BackgroundMode == MemberBackgroundMode.Color && !IsColor(visual.BackgroundColor))
             return "VISUAL_COLOR";
         if (member.Images is not { } images || !Enum.IsDefined(images.Kind)) return "IMAGE_SOURCE";
+        if (!Enum.IsDefined(images.ResponsiveMode) || !Enum.IsDefined(images.IconSource)) return "IMAGE_SOURCE";
         // A shared managed album may be intentionally exported without any originals.
         var emptyPackageFolder = member.ResourceOrigin == MemberResourceOrigin.Package && images.Path is null;
         if ((images.Kind == MemberImageSourceKind.Folder && images.ManagedGallery is null && !emptyPackageFolder ||
             images.Kind == MemberImageSourceKind.Single && images.Media is null) && string.IsNullOrWhiteSpace(images.Path))
             return "IMAGE_SOURCE_PATH";
         if (images.Media is not null && images.Kind != MemberImageSourceKind.Single) return "IMAGE_SOURCE_MEDIA";
+        if (images.AppearanceVariants is { } variants)
+        {
+            foreach (var (key, variant) in variants)
+            {
+                if (string.IsNullOrWhiteSpace(key) || variant is null) return "IMAGE_SOURCE";
+                if (variant.BackgroundColor is not null && !IsColor(variant.BackgroundColor)) return "VISUAL_COLOR";
+                if ((variant.Path is not null || variant.Media is not null) && images.Kind != MemberImageSourceKind.Single)
+                    return "IMAGE_SOURCE_MEDIA";
+            }
+        }
         if (images.FollowedIcon is { } followed &&
             (images.Kind != MemberImageSourceKind.Automatic || member.ResourceOrigin != MemberResourceOrigin.Local ||
             images.IconSeries is null || !followed.IsValid())) return "FOLLOWED_ICON_SOURCE";
         if (!Enum.IsDefined(member.ResourceOrigin)) return "RESOURCE_ORIGIN";
-        if (images.Kind == MemberImageSourceKind.None && (images.Path is not null || images.Media is not null || images.ManagedGallery is not null || member.Carousel is not null))
+        if (images.Kind == MemberImageSourceKind.None && (images.Path is not null || images.Media is not null ||
+            images.ManagedGallery is not null || member.Carousel is not null))
             return "EMPTY_IMAGE_SOURCE";
         if (member.SourceShortcutPath is { Length: > 32768 } || member.TargetDisplayName is { Length: > 32768 }) return "ENTRY_PRESENTATION";
         if (member.ImageDisplay is not { } display || !Enum.IsDefined(display.Mode) ||

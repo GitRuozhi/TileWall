@@ -9,6 +9,10 @@ namespace TileWall.ApplicationModel;
 
 internal sealed partial class PuzzlePresentationCoordinator
 {
+    private const int MaxConcurrentRecentPreparations = 12;
+    private const int MaxRecentIconSourceChangedRetries = 2;
+    private static readonly TimeSpan RecentRetryDelay = TimeSpan.FromMilliseconds(120);
+
     private sealed class RecentPresentation(RecentWallItem item, (int Width, int Height) pixels)
     {
         public WallMember Source = item.Source;
@@ -23,7 +27,11 @@ internal sealed partial class PuzzlePresentationCoordinator
         public string? SourceVersion;
         public PreparedAutomaticIconSeries? PreparedSeries;
         public CancellationTokenSource? Request;
+        public MemberImagePlayback? AnimatedImage;
+        public bool FallbackToAutomatic;
         public bool Prepared;
+        public bool RetryPending;
+        public int IconSourceChangedRetries;
         public MemberTransitionEffect RequestedEffect;
         public MemberTransitionEffect Effect;
         public long FlipStarted;
@@ -33,12 +41,15 @@ internal sealed partial class PuzzlePresentationCoordinator
     private readonly Dictionary<string, RecentPresentation> _recentFrames = new(StringComparer.Ordinal);
     private IReadOnlyList<RecentWallItem> _recentItems = [];
     private double _recentScale;
+    private int _activeRecentPreparations;
 
     internal event Action<string, MemberTransition>? RecentFrameChanged;
 
     internal MemberTransition? RecentTransitionFor(string id, double scale)
     {
         if (!_recentFrames.TryGetValue(id, out var recent) || recent.Transition is not { } transition) return null;
+        if (_animationsEnabled && recent.AnimatedImage?.Current is { } animated)
+            return transition with { PreviousFrame = null, NextFrame = animated, Effect = MemberTransitionEffect.None, Progress = 1 };
         var frame = AutomaticDisplayVariantFor(recent.AutomaticVariants, scale, transition.NextFrame);
         return ReferenceEquals(frame, transition.NextFrame) ? transition : transition with { NextFrame = frame };
     }
@@ -85,6 +96,7 @@ internal sealed partial class PuzzlePresentationCoordinator
             }
 
             previous.Request?.Cancel();
+            StopAnimatedImage(previous);
             var next = new RecentPresentation(item, pixels);
             if (sameBinding)
             {
@@ -99,8 +111,10 @@ internal sealed partial class PuzzlePresentationCoordinator
             if (_recentFrames.Remove(id, out var removed))
             {
                 removed.Request?.Cancel();
+                StopAnimatedImage(removed);
                 ClearAutomaticDisplayVariants(removed.AutomaticVariants);
             }
+        RefreshAnimatedImages();
         UpdateAnimationClock();
         QueueCheck(false);
     }
@@ -134,6 +148,8 @@ internal sealed partial class PuzzlePresentationCoordinator
             {
                 recent.Request?.Cancel();
                 recent.Prepared = false;
+                recent.RetryPending = false;
+                recent.IconSourceChangedRetries = 0;
                 recent.Image = image;
                 recent.SourceVersion = version;
                 recent.RequestedEffect = ordinary is { Flipping: true } ? ordinary.Effect : MemberTransitionEffect.None;
@@ -153,7 +169,9 @@ internal sealed partial class PuzzlePresentationCoordinator
             if (ordinary is null || !ordinary.CurrentPrepared) return;
             recent.PreparedSeries ??= ordinary.PreparedAutomaticSeries;
         }
-        if (!recent.Prepared && recent.Request is null) TrackWork(PrepareRecentFrameAsync(recent, heldGalleryFrame));
+        if (!recent.Prepared && recent.Request is null && !recent.RetryPending &&
+            _activeRecentPreparations < MaxConcurrentRecentPreparations)
+            TrackWork(PrepareRecentFrameAsync(recent, heldGalleryFrame));
         if (recent.Transition is null) PublishRecentFrame(recent);
         if (recent.Prepared && (_activeDisplayScales.Count > 1 && _visibleMembers.Contains(source.Id) ||
             recent.AutomaticVariants.Count != 0))
@@ -168,6 +186,7 @@ internal sealed partial class PuzzlePresentationCoordinator
     {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         recent.Request = request;
+        _activeRecentPreparations++;
         try
         {
             var source = recent.Source;
@@ -175,12 +194,35 @@ internal sealed partial class PuzzlePresentationCoordinator
                 ? ResolveEntryPath?.Invoke(source) ?? source.SourceShortcutPath ?? source.TargetInput : null;
             var result = heldGalleryFrame is null
                 ? await _images.PrepareMemberDisplayFrameAsync(source, entry, recent.Pixels.Width,
-                    recent.Pixels.Height, recent.Image, recent.PreparedSeries, request.Token)
+                    recent.Pixels.Height, recent.Image, recent.PreparedSeries, request.Token, darkTheme: _themeDark)
                 : await _images.ReloadHeldOriginalFrameAsync(source, heldGalleryFrame, recent.Pixels.Width,
                     recent.Pixels.Height, request.Token);
+            if (recent.IsSeed && heldGalleryFrame is null &&
+                source.Images.Kind == MemberImageSourceKind.Single &&
+                result.Frame is null && result.Status != WallImageStatus.Cancelled &&
+                !request.IsCancellationRequested && !string.IsNullOrWhiteSpace(source.TargetInput))
+            {
+                // Corrupt or unsupported image files in a folder group fall back cleanly to their Windows file icon.
+                recent.FallbackToAutomatic = true;
+                var fallbackSource = source with { Images = new() { Kind = MemberImageSourceKind.Automatic } };
+                result = await _images.PrepareMemberDisplayFrameAsync(fallbackSource, source.TargetInput,
+                    recent.Pixels.Width, recent.Pixels.Height, null, null, request.Token, darkTheme: _themeDark);
+            }
             if (request.IsCancellationRequested || _stopping ||
                 !_recentFrames.TryGetValue(source.Id, out var current) || !ReferenceEquals(current, recent)) return;
+            if (result.Frame is null && result.Status == WallImageStatus.Invalid &&
+                string.Equals(result.Diagnostic, "IconSourceChanged", StringComparison.Ordinal) &&
+                recent.IconSourceChangedRetries < MaxRecentIconSourceChangedRetries)
+            {
+                recent.IconSourceChangedRetries++;
+                recent.RetryPending = true;
+                Trace($"RetryRecent member={source.Id} attempt={recent.IconSourceChangedRetries}/{MaxRecentIconSourceChangedRetries} " +
+                    $"demand={recent.Pixels.Width}x{recent.Pixels.Height} diagnostic={result.Diagnostic}");
+                ScheduleRecentRetry(recent);
+                return;
+            }
             recent.Prepared = true;
+            recent.IconSourceChangedRetries = 0;
             Trace($"PreparedRecent member={source.Id} status={result.Status} demand={recent.Pixels.Width}x{recent.Pixels.Height} " +
                 $"media={result.Frame?.AutomaticDisplayMedia?.Sha256} diagnostic={result.Diagnostic}");
             if (result.Frame is null && result.Status != WallImageStatus.None &&
@@ -199,6 +241,7 @@ internal sealed partial class PuzzlePresentationCoordinator
             recent.RequestedEffect = MemberTransitionEffect.None;
             recent.Frame = result.Frame;
             PublishRecentFrame(recent);
+            RefreshAnimatedImages();
             UpdateAnimationClock();
         }
         catch (OperationCanceledException) { }
@@ -210,8 +253,32 @@ internal sealed partial class PuzzlePresentationCoordinator
         finally
         {
             recent.Request = null;
-            if (_preparationAllowed) QueueCheck(false);
+            _activeRecentPreparations--;
+            if (_preparationAllowed && !_stopping && !_disposed) QueueCheck(false);
         }
+    }
+
+    private void ScheduleRecentRetry(RecentPresentation recent)
+    {
+        TrackWork(DelayRecentRetryAsync(recent, _lifetime.Token));
+    }
+
+    private async Task DelayRecentRetryAsync(RecentPresentation recent, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(RecentRetryDelay, token).ConfigureAwait(false);
+            if (_stopping || _disposed) return;
+            _dispatcher.TryEnqueue(() =>
+            {
+                if (_stopping || _disposed ||
+                    !_recentFrames.TryGetValue(recent.Source.Id, out var current) || !ReferenceEquals(current, recent))
+                    return;
+                recent.RetryPending = false;
+                if (_preparationAllowed) QueueCheck(false);
+            });
+        }
+        catch (OperationCanceledException) { }
     }
 
     private bool CanAnimateRecent(string id) => _preparationAllowed && _animationsEnabled &&

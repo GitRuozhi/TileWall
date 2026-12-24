@@ -65,8 +65,8 @@ internal sealed partial class IconSelector(params string[] glyphs) : StackPanel
                 {
                     button.Content = content;
                     button.MinWidth = 32; button.Padding = new Thickness(7);
+                    ActionIcon.SetTip(button, name);
                 }
-                ActionIcon.SetTip(button, name);
                 AutomationProperties.SetName(button, name);
             }
             else if (showLabels) ActionIcon.Set(button, name, glyphs[position]);

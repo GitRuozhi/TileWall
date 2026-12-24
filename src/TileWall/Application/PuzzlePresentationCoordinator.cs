@@ -56,12 +56,13 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     private sealed record CurrentFrameKey(MemberImageSource Source, MemberResourceOrigin Origin,
         string? Entry, string? Target, string? SourceShortcut, int Width, int Height, MemberImageDisplay Display,
         bool Blur, string? Image, string? SourceVersion, string? IconIdentity, AutomaticIconFrame? IconFrame,
-        AutomaticIconFrame? DisplayFrame);
+        AutomaticIconFrame? DisplayFrame, bool ThemeDark);
 
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<CurrentFrameKey, Task<PuzzleFrameResult>> _currentLoads = [];
     private readonly ConditionalWeakTable<PuzzleFrame, CurrentFrameKey> _frameKeys = new();
     private HashSet<string> _visibleMembers = new(StringComparer.Ordinal);
+    private bool _themeDark = true;
     private bool _preparationAllowed = true;
     private bool _presentedBefore;
     private readonly WallImageService _images;
@@ -132,6 +133,7 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
                 if (recent.Frame is not null) members++;
                 AddFrame(recent.Frame);
                 AddFrame(recent.PreviousFrame);
+                AddFrame(recent.AnimatedImage?.Current);
                 foreach (var variant in recent.AutomaticVariants.Values) AddFrame(variant.Frame);
             }
 
@@ -862,10 +864,10 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
             }
             var result = state.RuntimeAutomaticSeries is { } runtimeSeries
                 ? await _images.LoadPreparedAutomaticIconFrameAsync(MemberForRuntimeAutomaticSeries(state), runtimeSeries,
-                    state.SourceWidth, state.SourceHeight, token)
+                    state.SourceWidth, state.SourceHeight, token, darkTheme: _themeDark)
                 : state.PreparedAutomaticSeries is { } draftSeries
                 ? await _images.PrepareMemberDisplayFrameAsync(state.Member, null,
-                    state.SourceWidth, state.SourceHeight, null, draftSeries, token)
+                    state.SourceWidth, state.SourceHeight, null, draftSeries, token, darkTheme: _themeDark)
                 : await RequestFrameAsync(state, folder ? current : null, token);
             if (!Current(state, generation)) return;
             state.CurrentPrepared = true;
@@ -899,6 +901,47 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
             ResourceOrigin = MemberResourceOrigin.Local,
             Images = state.Member.Images with { IconSeries = prepared.Series },
         } : state.Member;
+
+    internal void SetThemeDark(bool dark)
+    {
+        if (_disposed || _stopping || _themeDark == dark) return;
+        _themeDark = dark;
+        var changed = false;
+        foreach (var state in _states.Values)
+        {
+            if (!HasThemeIconVariant(state.Member, state.PreparedAutomaticSeries?.Series)) continue;
+            StopAnimatedImage(state);
+            ClearAutomaticDisplayVariants(state.AutomaticVariants);
+            ResetFrameRequest(state, clearFrame: false);
+            changed = true;
+        }
+        foreach (var recent in _recentFrames.Values)
+        {
+            if (!HasThemeIconVariant(recent.Source, recent.PreparedSeries?.Series)) continue;
+            StopAnimatedImage(recent);
+            ClearAutomaticDisplayVariants(recent.AutomaticVariants);
+            recent.Request?.Cancel();
+            recent.Request = null;
+            recent.Prepared = false;
+            changed = true;
+        }
+        if (changed) QueueCheck(false);
+    }
+
+    private bool HasThemeIconVariant(WallMember member, AutomaticIconSeries? draftSeries)
+    {
+        if (!member.Images.IsResponsiveEnabled) return false;
+        if (member.Images.Kind == MemberImageSourceKind.Single)
+        {
+            var light = member.Images.GetVariant(AppearanceVariantKeys.Light);
+            return light?.Media is not null || !string.IsNullOrWhiteSpace(light?.Path);
+        }
+        if (member.Images.Kind != MemberImageSourceKind.Automatic) return false;
+        var series = member.Images.IconSeries ?? draftSeries;
+        if (series is null) return false;
+        if (series.LightFrames is { Count: > 0 }) return true;
+        return member.ResourceOrigin == MemberResourceOrigin.Local && _images.HasBundledLightVariant(series.Identity);
+    }
 
     internal void SetSystemRecycleBinIcon(IReadOnlySet<string> memberIds, PreparedAutomaticIconSeries? prepared)
     {
@@ -1095,17 +1138,23 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     private Task<PuzzleFrameResult> LoadAsync(State state, string path, CancellationToken token) =>
         RequestFrameAsync(state, path, token);
 
-    private static CurrentFrameKey FrameKeyFor(State state, string? image, string? entry)
+    private bool EffectiveThemeDark(WallMember member) => _themeDark || !member.Images.IsResponsiveEnabled;
+
+    private CurrentFrameKey FrameKeyFor(State state, string? image, string? entry)
     {
+        var effectiveDark = EffectiveThemeDark(state.Member);
         var boundAutomatic = state.Member.Images.Kind == MemberImageSourceKind.Automatic && state.Member.Images.IconSeries is not null;
         var series = boundAutomatic ? state.Member.Images.IconSeries : null;
+        var activeFrames = series is null ? null : AutomaticIconSeriesRules.ActiveFrames(series, effectiveDark);
         return new CurrentFrameKey(state.Member.Images with { IconSeries = null }, state.Member.ResourceOrigin, boundAutomatic ? null : entry,
             state.Member.Images.Kind == MemberImageSourceKind.Automatic ? state.Member.TargetInput : null,
             state.Member.Images.Kind == MemberImageSourceKind.Automatic ? state.Member.SourceShortcutPath : null,
             state.SourceWidth, state.SourceHeight, state.Member.ImageDisplay,
             state.Member.Visual.BackgroundMode == MemberBackgroundMode.Blur, image, state.SourceVersion,
-            series?.Identity, series is null ? null : series.Frames[series.SelectedFrame], series is null ? null :
-                series.Frames[AutomaticIconSeriesRules.SelectForDisplay(series, state.SourceWidth, state.SourceHeight, state.Member.ImageDisplay)]);
+            series?.Identity, activeFrames is null ? null : activeFrames[AutomaticIconSeriesRules.ActiveSelectedFrame(series!, effectiveDark)],
+            activeFrames is null ? null :
+                activeFrames[AutomaticIconSeriesRules.SelectForDisplay(series!, state.SourceWidth, state.SourceHeight, state.Member.ImageDisplay, effectiveDark)],
+            effectiveDark);
     }
 
     private async Task<PuzzleFrameResult> RequestFrameAsync(State state, string? image, CancellationToken token)
@@ -1125,14 +1174,14 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
             // Some native results explicitly prohibit cross-request reuse. Their
             // owning member still retains its display frame for the whole session.
             result = await _images.PrepareMemberDisplayFrameAsync(state.Member, entry,
-                state.SourceWidth, state.SourceHeight, image, null, token);
+                state.SourceWidth, state.SourceHeight, image, null, token, darkTheme: _themeDark);
         }
         else
         {
             if (!_currentLoads.TryGetValue(key, out var shared))
             {
                 shared = _images.PrepareMemberDisplayFrameAsync(state.Member, entry,
-                    state.SourceWidth, state.SourceHeight, image, null, _lifetime.Token);
+                    state.SourceWidth, state.SourceHeight, image, null, _lifetime.Token, darkTheme: _themeDark);
                 _currentLoads.Add(key, shared);
                 TrackWork(shared);
                 var producer = shared;
@@ -1305,6 +1354,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     private static uint RandomIndex() => (uint)Random.Shared.Next();
     private static bool SameSource(MemberImageSource left, MemberImageSource right) => left.Kind == right.Kind &&
         StringComparer.OrdinalIgnoreCase.Equals(left.Path, right.Path) && left.Media == right.Media &&
+        left.ResponsiveMode == right.ResponsiveMode && left.IconSource == right.IconSource &&
+        MemberImageSource.VariantsEqual(left.AppearanceVariants, right.AppearanceVariants) &&
         left.ManagedGallery == right.ManagedGallery && AutomaticIconSeriesRules.SameSelectedFrame(left.IconSeries, right.IconSeries);
     private void Trace(string message)
     {
@@ -1321,7 +1372,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
     }
 
     internal bool HasPendingPresentationWork => _work.Any(task => !task.IsCompleted) ||
-        _states.Values.Any(state => state.AnimatedImage?.HasPendingRead == true);
+        _states.Values.Any(state => state.AnimatedImage?.HasPendingRead == true) ||
+        _recentFrames.Values.Any(recent => recent.AnimatedImage?.HasPendingRead == true);
 
     private void TrackWork(Task task)
     {
@@ -1351,7 +1403,11 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         _animationTimer.Stop();
         _animationClockRunning = false;
         _lifetime.Cancel();
-        foreach (var recent in _recentFrames.Values) ClearAutomaticDisplayVariants(recent.AutomaticVariants);
+        foreach (var recent in _recentFrames.Values)
+        {
+            StopAnimatedImage(recent);
+            ClearAutomaticDisplayVariants(recent.AutomaticVariants);
+        }
         _recentFrames.Clear();
         foreach (var state in _states.Values) ReleaseFrames(state);
         _automaticWave.Clear();

@@ -16,14 +16,15 @@ internal static class ActionIcon
     internal const string Save = "\uE74E", Cancel = "\uE711", Browse = "\uE8B7", Reset = "\uE777",
         Register = "\uE710", Link = "\uE71B", Settings = "\uE713", Import = "\uE8B5",
         Edit = "\uE70F", Undo = "\uE7A7", Redo = "\uE7A6", Add = "\uE710", Remove = "\uE738",
-        Delete = "\uE74D", Previous = "\uE76B", Next = "\uE76C", Refresh = "\uE72C",
+        Delete = "\uE74D", Unpin = "\uE77A", Manage = "\uE90F", Previous = "\uE76B", Next = "\uE76C", Refresh = "\uE72C",
         OpenFile = "\uE8E5", Folder = "\uE8B7", Picture = "\uE8B9", Confirm = "\uE73E",
         PresetSmall = "\uE743", PresetMedium = "\uE744", PresetWide = "\uE745", PresetLarge = "\uE747", Tiles = "\uECA5",
         Fit = "\uE799", Fill = "\uE9A6", Original = "\uE91B", Custom = "\uE932",
         Photo2 = "\uEB9F", GallerySet = "\uF5ED", Checkbox = "\uE739", CheckedBox = "\uE73A",
         OpenFolderHorizontal = "\uED25", Share = "\uE72D", Search = "\uE721",
         ImportAllMirrored = "\uEA53", PreviousItem = "\uE892", NextItem = "\uE893",
-        BackgroundBlur = "\uED5B", Color = "\uE790", Draw = "\uEC87", Erase = "\uE75C", Clock = "\uE121", Calendar = "\uE787";
+        BackgroundBlur = "\uED5B", Color = "\uE790", Draw = "\uEC87", Erase = "\uE75C", Clock = "\uE121", Calendar = "\uE787",
+        SortUp = "\uE74A", SortDown = "\uE74B", AppIcon = "\uECAA";
 
     internal static FontIcon Glyph(string glyph, double size = 16) => new()
     {
@@ -43,7 +44,6 @@ internal static class ActionIcon
     {
         button.Content = Label(text, glyph);
         AutomationProperties.SetName(button, text);
-        SetTip(button, text);
     }
 
     internal static void SetIcon(ButtonBase button, string text, string glyph, string? overlayGlyph = null)

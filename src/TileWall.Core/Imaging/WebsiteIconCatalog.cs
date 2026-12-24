@@ -9,7 +9,7 @@ internal readonly record struct WebsiteIconAsset(
     int Width,
     int Height);
 
-internal readonly record struct WebsiteIconMatch(string Id, WebsiteIconAsset Default);
+internal readonly record struct WebsiteIconMatch(string Id, WebsiteIconAsset Default, WebsiteIconAsset? Light = null);
 
 /// <summary>
 /// Maps explicit HTTP(S) host names to the finite set of website assets shipped with TileWall.
@@ -39,8 +39,15 @@ internal static partial class WebsiteIconCatalog
               uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
             return false;
 
-        if (!TryNormalizeHost(uri.IdnHost, out var host)) return false;
-        return ByHost.TryGetValue(host, out match);
+        return TryGetByHost(uri.IdnHost, out match);
+    }
+
+    /// <summary>Returns the match for an explicit host name after canonical ASCII normalization.</summary>
+    internal static bool TryGetByHost(string? host, out WebsiteIconMatch match)
+    {
+        match = default;
+        if (!TryNormalizeHost(host, out var normalized)) return false;
+        return ByHost.TryGetValue(normalized, out match);
     }
 
     /// <summary>Canonicalizes a DNS host for exact lookup, including IDN and one root dot.</summary>

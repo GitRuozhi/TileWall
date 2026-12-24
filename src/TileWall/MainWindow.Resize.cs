@@ -271,10 +271,12 @@ public sealed partial class MainWindow
             // fullscreen must fit the user's requested target, and therefore never grows it.
             if (_resizeProposal is null && !source.Settings.FullScreen)
             {
-                for (var c = columns; c <= Math.Min(budget.MaxColumns, source.Columns); c++)
+                var maxColumns = Math.Min(budget.MaxColumns, Math.Max(source.Columns, columns));
+                var maxRows = Math.Min(budget.MaxRows, Math.Max(source.Rows, rows));
+                for (var c = columns; c <= maxColumns; c++)
                 {
                     var found = false;
-                    for (var r = rows; r <= Math.Min(budget.MaxRows, source.Rows); r++)
+                    for (var r = rows; r <= maxRows; r++)
                     {
                         var candidate = CachedResizeFit(source, requested, c, r);
                         if (candidate.Proposal is null) continue;

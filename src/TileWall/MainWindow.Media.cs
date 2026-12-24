@@ -21,6 +21,8 @@ public sealed partial class MainWindow
     {
         var references = document.EnumerateAllMembers().SelectMany(member =>
                 (member.Images.IconSeries?.Frames.Select(frame => frame.Media) ?? [])
+                .Concat(member.Images.IconSeries?.LightFrames?.Select(frame => frame.Media) ?? [])
+                .Concat(member.Images.VariantMedia())
                 .Append(member.Images.Media).OfType<ManagedMediaReference>())
             .Append(document.Settings.BackgroundMedia).OfType<ManagedMediaReference>()
             .GroupBy(reference => reference.Sha256, StringComparer.Ordinal).ToDictionary(group => group.Key, group =>
@@ -41,25 +43,47 @@ public sealed partial class MainWindow
 
     // Move actions preserve member dimensions, image sources and background settings.
     // Legacy sources without a bound original must still go through formal preparation.
+    private static bool MemberNeedsSingleMedia(WallMember member) =>
+        member.Images.Kind == MemberImageSourceKind.Single &&
+        (member.Images.Media is null ||
+         member.Images.AppearanceVariants?.Values.Any(v => v?.Path is not null && v.Media is null) == true);
+
     private static bool DropNeedsMediaPreparation(WallDocument document) =>
         document.Settings.BackgroundMode == WallBackgroundMode.Custom && document.Settings.BackgroundMedia is null ||
-        document.EnumerateAllMembers().Any(member => member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null);
+        document.EnumerateAllMembers().Any(MemberNeedsSingleMedia);
 
     private async Task<(WallProposal Proposal, IReadOnlyList<PreparedMediaAsset> Assets)> PrepareFormalMediaAsync(
         WallProposal proposal, IReadOnlyList<EntryChange>? changes, double scale, bool useWelcomeIconDefaults = false)
     {
         var document = proposal.Document;
         var pending = document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
-            .Where(member => member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is null).ToArray();
+            .Where(MemberNeedsSingleMedia).ToArray();
         var background = document.Settings.BackgroundMode == WallBackgroundMode.Custom && document.Settings.BackgroundMedia is null;
         var assets = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
         var images = new Dictionary<string, MemberImageSource>(StringComparer.Ordinal);
         var welcomeDisplays = new Dictionary<string, MemberImageDisplay>(StringComparer.Ordinal);
         foreach (var member in pending)
         {
-            var asset = await _images.PrepareMediaAsync(member.Images.Path ?? throw new IOException("Missing image source."));
-            assets.TryAdd(asset.Reference.Sha256, asset);
-            images.Add(member.Id, member.Images with { Media = asset.Reference });
+            var updated = member.Images;
+            if (updated.Media is null)
+            {
+                var asset = await _images.PrepareMediaAsync(updated.Path ?? throw new IOException("Missing image source."));
+                assets.TryAdd(asset.Reference.Sha256, asset);
+                updated = updated with { Media = asset.Reference };
+            }
+            if (updated.AppearanceVariants is { Count: > 0 } variants)
+            {
+                foreach (var (key, variant) in variants.ToArray())
+                {
+                    if (variant?.Path is not null && variant.Media is null)
+                    {
+                        var variantAsset = await _images.PrepareMediaAsync(variant.Path);
+                        assets.TryAdd(variantAsset.Reference.Sha256, variantAsset);
+                        updated = updated.WithVariant(key, variant with { Media = variantAsset.Reference });
+                    }
+                }
+            }
+            images.Add(member.Id, updated);
         }
         var previous = Document.EnumerateAllMembers().ToDictionary(member => member.Id, StringComparer.Ordinal);
         foreach (var member in document.EnumerateAllMembers().Where(member =>

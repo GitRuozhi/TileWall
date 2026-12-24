@@ -28,8 +28,9 @@ public sealed partial class WallImageService : IDisposable
     private readonly ILnkFileService _links;
     private readonly ImageFrameDecoder _decoder = new();
     private readonly PeIconResourceReader _peReader = new();
-    private readonly SemaphoreSlim _slots = new(2, 2);
-    private readonly SemaphoreSlim _automaticSlots = new(2, 2);
+    private static readonly int WorkerConcurrency = Math.Clamp(Environment.ProcessorCount / 2, 4, 8);
+    private readonly SemaphoreSlim _slots = new(WorkerConcurrency, WorkerConcurrency);
+    private readonly SemaphoreSlim _automaticSlots = new(WorkerConcurrency, WorkerConcurrency);
     private readonly object _cacheLock = new();
     private readonly Dictionary<string, LinkedListNode<CacheItem>> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<CacheItem> _lru = new();

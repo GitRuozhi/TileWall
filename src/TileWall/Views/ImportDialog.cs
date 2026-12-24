@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using TileWall.ApplicationModel;
 using TileWall.Core.Application;
 using TileWall.Core.Entries;
@@ -342,9 +343,25 @@ internal sealed class ImportDialog : IWallDialogSession
         try { await OwnedDialogWindow.ShowAsync(_dialog); }
         finally
         {
-            StopRequests(); await DrainOperationsAsync(); ClosePreviewSource();
+            StopRequests(); await DrainOperationsAsync(includePreview: false); ClosePreviewSource();
+            var remainingPreview = _previewOperations.Where(task => !task.IsCompleted).ToArray();
             _pendingOperations.Clear(); _previewOperations.Clear(); _previewLoad = Task.CompletedTask;
-            _previewShellSlots.Dispose(); _packageMediaSlots.Dispose(); _lifetime.Dispose();
+            if (remainingPreview.Length == 0)
+            {
+                _previewShellSlots.Dispose(); _packageMediaSlots.Dispose(); _lifetime.Dispose();
+            }
+            else
+            {
+                var shellSlots = _previewShellSlots;
+                var packageSlots = _packageMediaSlots;
+                var lifetime = _lifetime;
+                _ = Task.WhenAll(remainingPreview).ContinueWith(static (completed, state) =>
+                {
+                    _ = completed.Exception;
+                    var (s, p, l) = ((SemaphoreSlim, SemaphoreSlim, CancellationTokenSource))state!;
+                    s.Dispose(); p.Dispose(); l.Dispose();
+                }, (shellSlots, packageSlots, lifetime), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
         }
     }
 
@@ -421,10 +438,10 @@ internal sealed class ImportDialog : IWallDialogSession
             request.Token.ThrowIfCancellationRequested();
             if (kind == ImportPageSourceKind.WallPackage && _packagePath is null) return;
             var readTiming = Environment.GetEnvironmentVariable("TILEWALL_PERF") == "1" ? Stopwatch.StartNew() : null;
-            var context = _context is { } cached && _contextCurrent(cached) ? cached : await _readContext(request.Token);
+            var context = _context is { } cached && _contextCurrent(cached) ? cached : await DetachOnCancelAsync(_readContext(request.Token), request.Token);
             var contextMs = readTiming?.Elapsed.TotalMilliseconds ?? 0;
             readTiming?.Restart();
-            var source = await _readSource(kind, _packagePath, request.Token);
+            var source = await DetachOnCancelAsync(_readSource(kind, _packagePath, request.Token), request.Token);
             if (readTiming is not null)
                 _images.TraceImageWork(FormattableString.Invariant($"source-read:{kind}:contextMs={contextMs:F3}:sourceMs={readTiming.Elapsed.TotalMilliseconds:F3}"));
             if (!IsCurrent(epoch, request.Token)) return;
@@ -589,7 +606,7 @@ internal sealed class ImportDialog : IWallDialogSession
         try
         {
             await Task.Yield(); request.Token.ThrowIfCancellationRequested();
-            var result = await _prepare(context, source, projection, request.Token);
+            var result = await DetachOnCancelAsync(_prepare(context, source, projection, request.Token), request.Token);
             if (!IsCurrent(sourceEpoch, request.Token) || epoch != _preparationEpoch || !ReferenceEquals(source, _sourceData)) return;
             if (!_contextCurrent(result.Context)) { ShowSourceChanged(); return; }
             _context = result.Context; _sourceData = result.Source; Reproject(prepare: false);
@@ -1413,7 +1430,10 @@ internal sealed class ImportDialog : IWallDialogSession
         var input = descriptor.SourceCandidate.Member.SourceShortcutPath ?? descriptor.SourceCandidate.Member.TargetInput;
         if (input is null) return;
         row.ShellPreviewKey = descriptor.WorkKey;
-        Track(ShowPreviewShellFrameAsync(row, descriptor, input, request.Token));
+        var task = ShowPreviewShellFrameAsync(row, descriptor, input, request.Token);
+        _previewOperations.RemoveWhere(operation => operation.IsCompleted);
+        _previewOperations.Add(task);
+        Track(task);
     }
 
     private async Task ShowPreviewShellFrameAsync(CandidateRow row, PreviewImageDescriptor descriptor, string input, CancellationToken token)
@@ -1424,7 +1444,7 @@ internal sealed class ImportDialog : IWallDialogSession
             try
             {
                 if (!CanShow()) return;
-                var result = await _images.LoadImportPreviewShellFrameAsync(row.Member, input, descriptor.Width, descriptor.Height, token);
+                var result = await DetachOnCancelAsync(_images.LoadImportPreviewShellFrameAsync(row.Member, input, descriptor.Width, descriptor.Height, token), token);
                 if (result.Frame is not { } frame || !CanShow()) return;
                 row.Tile.SetFrame(frame);
                 row.ShowingShellPreview = true;
@@ -1510,7 +1530,7 @@ internal sealed class ImportDialog : IWallDialogSession
         var automaticCachePath = descriptor.Source.Package is null && member.Images.Kind == MemberImageSourceKind.Automatic
             ? AutomaticFrameValidationPath(candidate) : null;
         if (member.Images.Kind == MemberImageSourceKind.Folder && member.Images.ManagedGallery is null &&
-            await Task.Run(() => WallImageService.IsGalleryDirectoryMissing(member.Images.Path, token), token))
+            await RunDetachablePreviewCheckAsync(() => WallImageService.IsGalleryDirectoryMissing(member.Images.Path, token), token))
         {
             token.ThrowIfCancellationRequested();
             if (!IsCurrentPreviewImageWork(work)) throw new OperationCanceledException(token);
@@ -1570,9 +1590,10 @@ internal sealed class ImportDialog : IWallDialogSession
                 try
                 {
                     work.Stage = "package-open";
-                    var batch = await packageSource.OpenAsync();
+                    var batch = await DetachPackageReadAsync(packageSource, () => packageSource.OpenAsync(), token);
                     work.Stage = "package-media-read";
                     await packageSource.ReadGate.WaitAsync(token);
+                    var gateOwned = true;
                     TileWall.Core.Storage.PreparedMediaAsset asset;
                     PixelSize? referenceSize = null;
                     MemberImageDisplay? packageDisplay = member.ImageDisplay;
@@ -1581,17 +1602,33 @@ internal sealed class ImportDialog : IWallDialogSession
                         if (member.Images.IconSeries is { } series)
                         {
                             var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay);
-                            asset = (await batch.PrepareMediaAsync([series.Frames[request.FrameIndex].Media], token: token)).Single();
+                            var mediaRef = series.Frames[request.FrameIndex].Media;
+                            gateOwned = false;
+                            asset = (await DetachPackageReadAsync(packageSource,
+                                () => batch.PrepareMediaAsync([mediaRef], token: token),
+                                token, releaseGate: packageSource.ReadGate)).Single();
                             packageWidth = request.Width; packageHeight = request.Height;
                             var reference = series.Frames[series.SelectedFrame];
                             referenceSize = new(reference.Width, reference.Height);
                             packageDisplay = null;
                         }
-                        else asset = member.Images.ManagedGallery is { } gallery
-                            ? await batch.ReadGalleryImageAsync(gallery.ContentId, token)
-                            : (await batch.PrepareMediaAsync([member.Images.Media!], token: token)).Single();
+                        else if (member.Images.ManagedGallery is { } gallery)
+                        {
+                            gateOwned = false;
+                            asset = await DetachPackageReadAsync(packageSource,
+                                () => batch.ReadGalleryImageAsync(gallery.ContentId, token),
+                                token, releaseGate: packageSource.ReadGate);
+                        }
+                        else
+                        {
+                            var mediaRef = member.Images.Media!;
+                            gateOwned = false;
+                            asset = (await DetachPackageReadAsync(packageSource,
+                                () => batch.PrepareMediaAsync([mediaRef], token: token),
+                                token, releaseGate: packageSource.ReadGate)).Single();
+                        }
                     }
-                    finally { packageSource.ReadGate.Release(); }
+                    finally { if (gateOwned) packageSource.ReadGate.Release(); }
                     result = await _images.LoadPackageFrameAsync(asset, packageWidth, packageHeight,
                         member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token, packageDisplay, referenceSize);
                 }
@@ -1602,7 +1639,7 @@ internal sealed class ImportDialog : IWallDialogSession
                 // The image service applies CustomScale once and returns the Q1 display plane.
                 work.Stage = "automatic-icon-load";
                 if (work.DetailTraceEnabled) work.FirstIconStartedAt = Stopwatch.GetTimestamp();
-                result = await _loadIcon(candidate with { Member = member }, width, height, token);
+                result = await DetachOnCancelAsync(_loadIcon(candidate with { Member = member }, width, height, token), token);
                 if (work.DetailTraceEnabled)
                 {
                     work.FirstIconElapsedMs = Stopwatch.GetElapsedTime(work.FirstIconStartedAt).TotalMilliseconds;
@@ -1945,8 +1982,15 @@ internal sealed class ImportDialog : IWallDialogSession
         var path = export ? _exportPath : _packagePath;
         _path.Text = pathEnabled ? path is null ? ProductStrings.Get(export ? "Import.Path.ExportEmpty" : "Import.Path.Empty") : export ? path : Path.GetFileName(path)
             : ProductStrings.Get("Import.Path.System");
-        ActionIcon.SetTip(_path, pathEnabled ? path : ProductStrings.Get("Import.Path.System"));
-        AutomationProperties.SetHelpText(_path, pathEnabled ? path ?? "" : ProductStrings.Get("Import.Path.System"));
+        var pathTip = !pathEnabled
+            ? ProductStrings.Get("Import.Path.SystemHint")
+            : export
+                ? ProductStrings.Get("Import.Path.ExportHint")
+                : path is not null
+                    ? $"{ProductStrings.Get("Import.Path.PackageHint")}\n{path}"
+                    : ProductStrings.Get("Import.Path.PackageHint");
+        ActionIcon.SetTip(_path, pathTip);
+        AutomationProperties.SetHelpText(_path, pathTip);
         _autoFilter.IsEnabled = !Attributed;
         _recognizeGroups.IsEnabled = !Attributed && SourceKind != ImportPageSourceKind.SystemFeatures;
         _small.IsEnabled = _medium.IsEnabled = !Attributed && (_sourceData?.Candidates.Any(candidate => !candidate.HasRecordedSize) ?? true);
@@ -2122,15 +2166,81 @@ internal sealed class ImportDialog : IWallDialogSession
         _readsSuspended = true;
         OwnedDialogWindow.CancelConfirmation(_dialog);
         CancelPicker(); _catalogRequest?.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview();
-        await _addTask; await DrainOperationsAsync();
+        await _addTask; await DrainOperationsAsync(includePreview: false);
     }
-    private async Task DrainOperationsAsync()
+    private async Task DrainOperationsAsync(bool includePreview = true)
     {
         while (true)
         {
-            var pending = _pendingOperations.Where(task => !task.IsCompleted).ToArray();
+            var pending = _pendingOperations
+                .Where(task => !task.IsCompleted && (includePreview || !_previewOperations.Contains(task)))
+                .ToArray();
             if (pending.Length == 0) return;
             try { await Task.WhenAll(pending); } catch (OperationCanceledException) { }
+        }
+    }
+
+    private static async Task<T> DetachOnCancelAsync<T>(Task<T> task, CancellationToken token)
+    {
+        try
+        {
+            return await task.WaitAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            _ = task.ContinueWith(static completed => _ = completed.Exception,
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw;
+        }
+    }
+
+    private static async Task<bool> RunDetachablePreviewCheckAsync(Func<bool> check, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var work = Task.Run(() =>
+        {
+            try { return (Value: check(), Exception: (ExceptionDispatchInfo?)null); }
+            catch (Exception ex) { return (Value: false, Exception: ExceptionDispatchInfo.Capture(ex)); }
+        });
+        var outcome = await work.WaitAsync(token);
+        token.ThrowIfCancellationRequested();
+        outcome.Exception?.Throw();
+        return outcome.Value;
+    }
+
+    private static async Task<T> DetachPackageReadAsync<T>(PackagePreviewSource packageSource, Func<Task<T>> start,
+        CancellationToken token, SemaphoreSlim? releaseGate = null)
+    {
+        packageSource.Enter();
+        Task<T> task;
+        try
+        {
+            task = start();
+        }
+        catch
+        {
+            releaseGate?.Release();
+            packageSource.Release();
+            throw;
+        }
+        try
+        {
+            var result = await task.WaitAsync(token);
+            releaseGate?.Release();
+            packageSource.Release();
+            return result;
+        }
+        catch
+        {
+            _ = task.ContinueWith(static (completed, state) =>
+            {
+                _ = completed.Exception;
+                var (source, gate) = ((PackagePreviewSource, SemaphoreSlim?))state!;
+                gate?.Release();
+                source.Release();
+            }, (packageSource, releaseGate), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw;
         }
     }
     public void Close() => RequestDismiss();
@@ -2308,25 +2418,59 @@ internal sealed class ImportDialog : IWallDialogSession
 
     private sealed class PackagePreviewSource(WallPackageReader reader, WallPackagePreview preview, CancellationToken parent)
     {
+        private readonly object _gate = new();
         private readonly CancellationTokenSource _lifetime = CancellationTokenSource.CreateLinkedTokenSource(parent);
         private Task<WallPackageImport>? _import;
         private int _users;
         private bool _retired, _disposed;
         internal SemaphoreSlim ReadGate { get; } = new(1, 1);
-        internal void Enter() => _users++;
+        internal void Enter() { lock (_gate) _users++; }
         internal Task<WallPackageImport> OpenAsync()
         {
-            if (_import is { IsFaulted: true } or { IsCanceled: true }) _import = null;
-            return _import ??= reader.OpenImportAsync(preview, _lifetime.Token);
+            lock (_gate)
+            {
+                if (_import is { IsFaulted: true } or { IsCanceled: true }) _import = null;
+                return _import ??= reader.OpenImportAsync(preview, _lifetime.Token);
+            }
         }
-        internal void Release() { _users--; TryDispose(); }
-        internal void Retire() { _retired = true; _lifetime.Cancel(); TryDispose(); }
-        private void TryDispose()
+        internal void Release()
         {
+            WallPackageImport? toDispose = null;
+            var disposeHandles = false;
+            lock (_gate)
+            {
+                _users--;
+                TryPrepareDisposeLocked(out toDispose, out disposeHandles);
+            }
+            FinishDispose(toDispose, disposeHandles);
+        }
+        internal void Retire()
+        {
+            WallPackageImport? toDispose = null;
+            var disposeHandles = false;
+            lock (_gate)
+            {
+                _retired = true;
+                _lifetime.Cancel();
+                TryPrepareDisposeLocked(out toDispose, out disposeHandles);
+            }
+            FinishDispose(toDispose, disposeHandles);
+        }
+        private void TryPrepareDisposeLocked(out WallPackageImport? toDispose, out bool disposeHandles)
+        {
+            toDispose = null;
+            disposeHandles = false;
             if (!_retired || _users != 0 || _disposed) return;
             _disposed = true;
-            if (_import?.IsCompletedSuccessfully == true) _import.Result.Dispose();
-            ReadGate.Dispose(); _lifetime.Dispose();
+            if (_import?.IsCompletedSuccessfully == true) toDispose = _import.Result;
+            disposeHandles = true;
+        }
+        private void FinishDispose(WallPackageImport? toDispose, bool disposeHandles)
+        {
+            toDispose?.Dispose();
+            if (!disposeHandles) return;
+            ReadGate.Dispose();
+            _lifetime.Dispose();
         }
     }
     private static void Id(DependencyObject element, string id) => AutomationProperties.SetAutomationId(element, "import-" + id);

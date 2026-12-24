@@ -72,7 +72,8 @@ public sealed partial class WallImageService
             return new(null, WallImageStatus.None);
         try
         {
-            using var sourceRead = await Task.Run(() => OpenManagedGalleryRead(member.Images, frame.CanonicalPath), token);
+            using var sourceRead = await RunDetachableAsync(_ => OpenManagedGalleryRead(member.Images, frame.CanonicalPath),
+                token, onAbandoned: static read => read?.Dispose());
             var budget = new PuzzleDecodeBudget(MemberImagePurpose.Content, width, height,
                 member.ImageDisplay.Mode == ImageDisplayMode.Original, int.MaxValue, 512,
                 member.Visual.BackgroundMode == MemberBackgroundMode.Blur) { Display = member.ImageDisplay };
@@ -96,7 +97,7 @@ public sealed partial class WallImageService
         var demand = ImageDecodeSizing.DisplayDemand(source.SourceWidth, source.SourceHeight, width, height, display);
         var size = (Width: Math.Min(source.Width, demand.Width), Height: Math.Min(source.Height, demand.Height));
         if (size.Width >= source.Width && size.Height >= source.Height) return source;
-        var key = await Task.Run(() => "automatic-display-v1:" +
+        var key = await RunDetachableAsync(_ => "automatic-display-v1:" +
             Convert.ToHexString(SHA256.HashData(source.BgraPremultiplied.Span)) + $":{size.Width}x{size.Height}", token);
         DecodedImageFrame WithSource(DecodedImageFrame plane) => plane with
         {
@@ -125,6 +126,7 @@ public sealed partial class WallImageService
                     TrackCacheWork(production);
                     _ = production.ContinueWith(completed =>
                     {
+                        _ = completed.Exception;
                         lock (_workGate)
                             if (_displayPrepared.TryGetValue(key, out var current) && ReferenceEquals(current, completed))
                                 _displayPrepared.Remove(key);
@@ -158,7 +160,7 @@ public sealed partial class WallImageService
         return StartImageRequest(token => EnsureFrameBlurCoreAsync(frame, token), ct, frame);
     }
 
-    private static async Task<PuzzleFrame> EnsureFrameBlurCoreAsync(PuzzleFrame frame, CancellationToken ct)
+    private async Task<PuzzleFrame> EnsureFrameBlurCoreAsync(PuzzleFrame frame, CancellationToken ct)
     {
         if (frame.BlurredUnderfill is not null) return frame;
         ct.ThrowIfCancellationRequested();
@@ -169,7 +171,7 @@ public sealed partial class WallImageService
         using (var stream = bitmap.PixelBuffer.AsStream()) stream.ReadExactly(pixels);
         var source = new DecodedImageFrame(frame.CanonicalPath, frame.SourceBytes, frame.LastWriteUtc,
             checked((int)frame.SourcePixels.Width), checked((int)frame.SourcePixels.Height), width, height, pixels);
-        var blur = await Task.Run(() => LowResolutionBlur.Apply(BlurInput(source)), ct);
+        var blur = await RunDetachableAsync(_ => LowResolutionBlur.Apply(BlurInput(source)), ct);
         ct.ThrowIfCancellationRequested();
         return frame with { BlurredUnderfill = MakeBitmap(blur), BlurDecodedPixels = new PixelSize(blur.Width, blur.Height) };
     }

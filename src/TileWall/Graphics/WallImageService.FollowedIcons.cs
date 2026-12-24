@@ -27,7 +27,8 @@ public sealed partial class WallImageService
             if (source.Kind == FollowedIconKind.Package)
             {
                 var registration = PackageRegistrationStamp(source.Source);
-                return registration is null or "package-registration-unavailable" ? null : ObservationHash(registration);
+                return registration is null or "package-registration-unavailable"
+                    ? null : ObservationHash(registration + "|theme-dual-v2");
             }
             var paths = IconDependencyPaths(source).Distinct(StringComparer.OrdinalIgnoreCase);
             var stamps = paths.Select(PeIconResourceReader.ResourceFileStamp);
@@ -48,6 +49,45 @@ public sealed partial class WallImageService
         if (!IsFollowObservationCurrent(observed)) return false;
         var rechecked = ResolveFollowedIconSource(observed);
         return rechecked == observed && IsFollowObservationCurrent(observed);
+    }
+
+    internal string? ResolvePreferredShortcutIconSource(WallMember member, string? entryOrTarget)
+    {
+        var entry = NormalizePath(entryOrTarget);
+        var source = NormalizePath(member.SourceShortcutPath);
+        if (entry is null || source is null ||
+            string.Equals(entry, source, StringComparison.OrdinalIgnoreCase) ||
+            source.StartsWith(@"\\", StringComparison.Ordinal) ||
+            !IsShortcut(entry) || !IsShortcut(source) ||
+            !string.Equals(Path.GetExtension(entry), Path.GetExtension(source), StringComparison.OrdinalIgnoreCase))
+            return entryOrTarget;
+        try
+        {
+            if (!File.Exists(entry) || !File.Exists(source)) return entryOrTarget;
+            _ = PeIconResourceReader.ResourceFileStamp(source);
+            if (Path.GetExtension(entry).Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                var managed = _links.Read(entry);
+                var live = _links.Read(source);
+                if (string.IsNullOrWhiteSpace(managed.TargetPath) || string.IsNullOrWhiteSpace(live.TargetPath))
+                    return entryOrTarget;
+                if (!string.Equals(NormalizePath(managed.TargetPath), NormalizePath(live.TargetPath), StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(managed.Arguments ?? string.Empty, live.Arguments ?? string.Empty, StringComparison.Ordinal))
+                    return entryOrTarget;
+                return source;
+            }
+            if (Path.GetExtension(entry).Equals(".url", StringComparison.OrdinalIgnoreCase))
+            {
+                var managedUrl = UrlShortcut.ReadUrlLine(File.ReadAllBytes(entry));
+                var liveUrl = UrlShortcut.ReadUrlLine(File.ReadAllBytes(source));
+                if (!string.IsNullOrWhiteSpace(managedUrl) &&
+                    string.Equals(managedUrl, liveUrl, StringComparison.OrdinalIgnoreCase))
+                    return source;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or COMException or NotSupportedException or InvalidDataException)
+        { }
+        return entryOrTarget;
     }
 
     private FollowedIconSource? VerifySelectedFollowedSource(WallMember member, string? entry,
@@ -124,15 +164,59 @@ public sealed partial class WallImageService
     internal Task<PreparedAutomaticIconSeries?> RefreshFollowedIconSeriesAsync(WallMember member,
         FollowedIconSource source, int width, int height, CancellationToken token) =>
         StartImageRequest<PreparedAutomaticIconSeries?>(ct =>
-            Task.Run(() => PrepareFollowedIconAsync(member, source, width, height, ct), ct), token, null);
+            RunDetachableAsync(inner => PrepareFollowedIconAsync(member, source, width, height, inner), ct), token, null);
+
+    internal Task<PreparedAutomaticIconSeries?> RefreshLegacyPackageDualThemeAsync(WallMember member,
+        string? managedEntryPath, int width, int height, CancellationToken token) =>
+        StartImageRequest<PreparedAutomaticIconSeries?>(ct => RunDetachableAsync(async inner =>
+        {
+            var target = ResolveLegacyPackageIconTarget(member, managedEntryPath);
+            if (target is null) return null;
+            var source = new FollowedIconSource(FollowedIconKind.Package, target);
+            return await PrepareFollowedIconAsync(member, source, width, height, inner).ConfigureAwait(false);
+        }, ct), token, null);
+
+    private string? ResolveLegacyPackageIconTarget(WallMember member, string? managedEntryPath)
+    {
+        if (member.ResourceOrigin == MemberResourceOrigin.Package) return null;
+        if (VerifiedPackageIconTarget(managedEntryPath, member) is { } verified)
+            return verified;
+        if (member.TargetInput is { } input &&
+            input.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) &&
+            PackagedAppIdentity(input) is not null)
+            return input;
+        if (member.Images.IconSeries?.Identity is { } id && id.StartsWith("package:", StringComparison.Ordinal))
+        {
+            var rest = id["package:".Length..];
+            var colon = rest.IndexOf(':');
+            var appId = colon > 0 ? rest[..colon] : rest;
+            if (PackagedAppIdentity(appId) is { } parsed)
+                return "shell:AppsFolder\\" + parsed.AppId;
+        }
+        if (member.TargetInput is { } uriInput &&
+            Uri.TryCreate(uriInput, UriKind.Absolute, out var uri) &&
+            !uri.IsFile && uri.Scheme is not ("http" or "https"))
+        {
+            var facts = ProtocolAssociationReader(uri.Scheme);
+            if (facts.AppUserModelId is { } protocolAppId && PackagedAppIdentity(protocolAppId) is { } parsedProtocol)
+                return "shell:AppsFolder\\" + parsedProtocol.AppId;
+        }
+        return null;
+    }
 
     private async Task<PreparedAutomaticIconSeries?> PrepareFollowedIconAsync(WallMember member,
         FollowedIconSource source, int width, int height, CancellationToken token)
     {
         if (ResolveFollowedIconSource(source) is not { } observed) return null;
+        var resourcePrefix = observed.Kind switch
+        {
+            FollowedIconKind.Shortcut => "shortcut-resource:",
+            FollowedIconKind.Executable => "exe-resource:",
+            _ => "shell-resource:",
+        };
         var selected = observed.Kind == FollowedIconKind.Package
             ? SelectIconSeries(await CollectPackagedIconSeriesAsync(observed.Source, 0, token).ConfigureAwait(false), width, height)
-            : await ReadFollowedResourceAsync(observed.Resource!, observed.ResourceIndex, width, height, token).ConfigureAwait(false);
+            : await ReadFollowedResourceAsync(observed.Resource!, observed.ResourceIndex, width, height, token, resourcePrefix).ConfigureAwait(false);
         if (selected is null || !IsFollowObservationCurrent(observed)) return null;
         var prepared = await FreezeAutomaticIconSeriesAsync(member, selected, width, height, token).ConfigureAwait(false);
         return ConfirmFollowedIconDependencies(observed) ? prepared with
@@ -143,7 +227,7 @@ public sealed partial class WallImageService
     }
 
     private async Task<IconCandidateSeries?> ReadFollowedResourceAsync(string path, int? index, int width, int height,
-        CancellationToken token)
+        CancellationToken token, string identityPrefix = "resource:")
     {
         var iconPath = index is null ? null : path;
         var dependency = NativeIconDependency(path, iconPath, index);
@@ -153,17 +237,17 @@ public sealed partial class WallImageService
         if (package.Group is not { } group || package.Frames.Count == 0 ||
             NativeIconDependency(path, iconPath, index) != dependency) return null;
         return SelectIconSeries([new IconCandidateSeries(
-            $"resource:{path}:{group.ResourceId}:{group.ResourceName}:{group.LanguageId}", 0,
+            $"{identityPrefix}{path}:{group.ResourceId}:{group.ResourceName}:{group.LanguageId}", 0,
             package.Frames.OrderByDescending(frame => frame.Native.BitsPerPixel).Select(frame => frame.Decoded).ToArray())],
             width, height);
     }
 
     internal Task<PreparedAutomaticIconSeries?> PrepareSystemRecycleBinIconAsync(bool full, CancellationToken token) =>
-        StartImageRequest<PreparedAutomaticIconSeries?>(ct => Task.Run(async () =>
+        StartImageRequest<PreparedAutomaticIconSeries?>(ct => RunDetachableAsync(async inner =>
         {
             var location = ProtocolIconLocation(new(null, null, null, SystemRecycleBin.StateIcon(full)));
             var selected = location?.Path is { } path
-                ? await ReadFollowedResourceAsync(path, location.Index, 128, 128, ct).ConfigureAwait(false) : null;
+                ? await ReadFollowedResourceAsync(path, location.Index, 128, 128, inner, "shell-resource:").ConfigureAwait(false) : null;
             if (selected is null)
             {
                 var frames = ShellIconPixels.ReadSeries(SystemRecycleBin.ParsingName)
@@ -172,7 +256,7 @@ public sealed partial class WallImageService
                 selected = SelectIconSeries([new IconCandidateSeries("shell:recycle-bin:" + full, 0, frames)], 128, 128);
             }
             return selected is null ? null : await FreezeAutomaticIconSeriesAsync(
-                new TileMember { Id = "system-recycle-bin", LocalBounds = new(0, 0, 1, 1) }, selected, 128, 128, ct)
+                new TileMember { Id = "system-recycle-bin", LocalBounds = new(0, 0, 1, 1) }, selected, 128, 128, inner)
                 .ConfigureAwait(false);
         }, ct), token, null);
 }

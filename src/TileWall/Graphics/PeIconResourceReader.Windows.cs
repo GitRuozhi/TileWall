@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -12,7 +13,10 @@ public sealed partial class PeIconResourceReader
     // Resource loading lets Windows resolve the actual .mun/.mui association.
     // It never runs the module, invents a companion filename, or resizes a frame.
     private sealed record WindowsResources(IReadOnlyList<PeIconGroup> Groups, string Stamp, IReadOnlyList<string> Files);
+    private sealed record CachedResourceStamp(string BaseStamp, IReadOnlyList<(string Path, string Stamp)> BackingFiles, string DirectoryStamp);
     private readonly record struct ResourceMapping(nuint Start, nuint Length, string Path);
+    private static readonly ConcurrentDictionary<string, CachedResourceStamp> ResourceStampCache = new(StringComparer.OrdinalIgnoreCase);
+    private const int ResourceStampCacheLimit = 512;
 
     /// <summary>Fresh physical resource/locale facts, including Windows-resolved backing files.</summary>
     internal static string ResourceDependencyStamp(string? source)
@@ -31,22 +35,56 @@ public sealed partial class PeIconResourceReader
             baseFacts = $"base:{path}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
             if (Path.GetExtension(path).Equals(".ico", StringComparison.OrdinalIgnoreCase) || !OperatingSystem.IsWindows())
                 return baseFacts + "|" + ResourceFileStamp(path);
-            return baseFacts + "|" + ReadWindowsResourceDirectory(path, includeFrames: false).Stamp;
+            var baseStamp = ResourceFileStamp(path);
+            var cacheKey = path + "\0" + CultureInfo.CurrentUICulture.Name;
+            if (ResourceStampCache.TryGetValue(cacheKey, out var cached) &&
+                string.Equals(cached.BaseStamp, baseStamp, StringComparison.Ordinal) &&
+                AreBackingFilesUnchanged(cached.BackingFiles))
+                return baseFacts + "|" + cached.DirectoryStamp;
+            var fresh = ReadWindowsResourceStamp(path, baseStamp);
+            if (ResourceStampCache.Count >= ResourceStampCacheLimit) ResourceStampCache.Clear();
+            ResourceStampCache[cacheKey] = fresh;
+            return baseFacts + "|" + fresh.DirectoryStamp;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { return baseFacts + "|resource:unavailable:" + source + ":" + ex.GetType().Name; }
     }
 
-    private static PeIconReadResult ReadWindowsResources(string path, FileInfo info)
+    private static bool AreBackingFilesUnchanged(IReadOnlyList<(string Path, string Stamp)> backingFiles)
     {
         try
         {
+            foreach (var (filePath, expectedStamp) in backingFiles)
+                if (!string.Equals(ResourceFileStamp(filePath), expectedStamp, StringComparison.Ordinal))
+                    return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    private static PeIconReadResult ReadWindowsResources(string path, FileInfo info, int? targetGroupIndex = null)
+    {
+        try
+        {
+            if (targetGroupIndex is { } requestedIndex)
+            {
+                var beforeStamp = ResourceDependencyStamp(path);
+                var native = ReadWindowsResourceDirectory(path, includeFrames: true, targetGroupIndex: requestedIndex);
+                if (!string.Equals(beforeStamp, ResourceDependencyStamp(path), StringComparison.Ordinal))
+                    return new(PeIconReadStatus.InvalidResource, null, "ResourceChanged");
+                return native.Groups.Any(group => group.Frames.Count != 0)
+                    ? new(PeIconReadStatus.Success, new PeIconCatalog(path, info.Length, info.LastWriteTimeUtc, native.Groups))
+                    : new(PeIconReadStatus.NoIconGroups, null);
+            }
             var before = ReadWindowsResourceDirectory(path, includeFrames: false).Stamp;
-            var native = ReadWindowsResourceDirectory(path, includeFrames: true);
-            if (before != native.Stamp || before != ReadWindowsResourceDirectory(path, includeFrames: false).Stamp)
+            var full = ReadWindowsResourceDirectory(path, includeFrames: true);
+            if (before != full.Stamp || before != ReadWindowsResourceDirectory(path, includeFrames: false).Stamp)
                 return new(PeIconReadStatus.InvalidResource, null, "ResourceChanged");
-            return native.Groups.Any(group => group.Frames.Count != 0)
-                ? new(PeIconReadStatus.Success, new PeIconCatalog(path, info.Length, info.LastWriteTimeUtc, native.Groups))
+            return full.Groups.Any(group => group.Frames.Count != 0)
+                ? new(PeIconReadStatus.Success, new PeIconCatalog(path, info.Length, info.LastWriteTimeUtc, full.Groups))
                 : new(PeIconReadStatus.NoIconGroups, null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -55,9 +93,101 @@ public sealed partial class PeIconResourceReader
 
     internal static IReadOnlyList<string> ResourceBackingFiles(string path) =>
         Path.GetExtension(path).Equals(".ico", StringComparison.OrdinalIgnoreCase) || !OperatingSystem.IsWindows()
-            ? [path] : ReadWindowsResourceDirectory(path, includeFrames: false).Files;
+            ? [path] : ReadWindowsResourceStamp(path, ResourceFileStamp(path)).BackingFiles.Select(pair => pair.Path).ToArray();
 
-    private static WindowsResources ReadWindowsResourceDirectory(string path, bool includeFrames)
+    private static CachedResourceStamp ReadWindowsResourceStamp(string path, string baseStamp)
+    {
+        var files = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        { [path] = baseStamp };
+        var groupIds = new List<string>();
+        var mappedFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var mappings = new List<ResourceMapping>();
+        var mappedPath = new StringBuilder(260);
+        List<(string Device, string Drive)>? drives = null;
+        var module = LoadLibraryExW(path, IntPtr.Zero, 0x22); // AS_DATAFILE | AS_IMAGE_RESOURCE
+        if (module == IntPtr.Zero)
+            return FinalizeStamp("load=" + Marshal.GetLastWin32Error());
+        Exception? failure = null;
+        var probedBackingGroups = 0;
+        try
+        {
+            ResourceNameCallback names = (owner, type, name, unusedParam) =>
+            {
+                try
+                {
+                    var numeric = (unchecked((ulong)name.ToInt64()) >> 16) == 0;
+                    var id = numeric ? (uint)name.ToInt64() : 0;
+                    var text = numeric ? null : Marshal.PtrToStringUni(name);
+                    groupIds.Add(numeric ? id.ToString(CultureInfo.InvariantCulture) : "n:" + text);
+                    // Probe the first few icon groups to discover all Windows-resolved
+                    // .mun / .mui backing files without paying thousands of MUI lookups.
+                    if (probedBackingGroups < 3)
+                    {
+                        probedBackingGroups++;
+                        var languages = new HashSet<ushort>();
+                        ResourceLanguageCallback language = (_, _, _, lang, _) => { languages.Add(lang); return true; };
+                        if (!EnumResourceLanguagesExW(owner, type, name, language, IntPtr.Zero, 0, 0))
+                            throw new IOException("Cannot enumerate icon resource languages: " + Marshal.GetLastWin32Error());
+                        GC.KeepAlive(language);
+                        foreach (var lang in languages.Order())
+                        {
+                            var bytes = ObserveResource(owner, type, name, lang, copy: true);
+                            if (bytes.Length >= 20 && BinaryPrimitives.ReadUInt16LittleEndian(bytes) == 0 &&
+                                BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)) == 1)
+                            {
+                                var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4));
+                                if (count > 0 && 6L + count * 14L <= bytes.Length)
+                                {
+                                    var frameId = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(18));
+                                    _ = ObserveResource(owner, new IntPtr(3), new IntPtr(frameId), lang, copy: false);
+                                }
+                            }
+                        }
+                    }
+                    return true;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                { failure = ex; return false; }
+            };
+            var complete = EnumResourceNamesW(module, new IntPtr(14), names, IntPtr.Zero);
+            var error = complete ? 0 : Marshal.GetLastWin32Error();
+            GC.KeepAlive(names);
+            if (failure is not null) throw new IOException("Cannot read native icon resources.", failure);
+            if (!complete && error is not (1812 or 1813 or 1814 or 1815))
+                throw new IOException("Cannot enumerate native icon resources: " + error);
+            return FinalizeStamp("enumeration=" + error);
+        }
+        finally { _ = FreeLibrary(module); }
+
+        byte[] ObserveResource(IntPtr owner, IntPtr type, IntPtr name, ushort language, bool copy)
+        {
+            var handle = FindResourceExW(owner, type, name, language);
+            if (handle == IntPtr.Zero) return [];
+            var length = SizeofResource(owner, handle);
+            var address = LockResource(LoadResource(owner, handle));
+            if (address == IntPtr.Zero || length == 0 || length > int.MaxValue)
+                throw new IOException("Invalid native icon resource data.");
+            var actual = MappedResourcePath(address, mappedPath, mappedFiles, mappings, ref drives);
+            if (!files.ContainsKey(actual)) files[actual] = ResourceFileStamp(actual);
+            if (!copy) return [];
+            var result = new byte[checked((int)length)];
+            Marshal.Copy(address, result, 0, result.Length);
+            return result;
+        }
+
+        CachedResourceStamp FinalizeStamp(string status)
+        {
+            foreach (var pair in files)
+                if (pair.Value != ResourceFileStamp(pair.Key)) throw new IOException("Resource backing file changed.");
+            var backing = files.Select(pair => (pair.Key, pair.Value)).ToArray();
+            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|", groupIds))));
+            var stamp = "windows-resource-v2|" + CultureInfo.CurrentUICulture.Name + "|" + status + "|" +
+                groupIds.Count + ":" + digest + "|" + string.Join("|", files.Values);
+            return new(baseStamp, backing, stamp);
+        }
+    }
+
+    private static WindowsResources ReadWindowsResourceDirectory(string path, bool includeFrames, int? targetGroupIndex = null)
     {
         var files = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         { [path] = ResourceFileStamp(path) };
@@ -72,15 +202,29 @@ public sealed partial class PeIconResourceReader
         var module = LoadLibraryExW(path, IntPtr.Zero, 0x22); // AS_DATAFILE | AS_IMAGE_RESOURCE
         if (module == IntPtr.Zero) return Result("load=" + Marshal.GetLastWin32Error());
         Exception? failure = null;
+        var distinctOrdinal = 0;
         try
         {
-            ResourceNameCallback names = (owner, type, name, _) =>
+            ResourceNameCallback names = (owner, type, name, unusedParam) =>
             {
                 try
                 {
                     var numeric = (unchecked((ulong)name.ToInt64()) >> 16) == 0;
                     var id = numeric ? (uint)name.ToInt64() : 0;
                     var text = numeric ? null : Marshal.PtrToStringUni(name);
+                    var currentOrdinal = distinctOrdinal++;
+                    if (targetGroupIndex is { } requested)
+                    {
+                        var matchesTarget = requested < 0 && requested != int.MinValue
+                            ? numeric && id == (uint)-requested
+                            : requested >= 0 && currentOrdinal == requested;
+                        if (!matchesTarget)
+                        {
+                            // Keep ordinal slot alignment for PeIconCatalog.SelectGroup without loading unrelated frames.
+                            groups.Add(new(id, text, 0, []));
+                            return true;
+                        }
+                    }
                     var languages = new HashSet<ushort>();
                     ResourceLanguageCallback language = (_, _, _, lang, _) => { languages.Add(lang); return true; };
                     // Zero flags search LN and Windows-associated MUI resources, retaining languages separately.

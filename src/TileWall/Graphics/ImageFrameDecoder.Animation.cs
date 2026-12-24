@@ -17,7 +17,7 @@ public sealed partial class ImageFrameDecoder
     // permits 10,000 frames and at most 40 KB of retained WebP duration metadata.
     private const int MaxAnimationFrames = 10_000;
 
-    internal static Guid AnimationCodec(FileStream source)
+    internal static Guid AnimationCodec(Stream source)
     {
         Span<byte> header = stackalloc byte[12];
         var length = (int)Math.Min(source.Length, header.Length);
@@ -29,8 +29,8 @@ public sealed partial class ImageFrameDecoder
         return Guid.Empty;
     }
 
-    internal static async Task<Animation?> OpenAnimationAsync(FileStream source, Guid codec, string identity,
-        int width, int height, MemberImageDisplay display, bool needsBlur, CancellationToken token,
+    internal static async Task<Animation?> OpenAnimationAsync(Stream source, DateTime lastWriteUtc, Guid codec,
+        string identity, int width, int height, MemberImageDisplay display, bool needsBlur, CancellationToken token,
         Func<long, IDisposable?> reserve)
     {
         token.ThrowIfCancellationRequested();
@@ -74,7 +74,7 @@ public sealed partial class ImageFrameDecoder
             var canvas = gif ? new byte[(int)canvasBytes] : null;
             token.ThrowIfCancellationRequested();
             var animation = new Animation(stream, decoder, metadata, frameCount, canvas, identity, source.Length,
-                File.GetLastWriteTimeUtc(source.SafeFileHandle), sourceWidth, sourceHeight, sharp, blur, reservation);
+                lastWriteUtc, sourceWidth, sourceHeight, sharp, blur, reservation);
             reservation = null;
             stream = null;
             return animation;
@@ -86,7 +86,7 @@ public sealed partial class ImageFrameDecoder
         }
     }
 
-    private static (int Width, int Height) ReadAnimationCanvas(FileStream source, bool gif)
+    private static (int Width, int Height) ReadAnimationCanvas(Stream source, bool gif)
     {
         Span<byte> header = stackalloc byte[30];
         var size = gif ? 13 : header.Length;
@@ -252,7 +252,7 @@ public sealed partial class ImageFrameDecoder
     internal readonly record struct AnimationMetadata(int Width, int Height, int? PlayCount, uint Background,
         int[]? WebpDurations = null);
 
-    private static async Task<AnimationMetadata> ReadGifAnimationAsync(FileStream source, BitmapDecoder decoder,
+    private static async Task<AnimationMetadata> ReadGifAnimationAsync(Stream source, BitmapDecoder decoder,
         CancellationToken token)
     {
         const string width = "/logscrdesc/Width", height = "/logscrdesc/Height";
@@ -297,7 +297,7 @@ public sealed partial class ImageFrameDecoder
         }
     }
 
-    private static AnimationMetadata ReadWebpAnimation(FileStream source, int frameCount, CancellationToken token)
+    private static AnimationMetadata ReadWebpAnimation(Stream source, int frameCount, CancellationToken token)
     {
         // Independently verify the RIFF animation and time each canvas from its ANMF
         // header. The codec's advertised frame count must cover every on-disk frame.
@@ -366,13 +366,25 @@ public sealed partial class ImageFrameDecoder
         return bytes;
     }
 
-    private static void ReadAnimationBytes(FileStream source, Span<byte> buffer, long offset)
+    private static void ReadAnimationBytes(Stream source, Span<byte> buffer, long offset)
     {
+        if (source is FileStream fileStream)
+        {
+            while (!buffer.IsEmpty)
+            {
+                var count = RandomAccess.Read(fileStream.SafeFileHandle, buffer, offset);
+                if (count == 0) throw new EndOfStreamException("Truncated animation metadata.");
+                offset += count;
+                buffer = buffer[count..];
+            }
+            return;
+        }
+
+        source.Position = offset;
         while (!buffer.IsEmpty)
         {
-            var count = RandomAccess.Read(source.SafeFileHandle, buffer, offset);
+            var count = source.Read(buffer);
             if (count == 0) throw new EndOfStreamException("Truncated animation metadata.");
-            offset += count;
             buffer = buffer[count..];
         }
     }

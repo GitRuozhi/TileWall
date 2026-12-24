@@ -193,7 +193,7 @@ public sealed partial class MainWindow
         // The same native Shell names as SystemFeatureCatalog preserve redirected Known Folders.
         foreach (var (key, parsingName) in new[]
         {
-            ("ThisPC", "shell:MyComputerFolder"), ("ControlPanel", "shell:ControlPanelFolder"),
+            ("ThisPC", "shell:MyComputerFolder"), ("ControlPanel", "shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}"),
             ("RecycleBin", "shell:RecycleBinFolder"), ("Network", "shell:NetworkPlacesFolder"),
             ("Desktop", "shell:Desktop"), ("Downloads", "shell:Downloads"), ("Videos", "shell:My Video"),
             ("Pictures", "shell:My Pictures"), ("Documents", "shell:Personal"), ("Music", "shell:My Music"),

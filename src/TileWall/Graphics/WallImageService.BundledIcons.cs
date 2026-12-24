@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using TileWall.Core.Imaging;
+using TileWall.Core.Storage;
 using TileWall.Shell.Interop;
 
 namespace TileWall.Graphics;
@@ -16,6 +17,106 @@ public sealed partial class WallImageService
             [BundledFallbackIcon.Website] = ("website.png", "2192C1E7251597CC7308B26A03430380A0C6EE8B239FD6D28433FE566FEBE1BF"),
             [BundledFallbackIcon.Unknown] = ("unknown.png", "D87C8050F7F1A1B9CF9B706577BB198EC67369241767D6BF0EDD7C8B6BC5B109"),
         };
+
+    private static readonly IReadOnlyDictionary<BundledFallbackIcon, (string File, string Sha256)> GenericLightFallbackAssets =
+        new Dictionary<BundledFallbackIcon, (string File, string Sha256)>
+        {
+            [BundledFallbackIcon.File] = ("file-light.png", "FE093A28C67FDAF2AD16D6D30E7435F9AD27BCAEECE88B161C2B7B1C89C05DE4"),
+            [BundledFallbackIcon.Folder] = ("folder-light.png", "938493034814975D6F1FD749ABA5919C2A4B1F9BDFFDF3B92248D42CA855C154"),
+            [BundledFallbackIcon.Website] = ("website-light.png", "16271D2193B4F20593D5B6526F1BDF2FF749140B5478985365768DB56A7239C9"),
+            [BundledFallbackIcon.Unknown] = ("unknown-light.png", "1B93446B86B29CA35884CCAF0564342D37B54DB7016E1D307B8479DEF9A9373F"),
+        };
+
+    internal bool HasBundledLightVariant(string? seriesIdentity) =>
+        TryResolveBundledLightAsset(seriesIdentity, out _, out _, out _, out _, out _, out _);
+
+    internal bool TryResolveBundledLightAsset(string? seriesIdentity, out string area, out string file,
+        out string identity, out string expectedSha256, out int? sourceWidth, out int? sourceHeight)
+    {
+        area = file = identity = expectedSha256 = string.Empty;
+        sourceWidth = sourceHeight = null;
+        if (string.IsNullOrWhiteSpace(seriesIdentity)) return false;
+
+        if (seriesIdentity.StartsWith("website:", StringComparison.Ordinal))
+        {
+            var host = seriesIdentity["website:".Length..];
+            if (!WebsiteIconCatalog.TryGetByHost(host, out var match) || match.Light is not { } light)
+                return false;
+            if (light.Sha256.Length != 64 || !light.Sha256.All(Uri.IsHexDigit) || light.Width < 1 || light.Height < 1)
+                return false;
+            area = "Websites";
+            file = light.RelativePath;
+            identity = "website-light:" + match.Id;
+            expectedSha256 = light.Sha256;
+            sourceWidth = light.Width;
+            sourceHeight = light.Height;
+            return true;
+        }
+
+        if (seriesIdentity.StartsWith("system:", StringComparison.Ordinal))
+        {
+            var target = seriesIdentity["system:".Length..];
+            if (!SystemIconCatalog.TryGet(target, null, out var asset))
+            {
+                var path = NormalizePath(target);
+                if (path is null || !SystemIconCatalog.TryGet(path, SystemIconHostPaths(), out asset))
+                    if (!SystemIconCatalog.TryGetById(target, out asset)) return false;
+            }
+            if (asset.LightRelativePath is not { } lightFile || asset.LightSha256 is not { } lightSha ||
+                lightSha.Length != 64 || !lightSha.All(Uri.IsHexDigit) || asset.Width < 1 || asset.Height < 1)
+                return false;
+            area = "System";
+            file = lightFile;
+            identity = "system-light:" + asset.Id;
+            expectedSha256 = lightSha;
+            sourceWidth = asset.Width;
+            sourceHeight = asset.Height;
+            return true;
+        }
+
+        if (seriesIdentity.StartsWith("generic:", StringComparison.Ordinal))
+        {
+            var name = seriesIdentity["generic:".Length..];
+            if (!Enum.TryParse<BundledFallbackIcon>(name, ignoreCase: true, out var kind) ||
+                !GenericLightFallbackAssets.TryGetValue(kind, out var asset))
+                return false;
+            area = "Generic";
+            file = asset.File;
+            identity = "placeholder-light-" + kind.ToString().ToLowerInvariant();
+            expectedSha256 = asset.Sha256;
+            sourceWidth = 512;
+            sourceHeight = 512;
+            return true;
+        }
+
+        return false;
+    }
+
+    internal async Task<PreparedMediaAsset?> TryPrepareBundledLightMediaAssetAsync(string? seriesIdentity,
+        CancellationToken ct)
+    {
+        if (!TryResolveBundledLightAsset(seriesIdentity, out var area, out var file, out _, out var expectedSha256,
+                out var sourceWidth, out var sourceHeight))
+            return null;
+        try
+        {
+            var assetRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Assets", "FallbackIcons"));
+            var path = Path.GetFullPath(Path.Combine(assetRoot, area, file));
+            if (!path.StartsWith(assetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(path))
+                return null;
+            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            if (bytes.Length is < 1 || bytes.Length > TileWall.Core.Storage.PreparedMediaAsset.MaximumBytes ||
+                !StringComparer.OrdinalIgnoreCase.Equals(Convert.ToHexString(SHA256.HashData(bytes)), expectedSha256))
+                return null;
+            return TileWall.Core.Storage.PreparedMediaAsset.FromVerifiedImage(bytes, ".png");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Loads a generic first-party placeholder through the shared decoder and derived cache.</summary>
     private Task<Prepared?> TryPrepareBundledFallbackAsync(BundledFallbackIcon icon, int width, int height,
@@ -100,10 +201,10 @@ public sealed partial class WallImageService
                 return null;
 
             var budget = new PuzzleDecodeBudget(MemberImagePurpose.Content, width, height, true, int.MaxValue, 512, false);
-            var cacheIdentity = identity.StartsWith("website:", StringComparison.Ordinal)
-                ? "website-icon:" + identity["website:".Length..] + ":" + WebsiteIconCatalog.VersionStamp
-                : identity.StartsWith("system:", StringComparison.Ordinal)
-                    ? "system-icon:" + identity["system:".Length..] + ":" + SystemIconCatalog.VersionStamp
+            var cacheIdentity = identity.StartsWith("website:", StringComparison.Ordinal) || identity.StartsWith("website-light:", StringComparison.Ordinal)
+                ? "website-icon:" + identity + ":" + WebsiteIconCatalog.VersionStamp
+                : identity.StartsWith("system:", StringComparison.Ordinal) || identity.StartsWith("system-light:", StringComparison.Ordinal)
+                    ? "system-icon:" + identity + ":" + SystemIconCatalog.VersionStamp
                     : "fallback-icon:" + identity;
             var decoded = await PreparePuzzleAsync(path, budget, ct,
                 identityPath: cacheIdentity, contentHash: expectedSha256).ConfigureAwait(false);

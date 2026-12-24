@@ -33,6 +33,7 @@ public sealed record PuzzleFrame(string CanonicalPath, long SourceBytes, DateTim
     ImageSource Sharp, ImageSource? BlurredUnderfill)
 {
     public bool MemoryCacheAllowed { get; init; } = true;
+    internal bool IsDarkTheme { get; init; } = true;
     internal string? AutomaticStamp { get; init; }
     internal string? AutomaticPackageTarget { get; init; }
     internal ManagedMediaReference? AutomaticDisplayMedia { get; init; }
@@ -63,21 +64,35 @@ public sealed partial class WallImageService
     private async Task<TargetImageSourceResult?> ResolveTargetSourceCoreAsync(string? target, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target)) return new(new(), null);
-        var before = await Task.Run(() => ReadTargetFingerprint(target, ct), ct).ConfigureAwait(false);
+        var normalized = NormalizeImageFilePath(target) ?? target;
+        var attributes = await RunDetachableAsync(_ => File.GetAttributes(normalized), ct).ConfigureAwait(false);
+        var isDirectory = (attributes & FileAttributes.Directory) != 0;
+        if (!isDirectory && !Path.GetExtension(normalized).Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            if (TryComputeAppExecutionAliasFingerprint(normalized, attributes, out var aliasFingerprint))
+            {
+                return new(new(), new PuzzleCandidateResult([], WallImageStatus.Missing))
+                {
+                    TargetPath = target,
+                    SourceFingerprint = aliasFingerprint,
+                    TargetIsDirectory = false,
+                };
+            }
+            return await RunDetachableWithSlotAsync(token => ResolveSingleFileTargetAsync(normalized, target, token), ct)
+                .ConfigureAwait(false);
+        }
+
+        var before = await RunDetachableAsync(token => ReadTargetFingerprint(target, token), ct).ConfigureAwait(false);
         var source = new MemberImageSource();
         PuzzleCandidateResult? candidates = null;
-        if (before.Directory || !Path.GetExtension(target).Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+        if (before.Directory)
         {
-            var proposed = new MemberImageSource
-            { Kind = before.Directory ? MemberImageSourceKind.Folder : MemberImageSourceKind.Single, Path = target };
-            if (before.Directory)
-            {
-                // A confirmation checks this source now. Share any in-flight producer,
-                // but do not accept an old fallback or wait for the periodic deadline.
-                var folder = NormalizeGalleryPath(target);
-                lock (_workGate)
-                    if (folder is not null && _gallerySources.TryGetValue(folder, out var state)) state.Due = DateTimeOffset.MinValue;
-            }
+            var proposed = new MemberImageSource { Kind = MemberImageSourceKind.Folder, Path = target };
+            // A confirmation checks this source now. Share any in-flight producer,
+            // but do not accept an old fallback or wait for the periodic deadline.
+            var folder = NormalizeGalleryPath(target);
+            lock (_workGate)
+                if (folder is not null && _gallerySources.TryGetValue(folder, out var state)) state.Due = DateTimeOffset.MinValue;
             candidates = await EnumerateCandidatesCoreAsync(proposed, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (candidates.Status == WallImageStatus.Cancelled) throw new OperationCanceledException(ct);
@@ -85,25 +100,74 @@ public sealed partial class WallImageService
                 throw new IOException(DescribeCandidateDiagnostic(candidates) ?? "Image source is unavailable.");
             if (candidates.Paths.Count > 0) source = proposed;
         }
-        var after = await Task.Run(() => ReadTargetFingerprint(target, ct), ct).ConfigureAwait(false);
+        var after = await RunDetachableAsync(token => ReadTargetFingerprint(target, token), ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         if (before != after) throw new IOException("Target changed while its image source was being read.");
         return new(source, candidates) { TargetPath = target, SourceFingerprint = before.Fingerprint, TargetIsDirectory = before.Directory };
     }
 
+    private async Task<TargetImageSourceResult> ResolveSingleFileTargetAsync(string fullPath, string target, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var lastWriteUtc = File.GetLastWriteTimeUtc(file.SafeFileHandle);
+        var length = file.Length;
+        using var targetHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Add(string value) => targetHash.AppendData(Encoding.UTF8.GetBytes(value + "\n"));
+        Add("file");
+        Add(length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(lastWriteUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (length <= TileWall.Core.Storage.PreparedMediaAsset.MaximumBytes)
+        {
+            using var contentHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = file.Read(buffer)) != 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                targetHash.AppendData(buffer.AsSpan(0, read));
+                contentHash.AppendData(buffer.AsSpan(0, read));
+            }
+            var sha256 = Convert.ToHexString(contentHash.GetHashAndReset());
+            RememberVerifiedFileHash(fullPath, length, lastWriteUtc, sha256);
+        }
+        var fingerprint = Convert.ToHexString(targetHash.GetHashAndReset());
+        file.Position = 0;
+        var isImage = await ImageFrameDecoder.ProbeStreamAsync(file, fullPath, length, lastWriteUtc, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var candidates = isImage
+            ? new PuzzleCandidateResult([fullPath], WallImageStatus.Loaded)
+            : new PuzzleCandidateResult([], WallImageStatus.Missing);
+        var source = isImage
+            ? new MemberImageSource { Kind = MemberImageSourceKind.Single, Path = target }
+            : new MemberImageSource();
+        return new(source, candidates) { TargetPath = target, SourceFingerprint = fingerprint, TargetIsDirectory = false };
+    }
+
+    private void RememberVerifiedFileHash(string canonicalPath, long length, DateTime lastWriteUtc, string sha256)
+    {
+        var cacheKey = $"verified-image-content|{canonicalPath}|{length}|{lastWriteUtc.Ticks}";
+        lock (_workGate)
+        {
+            if (_cacheStopping) return;
+            if (_verifiedContentHashes.Count >= 2048) _verifiedContentHashes.Clear();
+            _verifiedContentHashes[cacheKey] = sha256;
+        }
+    }
+
+    private bool TryGetVerifiedFileHash(string canonicalPath, long length, DateTime lastWriteUtc, out string sha256)
+    {
+        var cacheKey = $"verified-image-content|{canonicalPath}|{length}|{lastWriteUtc.Ticks}";
+        lock (_workGate)
+            return _verifiedContentHashes.TryGetValue(cacheKey, out sha256!);
+    }
+
     public Task<bool> IsTargetSourceCurrentAsync(TargetImageSourceResult result, CancellationToken ct = default) =>
         StartImageRequest(token => IsTargetSourceCurrentCoreAsync(result, token), ct, false);
 
-    private async Task<bool> IsTargetSourceCurrentCoreAsync(TargetImageSourceResult result, CancellationToken ct)
-    {
-        await _slots.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            return await Task.Run(() => result.TargetPath is null ||
-                ReadTargetFingerprint(result.TargetPath, ct).Fingerprint == result.SourceFingerprint, ct).ConfigureAwait(false);
-        }
-        finally { _slots.Release(); }
-    }
+    private Task<bool> IsTargetSourceCurrentCoreAsync(TargetImageSourceResult result, CancellationToken ct) =>
+        RunDetachableWithSlotAsync(token => result.TargetPath is null ||
+            ReadTargetFingerprint(result.TargetPath, token).Fingerprint == result.SourceFingerprint, ct);
 
     private static (bool Directory, string Fingerprint) ReadTargetFingerprint(string path, CancellationToken ct)
     {
@@ -127,6 +191,10 @@ public sealed partial class WallImageService
                 Add(info.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
         }
+        else if (TryComputeAppExecutionAliasFingerprint(path, attributes, out var aliasFingerprint))
+        {
+            return (false, aliasFingerprint);
+        }
         else
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -146,6 +214,52 @@ public sealed partial class WallImageService
         return (directory, Convert.ToHexString(hash.GetHashAndReset()));
     }
 
+    private const uint IoReparseTagAppExecLink = 0x8000001B;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Win32FindDataW
+    {
+        public uint FileAttributes;
+        public uint CreationTimeLow, CreationTimeHigh;
+        public uint LastAccessTimeLow, LastAccessTimeHigh;
+        public uint LastWriteTimeLow, LastWriteTimeHigh;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint Reserved0;
+        public uint Reserved1;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string FileName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+        public string AlternateFileName;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstFileW(string fileName, out Win32FindDataW data);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FindClose(IntPtr handle);
+
+    private static bool TryComputeAppExecutionAliasFingerprint(string path, FileAttributes attributes, out string fingerprint)
+    {
+        fingerprint = string.Empty;
+        if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.ReparsePoint)
+            return false;
+        var handle = FindFirstFileW(path, out var data);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) return false;
+        FindClose(handle);
+        if (data.Reserved0 != IoReparseTagAppExecLink) return false;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Add(string value) => hash.AppendData(Encoding.UTF8.GetBytes(value + "\n"));
+        Add("appexeclink");
+        Add(path.ToUpperInvariant());
+        Add(data.FileSizeHigh.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(data.FileSizeLow.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(data.LastWriteTimeHigh.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(data.LastWriteTimeLow.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        fingerprint = Convert.ToHexString(hash.GetHashAndReset());
+        return true;
+    }
+
     public Task<PuzzleCandidateResult> EnumerateMemberCandidatesAsync(
         MemberImageSource source, CancellationToken ct = default) =>
         StartImageRequest(token => EnumerateCandidatesCoreAsync(source, token), ct,
@@ -163,12 +277,7 @@ public sealed partial class WallImageService
 
         try
         {
-            await _slots.WaitAsync(ct);
-            try
-            {
-                return await Task.Run(() => EnumerateMemberCandidatesAsyncCore(source, ct), ct);
-            }
-            finally { _slots.Release(); }
+            return await RunDetachableWithSlotAsync(token => EnumerateMemberCandidatesAsyncCore(source, token), ct);
         }
         catch (OperationCanceledException)
         {
@@ -225,19 +334,19 @@ public sealed partial class WallImageService
 
     internal Task<PuzzleFrameResult> PrepareMemberDisplayFrameAsync(WallMember member, string? entryOrTarget,
         int widthPixels, int heightPixels, string? selectedImage, PreparedAutomaticIconSeries? draftSeries,
-        CancellationToken token) => member.Images.Kind == MemberImageSourceKind.Automatic && draftSeries is not null
-        ? LoadPreparedAutomaticIconFrameAsync(member, draftSeries, widthPixels, heightPixels, token)
-        : LoadMemberFrameAsync(member, entryOrTarget, widthPixels, heightPixels, selectedImage, token);
+        CancellationToken token, bool darkTheme = true) => member.Images.Kind == MemberImageSourceKind.Automatic && draftSeries is not null
+        ? LoadPreparedAutomaticIconFrameAsync(member, draftSeries, widthPixels, heightPixels, token, darkTheme)
+        : LoadMemberFrameAsync(member, entryOrTarget, widthPixels, heightPixels, selectedImage, token, darkTheme: darkTheme);
 
     public Task<PuzzleFrameResult> LoadMemberFrameAsync(WallMember member, string? entryOrTarget,
         int widthPixels, int heightPixels, string? previewImagePath = null, CancellationToken ct = default,
-        MemberImagePurpose purpose = MemberImagePurpose.Content) =>
+        MemberImagePurpose purpose = MemberImagePurpose.Content, bool darkTheme = true) =>
         StartImageRequest(token => LoadMemberFrameCoreAsync(member, entryOrTarget, widthPixels, heightPixels,
-            previewImagePath, token, purpose), ct, new PuzzleFrameResult(null, WallImageStatus.Cancelled));
+            previewImagePath, token, purpose, darkTheme), ct, new PuzzleFrameResult(null, WallImageStatus.Cancelled));
 
     private async Task<PuzzleFrameResult> LoadMemberFrameCoreAsync(WallMember member, string? entryOrTarget,
         int widthPixels, int heightPixels, string? previewImagePath, CancellationToken ct,
-        MemberImagePurpose purpose = MemberImagePurpose.Content)
+        MemberImagePurpose purpose = MemberImagePurpose.Content, bool darkTheme = true)
     {
         ArgumentNullException.ThrowIfNull(member);
         if (member.Images.Kind == MemberImageSourceKind.None) return new(null, WallImageStatus.None);
@@ -250,25 +359,41 @@ public sealed partial class WallImageService
             throw new ArgumentOutOfRangeException(nameof(widthPixels));
         if (purpose is not (MemberImagePurpose.Content or MemberImagePurpose.Thumbnail))
             throw new ArgumentOutOfRangeException(nameof(purpose));
+        var effectiveDark = darkTheme || !member.Images.IsResponsiveEnabled;
         if (member.Images.Kind == MemberImageSourceKind.Automatic && previewImagePath is null)
+        {
+            if (member.Images.IconSource == IconSourcePreference.None) return new(null, WallImageStatus.None);
             return await LoadAutomaticFrameCoreAsync(entryOrTarget, widthPixels, heightPixels,
-                member.Visual.BackgroundMode == MemberBackgroundMode.Blur, ct, member, purpose: purpose);
+                member.Visual.BackgroundMode == MemberBackgroundMode.Blur, ct, member, purpose: purpose, darkTheme: effectiveDark);
+        }
         var thumbnail = purpose == MemberImagePurpose.Thumbnail;
         var edge = thumbnail ? Math.Max(1, Math.Max(widthPixels, heightPixels)) : int.MaxValue;
         if (thumbnail) widthPixels = heightPixels = edge;
         var needsBlur = member.Visual.BackgroundMode == MemberBackgroundMode.Blur;
+        var cacheSmallSingle = !thumbnail && member.Images.Kind == MemberImageSourceKind.Single &&
+            member.Images.Media is null && widthPixels <= 256 && heightPixels <= 256;
         var budget = new PuzzleDecodeBudget(purpose, widthPixels, heightPixels,
-            !thumbnail && member.ImageDisplay.Mode == ImageDisplayMode.Original, edge, thumbnail ? edge : 512, needsBlur)
+            !thumbnail && member.ImageDisplay.Mode == ImageDisplayMode.Original,
+            edge,
+            thumbnail ? edge : 512, needsBlur, CacheSharp: cacheSmallSingle)
             { Display = thumbnail ? null : member.ImageDisplay };
         if (member.Images.Kind == MemberImageSourceKind.Single)
-            return await LoadImageFileFrameAsync(member.Images.Media is { } media ? ManagedMediaPath(media) : previewImagePath ?? member.Images.Path,
-                budget, ct, member.Images.Path, member.Images.Media?.Sha256, member.Images.Media);
+        {
+            var lightVariant = member.Images.GetVariant(AppearanceVariantKeys.Light);
+            var useLight = !effectiveDark && (lightVariant?.Media is not null || !string.IsNullOrWhiteSpace(lightVariant?.Path));
+            var activeMedia = useLight ? lightVariant!.Media : member.Images.Media;
+            var activePath = useLight ? lightVariant!.Path : member.Images.Path;
+            var result = await LoadImageFileFrameAsync(
+                activeMedia is { } media ? ManagedMediaPath(media) : previewImagePath ?? activePath,
+                budget, ct, activePath, activeMedia?.Sha256, activeMedia);
+            return result.Frame is { } frame ? result with { Frame = frame with { IsDarkTheme = effectiveDark } } : result;
+        }
         if (member.Images.Kind == MemberImageSourceKind.Folder)
         {
             // An explicitly missing external directory must not keep displaying a cached original.
             // Unknown IO/permission failures retain the gallery's existing fallback policy.
             if (member.Images.ManagedGallery is null &&
-                await Task.Run(() => IsGalleryDirectoryMissing(member.Images.Path, ct), ct))
+                await RunDetachableAsync(token => IsGalleryDirectoryMissing(member.Images.Path, token), ct))
                 return new(null, WallImageStatus.Missing, "Gallery.SourceMissing")
                     { MemoryCacheAllowed = false, CacheAllowed = false };
             IDisposable? sourceRead = null;
@@ -287,7 +412,8 @@ public sealed partial class WallImageService
                     NormalizeGalleryPath(Path.GetDirectoryName(selected)), NormalizeGalleryPath(member.Images.Path)))
                     return new(null, WallImageStatus.Invalid, "ImageOutsideGallery");
                 var selectedPath = selected;
-                sourceRead = await Task.Run(() => OpenManagedGalleryRead(member.Images, selectedPath), ct);
+                sourceRead = await RunDetachableAsync(_ => OpenManagedGalleryRead(member.Images, selectedPath), ct,
+                    onAbandoned: static read => read?.Dispose());
                 var cached = GalleryReadPath(member.Images, selected);
                 if (cached.Path is null && selected is not null)
                     return await LoadImageFileFrameAsync(selected, budget, ct, selected);
@@ -303,7 +429,7 @@ public sealed partial class WallImageService
         if (previewImagePath is not null) return await LoadImageFileFrameAsync(previewImagePath, budget, ct);
         if (widthPixels < 1 || heightPixels < 1)
             throw new ArgumentOutOfRangeException(nameof(widthPixels));
-        return await LoadAutomaticFrameCoreAsync(entryOrTarget, widthPixels, heightPixels, needsBlur, ct, member, purpose: purpose);
+        return await LoadAutomaticFrameCoreAsync(entryOrTarget, widthPixels, heightPixels, needsBlur, ct, member, purpose: purpose, darkTheme: darkTheme);
     }
 
     private async Task<PuzzleFrameResult> LoadImageFileFrameAsync(
@@ -318,14 +444,8 @@ public sealed partial class WallImageService
 
         try
         {
-            await _slots.WaitAsync(ct);
-            PuzzlePrepared prepared;
-            try
-            {
-                prepared = await Task.Run(() => PreparePuzzleAsync(path, budget, ct, identityPath, contentHash, media,
-                    expectedOriginalHash), ct);
-            }
-            finally { _slots.Release(); }
+            var prepared = await RunDetachableWithSlotAsync(token => PreparePuzzleAsync(path, budget, token,
+                identityPath, contentHash, media, expectedOriginalHash), ct);
             if (ct.IsCancellationRequested)
                 return new(null, WallImageStatus.Cancelled);
             if (prepared.Pair is null)
@@ -394,19 +514,29 @@ public sealed partial class WallImageService
             ? File.OpenRead(canonicalPath) : null;
         var protectedRead = originalRead ?? mediaRead ?? externalRead;
         var lastWriteUtc = protectedRead is null ? default : File.GetLastWriteTimeUtc(protectedRead.SafeFileHandle);
-        var actualHash = expectedOriginalHash ?? contentHash ?? media?.Sha256 ??
-            Convert.ToHexString(await SHA256.HashDataAsync(externalRead!, ct).ConfigureAwait(false));
+        string actualHash;
+        if (expectedOriginalHash is not null) actualHash = expectedOriginalHash;
+        else if (contentHash is not null) actualHash = contentHash;
+        else if (media?.Sha256 is { } mediaSha) actualHash = mediaSha;
+        else if (TryGetVerifiedFileHash(canonicalPath, externalRead!.Length, lastWriteUtc, out var knownSha)) actualHash = knownSha;
+        else
+        {
+            actualHash = Convert.ToHexString(await SHA256.HashDataAsync(externalRead!, ct).ConfigureAwait(false));
+            RememberVerifiedFileHash(canonicalPath, externalRead.Length, lastWriteUtc, actualHash);
+        }
         if (protectedRead is not null)
         {
             protectedRead.Position = 0;
             key = PuzzleCacheKey(canonicalPath, protectedRead.Length, lastWriteUtc, budget);
         }
+        ct.ThrowIfCancellationRequested();
         if (contentHash is not null && canonicalPath.Contains(Path.DirectorySeparatorChar + "Galleries" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && FileContentHash(canonicalPath) != contentHash)
         {
             if (_disk is not null && canonicalPath.Contains(Path.DirectorySeparatorChar + "Galleries" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 _disk.Delete(canonicalPath);
             return new(WallImageStatus.Invalid, null, "ImageCacheHashMismatch");
         }
+        ct.ThrowIfCancellationRequested();
         var derived = ReadDerived(actualHash, budget, identityPath ?? canonicalPath);
         if ((budget.Purpose == MemberImagePurpose.Thumbnail || budget.CacheSharp) && derived?.Sharp is { } thumbnail && (!budget.NeedsBlur || derived.BlurSource is not null))
         {
@@ -438,11 +568,21 @@ public sealed partial class WallImageService
             pair = new PuzzleDecodedPair(decoded.Pair.Sharp, derived?.BlurSource ?? LowResolutionBlur.Apply(decoded.Pair.BlurSource!));
         }
         if (identityPath is not null) pair = WithIdentity(pair, identityPath);
-        if (derived is null) await SaveDerivedAsync(actualHash, budget, pair, ct).ConfigureAwait(false);
+        if (derived is null) QueueSaveDerived(actualHash, budget, pair);
         var result = new PuzzlePrepared(WallImageStatus.Loaded, pair, ContentHash: actualHash);
         var verifiedKey = PuzzleCacheKey(canonicalPath, decoded.Pair.Sharp.SourceBytes, decoded.Pair.Sharp.LastWriteUtc, budget);
         CachePuzzle(verifiedKey, result);
         return result;
+    }
+
+    private void QueueSaveDerived(string hash, PuzzleDecodeBudget budget, PuzzleDecodedPair pair)
+    {
+        if (_disk is null || budget.Purpose != MemberImagePurpose.Thumbnail && !budget.NeedsBlur && !budget.CacheSharp) return;
+        lock (_workGate)
+        {
+            if (_cacheStopping || _disposed) return;
+            TrackCacheWork(SaveDerivedAsync(hash, budget, pair, _cacheLifetime.Token));
+        }
     }
 
     private static PuzzleDecodedPair WithIdentity(PuzzleDecodedPair pair, string identity) =>

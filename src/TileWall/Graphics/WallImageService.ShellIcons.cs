@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -93,6 +94,14 @@ public sealed partial class WallImageService
     private readonly Dictionary<string, Task<Prepared>> _automaticPrepared = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _automaticAdmissions = new(256, 256);
     private static readonly TimeSpan VolatileIconMemoryLifetime = TimeSpan.FromMinutes(5);
+    private static readonly HashSet<string> PerInstanceIconExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".lnk", ".url", ".ico", ".cur", ".ani", ".msc", ".cpl", ".scr", ".msi",
+        ".dll", ".ocx", ".pif", ".appref-ms", ".library-ms", ".searchconnector-ms",
+        ".settingcontent-ms", ".website", ".theme", ".themepack",
+    };
+    private readonly ConcurrentDictionary<string, ShellItemCatalog.IconResourceLocation> _perClassShellPolicies =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string? Target, string? Icon, int? Index, bool ShellLink)> _automaticDescriptors = new(StringComparer.Ordinal);
     private sealed record AutomaticSourceSnapshot(string? Stamp, bool CacheAllowed, MmcIconSource? MmcSource,
         string? PackageTarget = null);
@@ -331,32 +340,49 @@ public sealed partial class WallImageService
 
     private async Task<PuzzleFrameResult> LoadAutomaticFrameCoreAsync(string? source, int width, int height, bool blur,
         CancellationToken token, WallMember? member = null, bool nativePlane = false,
-        MemberImagePurpose purpose = MemberImagePurpose.Content)
+        MemberImagePurpose purpose = MemberImagePurpose.Content, bool darkTheme = true)
     {
         using var trace = ImageCandidateTrace.Start("automatic-display", source, width, height);
         if (member?.Images.IconSeries is not null)
-            return await LoadSavedAutomaticIconFrameAsync(member, width, height, token, nativePlane, purpose);
+            return await LoadSavedAutomaticIconFrameAsync(member, width, height, token, nativePlane, purpose, darkTheme);
         if (member?.ResourceOrigin == MemberResourceOrigin.Package) return new(null, WallImageStatus.None);
         if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width));
         try
         {
-            string? packageTarget;
-            AutomaticSourceSnapshot before;
-            using (trace?.Measure("before"))
+            const int maxAttempts = 2;
+            string? packageTarget = null;
+            AutomaticSourceSnapshot before = null!;
+            Prepared prepared = null!;
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
             {
-                packageTarget = await Task.Run(() => VerifiedPackageIconTarget(source, member), token);
-                before = await Task.Run(() => AutomaticSourceStamp(source, packageTarget), token);
-                if (packageTarget is not null && packageTarget != await Task.Run(() => VerifiedPackageIconTarget(source, member), token))
-                    return new(null, WallImageStatus.Invalid, "IconSourceChanged");
-            }
-            Prepared prepared;
-            using (trace?.Measure("produce-wait")) prepared = await PrepareAutomaticSharedAsync(source, width, height, before, token);
-            token.ThrowIfCancellationRequested();
-            using (trace?.Measure("after"))
-            {
-                if (before != await Task.Run(() => AutomaticSourceStamp(source, packageTarget), token)) return new(null, WallImageStatus.Invalid, "IconSourceChanged");
-                if (packageTarget is not null && packageTarget != await Task.Run(() => VerifiedPackageIconTarget(source, member), token))
-                    return new(null, WallImageStatus.Invalid, "IconSourceChanged");
+                var changed = false;
+                using (trace?.Measure("before"))
+                {
+                    packageTarget = await Task.Run(() => VerifiedPackageIconTarget(source, member), token);
+                    before = await Task.Run(() => AutomaticSourceStamp(source, packageTarget), token);
+                    if (packageTarget is not null && packageTarget != await Task.Run(() => VerifiedPackageIconTarget(source, member), token))
+                        changed = true;
+                }
+                if (!changed)
+                {
+                    using (trace?.Measure("produce-wait")) prepared = await PrepareAutomaticSharedAsync(source, width, height, before, token);
+                    token.ThrowIfCancellationRequested();
+                    if (prepared.Pixels is null && prepared.Status == WallImageStatus.Invalid &&
+                        string.Equals(prepared.Diagnostic, "IconSourceChanged", StringComparison.Ordinal))
+                        changed = true;
+                    else
+                    {
+                        using (trace?.Measure("after"))
+                        {
+                            if (before != await Task.Run(() => AutomaticSourceStamp(source, packageTarget), token) ||
+                                (packageTarget is not null && packageTarget != await Task.Run(() => VerifiedPackageIconTarget(source, member), token)))
+                                changed = true;
+                        }
+                    }
+                }
+                if (!changed) break;
+                if (attempt + 1 < maxAttempts) continue;
+                return new(null, WallImageStatus.Invalid, "IconSourceChanged");
             }
             if (prepared.Pixels is null) return new(null, prepared.Status, prepared.Diagnostic)
                 { CacheAllowed = prepared.CacheAllowed, MemoryCacheAllowed = false };
@@ -494,16 +520,63 @@ public sealed partial class WallImageService
         // Flags belong to the dependency snapshot before cache lookup as well as
         // to newly collected Shell pixels. This asks for location metadata only;
         // the minimum native argument does not extract or resize an image.
+        var isWeb = uri?.Scheme is "http" or "https";
+        var webUsesShellPolicy = isWeb && path is not null &&
+            Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(explicitIcon);
+        var packagedApp = PackagedAppIdentity(target) is not null;
+        var shellIconContext = (path is not null && Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase)) ||
+            source?.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) == true ||
+            target?.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) == true ||
+            source?.StartsWith("::{", StringComparison.Ordinal) == true ||
+            target?.StartsWith("::{", StringComparison.Ordinal) == true || packagedApp;
+        var fileExtension = canonical is not null && !Directory.Exists(canonical) ? Path.GetExtension(canonical) : string.Empty;
+        var eligibleForClassCache = !string.IsNullOrEmpty(fileExtension) &&
+            !PerInstanceIconExtensions.Contains(fileExtension) &&
+            explicitIcon is null && mmc is null && !appsFolderSource && uri is null && !shellIconContext;
+        var classPolicyKey = eligibleForClassCache ? fileExtension.ToLowerInvariant() + "|" + association : null;
+
         ShellItemCatalog.IconResourceLocation? shellPolicy = appsFolderSource ? appsMetadata?.IconLocation : null;
-        if (!appsFolderSource)
+        if (!appsFolderSource && (!isWeb || webUsesShellPolicy))
         {
-            try
+            if (classPolicyKey is not null && _perClassShellPolicies.TryGetValue(classPolicyKey, out var cachedPolicy))
             {
-                if (source is not null)
-                    using (trace?.Measure("shell-icon-policy", source)) shellPolicy = ShellItemCatalog.IconLocation(source, 1);
+                shellPolicy = cachedPolicy;
             }
-            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
+            else
+            {
+                try
+                {
+                    if (source is not null)
+                        using (trace?.Measure("shell-icon-policy", source)) shellPolicy = ShellItemCatalog.IconLocation(source, 1);
+                    if (classPolicyKey is not null && shellPolicy is { Flags: var f } && (f & 0x04) != 0 && (f & 0x12) == 0)
+                    {
+                        if (_perClassShellPolicies.Count >= 256) _perClassShellPolicies.Clear();
+                        _perClassShellPolicies[classPolicyKey] = shellPolicy;
+                    }
+                }
+                catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { }
+            }
         }
+
+        // When Windows Shell declares GIL_PERCLASS (0x04) without GIL_PERINSTANCE (0x02) or
+        // GIL_DONTCACHE (0x10) on an ordinary non-executable file extension, all files of that
+        // extension share the exact same class icon. Key the stamp by extension + association
+        // facts so folder groups coalesce and reuse one resolved icon per extension.
+        var perClassExtension = eligibleForClassCache &&
+            shellPolicy is { Flags: var policyFlags } && (policyFlags & 0x04) != 0 && (policyFlags & 0x12) == 0;
+        if (perClassExtension)
+        {
+            var classStamp = string.Join("|", "automatic-v10|per-class", fileExtension.ToLowerInvariant(),
+                association, AssociationResourceStamp(associationIcon, ResourceStamp),
+                shellPolicy is { CanReadResource: true, Path: not null } ? ResourceStamp(shellPolicy.Path) : null,
+                System.Globalization.CultureInfo.CurrentUICulture.Name, Environment.OSVersion.VersionString,
+                TileWall.Core.Imaging.WebsiteIconCatalog.VersionStamp, TileWall.Core.Imaging.SystemIconCatalog.VersionStamp,
+                shellPolicy?.Flags, shellPolicy?.Path,
+                shellPolicy is { Path: null } && (shellPolicy.Flags & 0x08) != 0 ? null : shellPolicy?.Index);
+            return new(classStamp, true, null);
+        }
+
         var stamp = string.Join("|", "automatic-v10", source, entryStamp, target,
             canonical is null ? null : Fingerprint(canonical, "target"), Fingerprint(explicitIcon, "explicit") ?? explicitIcon,
             iconIndex, association, AssociationResourceStamp(associationIcon, ResourceStamp), Fingerprint(associationExecutable, "association-executable"),
@@ -515,14 +588,9 @@ public sealed partial class WallImageService
             canonical is not null && Directory.Exists(canonical) ? Fingerprint(Path.Combine(canonical, "desktop.ini"), "folder-customization") : null,
             System.Globalization.CultureInfo.CurrentUICulture.Name, Environment.OSVersion.VersionString,
             TileWall.Core.Imaging.WebsiteIconCatalog.VersionStamp, TileWall.Core.Imaging.SystemIconCatalog.VersionStamp,
-            shellPolicy?.Flags, shellPolicy?.Path, shellPolicy?.Index);
+            shellPolicy?.Flags, shellPolicy?.Path,
+            shellPolicy is { Path: null } && (shellPolicy.Flags & 0x08) != 0 ? null : shellPolicy?.Index);
         if (mmc is not null) stamp += "|mmc-icon-v2|" + mmc.Stamp;
-        var packagedApp = PackagedAppIdentity(target) is not null;
-        var shellIconContext = (path is not null && Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase)) ||
-            source?.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) == true ||
-            target?.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) == true ||
-            source?.StartsWith("::{", StringComparison.Ordinal) == true ||
-            target?.StartsWith("::{", StringComparison.Ordinal) == true || packagedApp;
         if (shellIconContext)
             stamp += "|shell-icon-context-v4|apps-list-parsing=" + appsParsingName;
         if (packagedApp) stamp += "|package-app-list-v2|" + PackageRegistrationStamp(target);

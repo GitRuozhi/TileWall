@@ -1,6 +1,13 @@
 namespace TileWall.Core.Imaging;
 
-internal readonly record struct SystemIconAsset(string Id, string RelativePath, string Sha256, int Width, int Height);
+internal readonly record struct SystemIconAsset(
+    string Id,
+    string RelativePath,
+    string Sha256,
+    int Width,
+    int Height,
+    string? LightRelativePath = null,
+    string? LightSha256 = null);
 
 /// <summary>Actual paths supplied by the Windows host; the matcher never guesses a user's folders.</summary>
 internal sealed record SystemIconPaths(string? WindowsDirectory, string? SystemDirectory,
@@ -84,6 +91,12 @@ internal static partial class SystemIconCatalog
             ["explorer.exe"] = "folder", ["regedit.exe"] = "tools", ["notepad.exe"] = "notepad",
             ["ImmersiveControlPanel/SystemSettings.exe"] = "settings",
         };
+
+    internal static bool TryGetById(string? id, out SystemIconAsset asset)
+    {
+        asset = default;
+        return !string.IsNullOrWhiteSpace(id) && Assets.TryGetValue(id, out asset);
+    }
 
     internal static bool TryGet(string? target, SystemIconPaths? paths, out SystemIconAsset asset)
     {

@@ -32,9 +32,13 @@ public sealed record AddRecentlyUsedGroupAction(long ExpectedGeneration, string 
 {
     internal StartGroupKind Kind { get; init; } = StartGroupKind.RecentlyUsed;
 }
+public sealed record AddFolderGroupAction(long ExpectedGeneration, string GroupId, int Lane, int Index,
+    FolderGroupConfig Folder, int? DisplayRows = null, string? Title = null) : WallAction(ExpectedGeneration);
 public sealed record RemoveRecentlyUsedGroupAction(long ExpectedGeneration, string GroupId) : WallAction(ExpectedGeneration);
 public sealed record ConfigureAutomaticGroupAction(long ExpectedGeneration, string GroupId, int DisplayRows,
     int? RetentionDays = null, int? MediumCount = null) : WallAction(ExpectedGeneration);
+public sealed record ConfigureFolderGroupAction(long ExpectedGeneration, string GroupId, int DisplayRows,
+    FolderGroupConfig Folder) : WallAction(ExpectedGeneration);
 public sealed record RemoveMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
 public sealed record UnpinMemberAction(long ExpectedGeneration, string MemberId) : WallAction(ExpectedGeneration);
 public sealed record UnpinMembersAction(long ExpectedGeneration, IReadOnlyList<string> MemberIds,
@@ -172,11 +176,18 @@ public static partial class WallLayoutEngine
                 rejection = AddRecentlyUsedGroup(lanes, inactive, addRecent,
                     current.Settings.ExpandColumns ? MaxColumns - 1 : MaxColumns);
                 break;
+            case AddFolderGroupAction addFolder:
+                rejection = AddFolderGroup(lanes, inactive, addFolder,
+                    current.Settings.ExpandColumns ? MaxColumns - 1 : MaxColumns);
+                break;
             case RemoveRecentlyUsedGroupAction removeRecent:
                 rejection = RemoveRecentlyUsedGroup(lanes, removeRecent.GroupId);
                 break;
             case ConfigureAutomaticGroupAction configure:
                 rejection = ConfigureAutomaticGroup(lanes, configure);
+                break;
+            case ConfigureFolderGroupAction configureFolder:
+                rejection = ConfigureFolderGroup(lanes, configureFolder);
                 break;
             case RemoveMemberAction remove:
                 rejection = RemoveMember(lanes, remove.MemberId);
@@ -387,7 +398,7 @@ public static partial class WallLayoutEngine
                 if (group is null) { errors.Add("GROUP_NULL"); continue; }
                 CheckId(group.Id, ids, errors);
                 if (!Enum.IsDefined(group.Kind)) errors.Add("GROUP_KIND");
-                if (group.IsAutomatic)
+                if (group.IsSystemAutomatic)
                 {
                     var category = group.IsRecentlyUsed ? "RECENTLY_USED_GROUP" : "RECENTLY_ADDED_GROUP";
                     if (!automaticGroups.Add(group.Kind)) errors.Add(category + "_DUPLICATE");
@@ -395,11 +406,26 @@ public static partial class WallLayoutEngine
                         group.Title is not null || group.ImportSource is not null || group.UserClaimed)
                         errors.Add(category + "_STRUCTURE");
                     if (group.DisplayRows is < 1 or > AutoGroupRules.MaxRows ||
+                        group.Folder is not null ||
                         group.Kind == StartGroupKind.RecentlyAdded &&
                         (group.RetentionDays is < 1 or > AutoGroupRules.MaxRecentlyAddedDays || group.MediumCount is not null) ||
                         group.Kind == StartGroupKind.RecentlyUsed &&
                         (group.MediumCount is < 0 or > AutoGroupRules.MaxRecentlyUsedMediumCount || group.RetentionDays is not null))
                         errors.Add(category + "_SETTINGS");
+                }
+                else if (group.Kind == StartGroupKind.Folder)
+                {
+                    if (group.ReservedRows != group.AutomaticRows || group.Members is not { Count: 0 } ||
+                        group.ImportSource is not null || group.UserClaimed)
+                        errors.Add("FOLDER_GROUP_STRUCTURE");
+                    if (group.DisplayRows is < 1 or > AutoGroupRules.MaxRows ||
+                        group.RetentionDays is not null || group.MediumCount is not null ||
+                        !FolderGroupRules.IsValidConfig(group.Folder))
+                        errors.Add("FOLDER_GROUP_SETTINGS");
+                }
+                else if (group.Folder is not null)
+                {
+                    errors.Add("FOLDER_GROUP_SETTINGS");
                 }
                 if (!string.IsNullOrWhiteSpace(group.Title) && !names.Add(group.Title.Trim())) errors.Add("DUPLICATE_GROUP_NAME");
                 if (MemberPresentationRules.ValidateImportSource(group.ImportSource) is { } groupImportError)
@@ -919,6 +945,36 @@ public static partial class WallLayoutEngine
         return WallRejection.None;
     }
 
+    private static WallRejection AddFolderGroup(List<List<StartGroup>> lanes,
+        IReadOnlyList<WallMember> inactive, AddFolderGroupAction action, int laneLimit)
+    {
+        if (string.IsNullOrWhiteSpace(action.GroupId) || action.Lane < 0 || action.Lane >= laneLimit ||
+            action.DisplayRows is < 1 or > AutoGroupRules.MaxRows ||
+            !FolderGroupRules.IsValidConfig(action.Folder))
+            return WallRejection.InvalidAction;
+        if (FindGroup(lanes, action.GroupId) is not null || FindMember(lanes, action.GroupId) is not null ||
+            inactive.Any(member => string.Equals(member.Id, action.GroupId, StringComparison.OrdinalIgnoreCase)))
+            return WallRejection.DuplicateId;
+        if (action.Title is not null) return WallRejection.InvalidAction;
+        while (lanes.Count <= action.Lane) lanes.Add([]);
+        var target = lanes[action.Lane];
+        if (action.Index < 0 || action.Index > target.Count)
+            return WallRejection.InvalidAction;
+        var normalizedPath = FolderGroupRules.NormalizeFolderPath(action.Folder.Path)!;
+        var folder = action.Folder with { Path = normalizedPath };
+        var marker = new StartGroup
+        {
+            Id = action.GroupId,
+            Title = null,
+            Kind = StartGroupKind.Folder,
+            DisplayRows = action.DisplayRows,
+            Folder = folder,
+            Members = [],
+        };
+        target.Insert(action.Index, marker with { ReservedRows = marker.AutomaticRows });
+        return WallRejection.None;
+    }
+
     private static WallRejection RemoveRecentlyUsedGroup(List<List<StartGroup>> lanes, string id)
     {
         var location = FindGroup(lanes, id);
@@ -936,7 +992,7 @@ public static partial class WallLayoutEngine
         if (location is null) return WallRejection.ObjectNotFound;
         var (lane, group) = location.Value;
         var current = lanes[lane][group];
-        if (!current.IsAutomatic || action.DisplayRows is < 1 or > AutoGroupRules.MaxRows)
+        if (!current.IsSystemAutomatic || action.DisplayRows is < 1 or > AutoGroupRules.MaxRows)
             return WallRejection.InvalidAction;
         int? retention = null;
         int? medium = null;
@@ -962,6 +1018,26 @@ public static partial class WallLayoutEngine
             RetentionDays = retention,
             MediumCount = medium,
             ReservedRows = rows,
+        };
+        return WallRejection.None;
+    }
+
+    private static WallRejection ConfigureFolderGroup(List<List<StartGroup>> lanes,
+        ConfigureFolderGroupAction action)
+    {
+        var location = FindGroup(lanes, action.GroupId);
+        if (location is null) return WallRejection.ObjectNotFound;
+        var (lane, group) = location.Value;
+        var current = lanes[lane][group];
+        if (current.Kind != StartGroupKind.Folder || action.DisplayRows is < 1 or > AutoGroupRules.MaxRows ||
+            !FolderGroupRules.IsValidConfig(action.Folder))
+            return WallRejection.InvalidAction;
+        var normalizedPath = FolderGroupRules.NormalizeFolderPath(action.Folder.Path)!;
+        lanes[lane][group] = current with
+        {
+            DisplayRows = action.DisplayRows,
+            Folder = action.Folder with { Path = normalizedPath },
+            ReservedRows = action.DisplayRows,
         };
         return WallRejection.None;
     }

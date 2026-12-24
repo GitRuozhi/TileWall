@@ -185,6 +185,18 @@ public static partial class WallLayoutEngine
                 rejection = AddRecentlyUsedGroup(lanes, current.InactiveMembers, addRecent,
                     current.Settings.ExpandColumns ? MaxColumns - 1 : current.Columns);
                 break;
+            case ConfigureFolderGroupAction configureFolder:
+            {
+                var location = FindGroup(lanes, configureFolder.GroupId);
+                if (location is null) return Reject(WallRejection.ObjectNotFound);
+                var existing = lanes[location.Value.Lane][location.Value.Group];
+                if (existing.Kind != StartGroupKind.Folder) return Reject(WallRejection.InvalidAction);
+                if (configureFolder.DisplayRows != existing.AutomaticRows)
+                    return Reject(WallRejection.InvalidAction, "LAYOUT_LOCKED");
+                rejection = ConfigureFolderGroup(lanes, configureFolder);
+                break;
+            }
+            case AddFolderGroupAction:
             case RemoveRecentlyUsedGroupAction:
             case MoveGroupAction:
             case ResizeWallAction:

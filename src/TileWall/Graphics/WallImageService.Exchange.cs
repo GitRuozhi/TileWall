@@ -20,22 +20,16 @@ public sealed partial class WallImageService
             try
             {
                 var edge = (int)Math.Ceiling(Math.Max(width, height) * outputScale);
-                await _slots.WaitAsync(requestToken);
-                PuzzleDecodedPair? pair;
-                try
+                var pair = await RunDetachableWithSlotAsync(ct => snapshot.ReadPreviewMediaAsync<PuzzleDecodedPair>(media, async stream =>
                 {
-                    pair = await snapshot.ReadPreviewMediaAsync<PuzzleDecodedPair>(media, stream => Task.Run(async () =>
-                    {
-                        var decoded = await ImageFrameDecoder.DecodeFrozenDisplayPairAsync(stream,
-                            "package:" + media.Sha256, width, height, outputScale, 4096,
-                            Math.Min(512, edge), blur, display, requestToken).ConfigureAwait(false);
-                        if (decoded.Pair is not { BlurSource: { } underfill } planes) return decoded.Pair;
-                        var originalEdge = Math.Min(512, Math.Max(underfill.SourceWidth, underfill.SourceHeight));
-                        var radius = Math.Max(1, (int)Math.Round(8d * Math.Max(underfill.Width, underfill.Height) / originalEdge));
-                        return planes with { BlurSource = LowResolutionBlur.Apply(underfill, radius) };
-                    }, requestToken));
-                }
-                finally { _slots.Release(); }
+                    var decoded = await ImageFrameDecoder.DecodeFrozenDisplayPairAsync(stream,
+                        "package:" + media.Sha256, width, height, outputScale, 4096,
+                        Math.Min(512, edge), blur, display, ct).ConfigureAwait(false);
+                    if (decoded.Pair is not { BlurSource: { } underfill } planes) return decoded.Pair;
+                    var originalEdge = Math.Min(512, Math.Max(underfill.SourceWidth, underfill.SourceHeight));
+                    var radius = Math.Max(1, (int)Math.Round(8d * Math.Max(underfill.Width, underfill.Height) / originalEdge));
+                    return planes with { BlurSource = LowResolutionBlur.Apply(underfill, radius) };
+                }), requestToken);
                 requestToken.ThrowIfCancellationRequested();
                 if (pair is null) return null;
                 var (sharp, blurred) = pair;
@@ -59,22 +53,19 @@ public sealed partial class WallImageService
     {
         try
         {
-            await _slots.WaitAsync(token);
-            DecodedImageFrame? sharp;
-            DecodedImageFrame? blurred;
-            try
+            var (sharp, blurred) = await RunDetachableWithSlotAsync(async ct =>
             {
                 var bytes = asset.CopyBytes();
                 var identity = "package:" + asset.Reference.Sha256;
-                var result = await Task.Run(() => display is null
-                    ? _decoder.DecodePackageFrameAsync(bytes, identity, width, height, token)
-                    : _decoder.DecodePackageDisplayFrameAsync(bytes, identity, width, height, display, token), token);
-                sharp = result.Frame;
-                var blurSource = sharp is not null && blur
-                    ? (await Task.Run(() => _decoder.DecodePackageFrameAsync(bytes, identity, 512, 512, token, maximumEdge: 512), token)).Frame : null;
-                blurred = blurSource is not null ? await Task.Run(() => LowResolutionBlur.Apply(blurSource), token) : null;
-            }
-            finally { _slots.Release(); }
+                var result = await (display is null
+                    ? _decoder.DecodePackageFrameAsync(bytes, identity, width, height, ct)
+                    : _decoder.DecodePackageDisplayFrameAsync(bytes, identity, width, height, display, ct)).ConfigureAwait(false);
+                var decodedSharp = result.Frame;
+                var blurSource = decodedSharp is not null && blur
+                    ? (await _decoder.DecodePackageFrameAsync(bytes, identity, 512, 512, ct, maximumEdge: 512).ConfigureAwait(false)).Frame : null;
+                var decodedBlur = blurSource is not null ? LowResolutionBlur.Apply(blurSource) : null;
+                return (Sharp: decodedSharp, Blurred: decodedBlur);
+            }, token);
             token.ThrowIfCancellationRequested();
             if (sharp is null || blur && blurred is null) return new(null, WallImageStatus.Invalid);
             return new(new PuzzleFrame(sharp.SourcePath, asset.Reference.Length, DateTime.MinValue,
@@ -92,17 +83,14 @@ public sealed partial class WallImageService
     {
         try
         {
-            await _slots.WaitAsync(requestToken);
-            DecodedImageFrame? sharp;
-            DecodedImageFrame? blurred;
-            try
+            var (sharp, blurred) = await RunDetachableWithSlotAsync(async ct =>
             {
-                var decoded = await Task.Run(() => _decoder.DecodePackageThumbnailAsync(asset.CopyBytes(),
-                    "package:" + asset.Reference.Sha256, edge, requestToken), requestToken);
-                sharp = decoded.Frame;
-                blurred = sharp is not null && blur ? await Task.Run(() => LowResolutionBlur.Apply(sharp), requestToken) : null;
-            }
-            finally { _slots.Release(); }
+                var decoded = await _decoder.DecodePackageThumbnailAsync(asset.CopyBytes(),
+                    "package:" + asset.Reference.Sha256, edge, ct).ConfigureAwait(false);
+                var decodedSharp = decoded.Frame;
+                var decodedBlur = decodedSharp is not null && blur ? LowResolutionBlur.Apply(decodedSharp) : null;
+                return (Sharp: decodedSharp, Blurred: decodedBlur);
+            }, requestToken);
             requestToken.ThrowIfCancellationRequested();
             if (sharp is null) return new PuzzleFrameResult(null, WallImageStatus.Invalid);
             // XAML objects are created only after returning to the caller's UI context.

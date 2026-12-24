@@ -56,7 +56,7 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
     {
         var previous = _snapshot!;
         RefreshInstallHistory(now, appsComplete && (applicationsChanged || _appxHistoryThrough is null), operation);
-        var packages = appsComplete ? ObservePackages(previous, apps, operation) : previous.Packages;
+        var packages = appsComplete ? ObservePackages(previous, apps, now, operation) : previous.Packages;
         var desktop = ObserveDesktop(previous, programs, apps, appsComplete, operation);
         operation.ThrowIfCancellationRequested();
         _snapshot = new Snapshot(CacheVersion, previous.PackagesReady || appsComplete,
@@ -144,21 +144,64 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
         });
     }
 
-    private PackageObservation[] ObservePackages(Snapshot previous, IReadOnlyList<NativeImportEntry> apps, CancellationToken token)
+    private PackageObservation[] ObservePackages(Snapshot previous, IReadOnlyList<NativeImportEntry> apps,
+        DateTimeOffset now, CancellationToken token)
     {
-        var old = previous.Packages.ToDictionary(item => item.AppId, IdentityComparer);
         var completed = _appxHistory.GroupBy(item => item.PackageFullName, IdentityComparer)
             .ToDictionary(group => group.Key, group => group.Max(item => item.CompletedAt), IdentityComparer);
+        var installedByFullName = new Dictionary<string, DateTimeOffset>(IdentityComparer);
+        var installedByFamily = new Dictionary<string, DateTimeOffset>(IdentityComparer);
+        PackageManager? manager = null;
+        try
+        {
+            manager = new PackageManager();
+            foreach (var package in manager.FindPackagesForUser(string.Empty))
+            {
+                token.ThrowIfCancellationRequested();
+                DateTimeOffset installedAt;
+                string fullName;
+                string familyName;
+                try
+                {
+                    installedAt = package.InstalledDate;
+                    fullName = package.Id.FullName;
+                    familyName = package.Id.FamilyName;
+                }
+                catch (Exception ex) when (ex is COMException or ArgumentOutOfRangeException or InvalidOperationException)
+                { continue; }
+
+                if (installedAt == default) continue;
+                var utc = installedAt.ToUniversalTime();
+                if (!string.IsNullOrEmpty(fullName))
+                    installedByFullName[fullName] = utc;
+                if (!string.IsNullOrEmpty(familyName) &&
+                    (!installedByFamily.TryGetValue(familyName, out var existing) || utc > existing))
+                    installedByFamily[familyName] = utc;
+            }
+        }
+        catch (Exception ex) when (SourceReadFailure(ex))
+        { AppLog.Warn("RecentApps", $"Package install dates read deferred: {ex.GetType().Name}"); }
+
+        var cutoff = now - Retention;
         var observed = new Dictionary<string, PackageObservation>(IdentityComparer);
         var entries = new Dictionary<string, NativeImportEntry>(IdentityComparer);
         foreach (var app in apps)
         {
             token.ThrowIfCancellationRequested();
             if (ReadPackageEntry(app) is not { } registration) continue;
-            old.TryGetValue(registration.AppId, out var prior);
-            var timestamp = prior?.RecentAt;
-            if (completed.TryGetValue(registration.FullName, out var time) && (timestamp is null || time > timestamp))
-                timestamp = time;
+            DateTimeOffset? timestamp = null;
+            if (installedByFullName.TryGetValue(registration.FullName, out var installedAt) &&
+                installedAt > cutoff && installedAt <= now)
+                timestamp = installedAt;
+            else if (installedByFamily.TryGetValue(registration.Family, out var familyInstalledAt) &&
+                familyInstalledAt > cutoff && familyInstalledAt <= now)
+                timestamp = familyInstalledAt;
+
+            if (completed.TryGetValue(registration.FullName, out var historyAt) &&
+                historyAt > cutoff && historyAt <= now &&
+                (timestamp is null || historyAt > timestamp))
+                timestamp = historyAt;
+
             observed[registration.AppId] = registration with { RecentAt = timestamp };
             entries[registration.AppId] = app with
             {
@@ -169,7 +212,6 @@ internal sealed partial class RecentAppsCatalog(string dataRoot)
         // An unavailable launch item does not prove that its package was removed.
         var presentFamilies = observed.Values.Select(item => item.Family).ToHashSet(IdentityComparer);
         var absentFamilies = new HashSet<string>(IdentityComparer);
-        PackageManager? manager = null;
         foreach (var prior in previous.Packages)
         {
             token.ThrowIfCancellationRequested();

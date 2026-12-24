@@ -111,6 +111,9 @@ public sealed partial class MainWindow : Window
         _session.RecentUsageChanged += RefreshAcceptedRecentUsage;
         Surface.ReadRecentItems = () => _recentItems;
         Surface.ReadRecentlyAddedItems = () => _recentlyAddedItems;
+        InitializeFolderGroups();
+        Surface.ReadFolderGroupItems = id => _folderGroups?.GetSnapshot(id)?.Items ?? [];
+        Surface.ResolveFolderGroupSnapshot = id => _folderGroups?.GetSnapshot(id);
         ConnectRecentWallFrames();
         Surface.ResolveEntryPath = _session.ManagedEntryPath;
         Surface.ResolveTargetCommand = _session.TargetCommand;
@@ -721,6 +724,7 @@ public sealed partial class MainWindow : Window
         var imagesWereActive = Surface.ImagesActive;
         Surface.ImagesActive = !primaryHidden && !_viewBlocked;
         _weather?.SetVisible(!hidden && _hasDocument && !_viewBlocked && !_windowClosing && !ShutdownStarted);
+        _folderGroups?.SetWallVisible(!hidden && _hasDocument && !_viewBlocked && !_windowClosing && !ShutdownStarted);
         if (!Surface.ImagesActive) Surface.ClearTransientInteraction();
         else if (!imagesWereActive && _hasDocument)
         {
@@ -780,7 +784,7 @@ public sealed partial class MainWindow : Window
                         destinationLane >= Document.Lanes.Count ? 0 : Document.Lanes[destinationLane].Groups.Count,
                         groupId is null ? $"group-{Guid.NewGuid():N}" : null);
                     return Apply(action, changes, assets, recordFixedMemberId: member.Id);
-                }, settings.VisualStyle, isNew: true, defaultIconFitPercent: settings.DefaultIconFitPercent,
+                }, settings.VisualStyle, isNew: true, defaultIconFitPercent: 100,
                 showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => origin?.RasterizationScale ?? Scale, creationSettings: settings);
             ActiveDialog = dialog;
             AttachGalleryEditor(dialog);
@@ -1002,7 +1006,17 @@ public sealed partial class MainWindow : Window
         }
         if (elevated && _recentlyAddedEntries.TryGetValue(id, out var elevatedRecent))
         {
+            if (!ResolveRecentlyAddedMenuTarget(elevatedRecent, isPinned: false).Capabilities.CanRunAsAdmin)
+            {
+                (reportFailure ?? Status)(ProductStrings.Get("Wall.AdminNotExecutable"));
+                return;
+            }
             LaunchRecentlyAddedElevated(id, elevatedRecent, reportFailure ?? Status);
+            return;
+        }
+        if (_folderGroups?.TryResolveItem(id, out var folderItem) == true)
+        {
+            LaunchFolderGroupItem(folderItem, elevated, reportFailure ?? Status);
             return;
         }
         var member = FindMember(id) ?? _session.FindRecentSeedSource(id);
@@ -1014,6 +1028,20 @@ public sealed partial class MainWindow : Window
         }
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) { TraceInput("LaunchBlocked no managed entry"); return; } // decoration has no activation
+        if (elevated)
+        {
+            if (!File.Exists(entryPath))
+            {
+                (reportFailure ?? Status)(ProductStrings.Get("Wall.EntryMissing"));
+                return;
+            }
+            var localTarget = EntryLauncher.ResolveLocalTarget(entryPath, _session.LinkFiles);
+            if (localTarget is null || Directory.Exists(localTarget) || !MemberContextMenuRules.IsExecutablePath(localTarget))
+            {
+                (reportFailure ?? Status)(ProductStrings.Get("Wall.AdminNotExecutable"));
+                return;
+            }
+        }
         var result = elevated ? _launcher.LaunchElevated(entryPath)
             : _launcher.Launch(entryPath);
         TraceInput($"LaunchResult outcome={result.Outcome} reason={result.FailureReason}");
@@ -1043,6 +1071,11 @@ public sealed partial class MainWindow : Window
             RevealRecentlyAddedLocation(recent, origin);
             return;
         }
+        if (_folderGroups?.TryResolveItem(id, out var folderItem) == true)
+        {
+            RevealFolderGroupItemLocation(folderItem, origin);
+            return;
+        }
         if ((FindMember(id) ?? _session.FindRecentSeedSource(id)) is not { } member) return;
         var entryPath = _session.ManagedEntryPath(member);
         if (entryPath is null) return;
@@ -1053,6 +1086,696 @@ public sealed partial class MainWindow : Window
             ReportWallStatus(result.Outcome == LaunchOutcome.EntryMissing
                 ? ProductStrings.Get("Wall.EntryMissing")
                 : ProductStrings.Get("Wall.LocationFailed"), origin);
+        }
+    }
+
+    private readonly record struct ResolvedMemberMenuTarget(
+        MemberContextMenuCapabilities Capabilities,
+        string? LocalTargetPath,
+        string? PackageFamilyName,
+        bool HasEntry,
+        bool EntryExists,
+        string? PackageFullName = null,
+        string? DisplayName = null)
+    {
+        internal static readonly ResolvedMemberMenuTarget Empty = new(
+            MemberContextMenuRules.Evaluate(new MemberContextMenuTarget(
+                MemberContextMenuScope.PinnedWall, HasEntry: false, EntryExists: false, IsPinned: false)),
+            null, null, false, false);
+    }
+
+    private MemberContextMenuCapabilities ResolveMemberMenuCapabilities(WallMember member, MemberContextMenuScope scope) =>
+        ResolveMemberMenuTarget(member, scope).Capabilities;
+
+    private ResolvedMemberMenuTarget ResolveMemberMenuTarget(WallMember member, MemberContextMenuScope scope)
+    {
+        if (member.Entry is null && _recentlyAddedEntries.TryGetValue(member.Id, out var recentEntry))
+            return ResolveRecentlyAddedMenuTarget(recentEntry, isPinned: CanPinWallMember(member) == false);
+        if (member.Entry is null && _folderGroups?.TryResolveItem(member.Id, out var folderItem) == true)
+            return ResolveFolderGroupMenuTarget(member, folderItem);
+        return ResolveManagedMemberMenuTarget(member, scope);
+    }
+
+    private ResolvedMemberMenuTarget ResolveMemberMenuTarget(string id)
+    {
+        if (_recentlyAddedEntries.TryGetValue(id, out var recentEntry))
+            return ResolveRecentlyAddedMenuTarget(recentEntry, isPinned: false);
+        if (_folderGroups?.TryResolveItem(id, out var folderItem) == true)
+            return ResolveFolderGroupMenuTarget(null, folderItem);
+        if (FindMember(id) is { } member)
+            return ResolveManagedMemberMenuTarget(member, MemberContextMenuScope.PinnedWall);
+        if (_session.FindRecentSeedSource(id) is { } seed)
+            return ResolveManagedMemberMenuTarget(seed, MemberContextMenuScope.RecentlyUsed);
+        return ResolvedMemberMenuTarget.Empty;
+    }
+
+    private ResolvedMemberMenuTarget ResolveFolderGroupMenuTarget(WallMember? member, FolderItemResolution item)
+    {
+        var safe = _folderGroups?.IsSafeChildPath(item.GroupId, item.FullPath) == true;
+        var exists = safe && (item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath));
+        string? localTarget = null;
+        var localTargetIsDirectory = false;
+        if (exists)
+        {
+            if (!item.IsDirectory && Path.GetExtension(item.FullPath).Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                localTarget = ResolveExistingLocalTarget(item.FullPath) ?? item.FullPath;
+                localTargetIsDirectory = Directory.Exists(localTarget);
+            }
+            else
+            {
+                localTarget = item.FullPath;
+                localTargetIsDirectory = item.IsDirectory;
+            }
+        }
+        var isPinned = member is not null && CanPinWallMember(member) == false;
+        var capabilities = MemberContextMenuRules.Evaluate(new MemberContextMenuTarget(
+            Scope: MemberContextMenuScope.FolderGroup,
+            HasEntry: true,
+            EntryExists: exists,
+            IsPinned: isPinned,
+            HasImageGallery: false,
+            LocalTargetPath: localTarget,
+            LocalTargetIsDirectory: localTargetIsDirectory,
+            IsUrl: !item.IsDirectory && Path.GetExtension(item.FullPath).Equals(".url", StringComparison.OrdinalIgnoreCase)));
+        return new(capabilities, exists ? item.FullPath : null, null, HasEntry: true, EntryExists: exists);
+    }
+
+    private void LaunchFolderGroupItem(FolderItemResolution item, bool elevated, Action<string> reportFailure)
+    {
+        if (_folderGroups?.IsSafeChildPath(item.GroupId, item.FullPath) != true ||
+            !(item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath)))
+        {
+            reportFailure(ProductStrings.Get("Wall.EntryMissing"));
+            return;
+        }
+        if (elevated)
+        {
+            var resolved = !item.IsDirectory && Path.GetExtension(item.FullPath).Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                ? ResolveExistingLocalTarget(item.FullPath)
+                : item.FullPath;
+            if (resolved is null || Directory.Exists(resolved) || !MemberContextMenuRules.IsExecutablePath(resolved))
+            {
+                reportFailure(ProductStrings.Get("Wall.AdminNotExecutable"));
+                return;
+            }
+        }
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo(item.FullPath)
+            {
+                UseShellExecute = true,
+            };
+            if (elevated) startInfo.Verb = "runas";
+            using var process = System.Diagnostics.Process.Start(startInfo);
+            AutomaticHideRequested?.Invoke(0);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            reportFailure(ProductStrings.Get("Wall.ElevationDeclined"));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Warn("FolderGroupLaunch", ex.Message);
+            reportFailure(ProductStrings.Get("Wall.LaunchFailed"));
+        }
+    }
+
+    private void RevealFolderGroupItemLocation(FolderItemResolution item, SecondaryWallWindow? origin)
+    {
+        if (_folderGroups?.IsSafeChildPath(item.GroupId, item.FullPath) != true ||
+            !(item.IsDirectory ? Directory.Exists(item.FullPath) : File.Exists(item.FullPath)))
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.EntryMissing"), origin);
+            return;
+        }
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+            {
+                UseShellExecute = true,
+                Arguments = $"/select,\"{item.FullPath}\"",
+            });
+            AutomaticHideRequested?.Invoke(0);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Warn("FolderGroupLocation", ex.Message);
+            ReportWallStatus(ProductStrings.Get("Wall.LocationFailed"), origin);
+        }
+    }
+
+    private ResolvedMemberMenuTarget ResolveManagedMemberMenuTarget(WallMember member, MemberContextMenuScope scope)
+    {
+        var isPinned = scope == MemberContextMenuScope.PinnedWall || CanPinWallMember(member) == false;
+        var hasEntry = member.Entry is not null;
+        var entryPath = _session.ManagedEntryPath(member);
+        var entryExists = hasEntry && entryPath is not null && File.Exists(entryPath);
+        var isUrl = member.Entry?.Kind == ManagedEntryKind.Url;
+        string? localTarget = null;
+        var localTargetIsDirectory = false;
+        string? packageFamilyName = null;
+        var isRecycleBin = false;
+        var isThisPc = false;
+
+        if (entryExists && !isUrl && entryPath is not null)
+        {
+            localTarget = EntryLauncher.ResolveLocalTarget(entryPath, _session.LinkFiles);
+            if (localTarget is not null)
+                localTargetIsDirectory = Directory.Exists(localTarget);
+            else if (member.Entry?.Kind == ManagedEntryKind.Lnk)
+            {
+                var shellName = ResolveShellParsingName(member, entryPath);
+                isRecycleBin = MemberContextMenuRules.IsRecycleBinTarget(member.TargetInput) ||
+                    MemberContextMenuRules.IsRecycleBinTarget(shellName);
+                isThisPc = !isRecycleBin && (MemberContextMenuRules.IsThisPcTarget(member.TargetInput) ||
+                    MemberContextMenuRules.IsThisPcTarget(shellName));
+                if (!isRecycleBin && !isThisPc)
+                    packageFamilyName = ResolvePackagedFamilyName(member, entryPath);
+            }
+        }
+
+        var isRecycleBinFull = isRecycleBin && SystemRecycleBin.IsFull() == true;
+        var packageFullName = TryFindRemovablePackageFullName(packageFamilyName);
+        var isInstalledDesktopApp = !isUrl && packageFamilyName is null && !localTargetIsDirectory &&
+            IsInstalledDesktopAppPath(localTarget);
+        var capabilities = MemberContextMenuRules.Evaluate(new MemberContextMenuTarget(
+            Scope: scope,
+            HasEntry: hasEntry,
+            EntryExists: entryExists,
+            IsPinned: isPinned,
+            HasImageGallery: member.Images.Kind == MemberImageSourceKind.Folder,
+            LocalTargetPath: localTarget,
+            LocalTargetIsDirectory: localTargetIsDirectory,
+            IsUrl: isUrl,
+            PackageFamilyName: packageFamilyName,
+            CanUninstallPackagedApp: packageFullName is not null,
+            IsInstalledDesktopApp: isInstalledDesktopApp,
+            IsRecycleBin: isRecycleBin,
+            IsRecycleBinFull: isRecycleBinFull,
+            IsThisPc: isThisPc));
+
+        return new(capabilities, localTarget, packageFamilyName, hasEntry, entryExists, packageFullName,
+            MemberPresentationRules.ResolveTitle(member));
+    }
+
+    private string? ResolveShellParsingName(WallMember member, string entryPath)
+    {
+        try
+        {
+            var fields = _session.LinkFiles.Read(entryPath);
+            return !string.IsNullOrWhiteSpace(fields.ShellParsingName)
+                ? fields.ShellParsingName
+                : ShellItemCatalog.LinkTargetParsingName(entryPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or
+            ArgumentException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private ResolvedMemberMenuTarget ResolveRecentlyAddedMenuTarget(NativeImportEntry entry, bool isPinned)
+    {
+        var isUrl = entry.Kind == NativeImportTarget.Uri || entry.Identity?.IsUrl == true;
+        var packageFamilyName = isUrl ? null :
+            MemberContextMenuRules.TryExtractPackageFamilyNameFromFullName(entry.PackageFullName) ??
+            MemberContextMenuRules.TryExtractPackageFamilyName(entry.Identity?.AppsFolderApplicationId) ??
+            MemberContextMenuRules.TryExtractPackageFamilyName(entry.AppSource?.ParsingName) ??
+            MemberContextMenuRules.TryExtractPackageFamilyName(entry.Target);
+
+        string? localTarget = null;
+        var localTargetIsDirectory = false;
+        if (!isUrl && packageFamilyName is null)
+        {
+            var candidate = entry.Kind switch
+            {
+                NativeImportTarget.Shortcut => ResolveExistingLocalTarget(entry.Target) ?? ResolveExistingLocalTarget(entry.SourcePath),
+                NativeImportTarget.Path => ResolveExistingLocalTarget(entry.Target),
+                _ => null,
+            };
+            if (candidate is not null)
+            {
+                localTarget = candidate;
+                localTargetIsDirectory = Directory.Exists(candidate);
+            }
+        }
+
+        var packageFullName = TryFindRemovablePackageFullName(packageFamilyName);
+        var isInstalledDesktopApp = !isUrl && packageFamilyName is null && !localTargetIsDirectory &&
+            (IsInstalledDesktopAppPath(localTarget) || !entry.Directory && !entry.TargetIsDirectory);
+        var capabilities = MemberContextMenuRules.Evaluate(new MemberContextMenuTarget(
+            Scope: MemberContextMenuScope.RecentlyAdded,
+            HasEntry: true,
+            EntryExists: true,
+            IsPinned: isPinned,
+            HasImageGallery: false,
+            LocalTargetPath: localTarget,
+            LocalTargetIsDirectory: localTargetIsDirectory,
+            IsUrl: isUrl,
+            PackageFamilyName: packageFamilyName,
+            CanUninstallPackagedApp: packageFullName is not null,
+            IsInstalledDesktopApp: isInstalledDesktopApp));
+
+        return new(capabilities, localTarget, packageFamilyName, HasEntry: true, EntryExists: true, packageFullName, entry.Name);
+    }
+
+    private string? ResolvePackagedFamilyName(WallMember member, string entryPath)
+    {
+        try
+        {
+            var fields = _session.LinkFiles.ReadWithIdList(entryPath, out var idList);
+            if (!string.IsNullOrWhiteSpace(fields.TargetPath) || !fields.HasIdList) return null;
+            if (!idList.IsEmpty &&
+                NativeShellTargetSnapshot.ReadAppsFolderApplicationId(idList.Span) is { } pidlAppId &&
+                MemberContextMenuRules.TryExtractPackageFamilyName(pidlAppId) is { } pidlFamily)
+                return pidlFamily;
+            if (MemberContextMenuRules.TryExtractPackageFamilyName(fields.ShellParsingName) is { } parsingFamily)
+                return parsingFamily;
+            if (MemberContextMenuRules.TryExtractPackageFamilyNameFromAppsFolderLaunchKey(_session.AppsFolderLaunchKey(member.Id)) is { } sessionFamily)
+                return sessionFamily;
+            return MemberContextMenuRules.TryExtractPackageFamilyName(ShellItemCatalog.LinkTargetParsingName(entryPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or
+            ArgumentException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private string? ResolveExistingLocalTarget(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath)) return null;
+        try
+        {
+            var path = Environment.ExpandEnvironmentVariables(rawPath.Trim());
+            if (!Path.IsPathFullyQualified(path)) return null;
+            path = LaunchIdentityService.NormalizePath(path);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var depth = 0; depth < 16; depth++)
+            {
+                if (!seen.Add(path)) return null;
+                if (Directory.Exists(path)) return path;
+                if (Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase)) return null;
+                if (!Path.GetExtension(path).Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+                    return File.Exists(path) ? path : null;
+                if (!File.Exists(path)) return null;
+                var target = _session.LinkFiles.Read(path).TargetPath;
+                if (string.IsNullOrWhiteSpace(target)) return null;
+                target = Environment.ExpandEnvironmentVariables(target);
+                if (!Path.IsPathFullyQualified(target)) return null;
+                path = LaunchIdentityService.NormalizePath(target);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+            COMException or NotSupportedException or InvalidDataException) { }
+        return null;
+    }
+
+    private async Task OpenMemberAppSettingsAsync(string id, SecondaryWallWindow? origin)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        var resolved = ResolveMemberMenuTarget(id);
+        if (resolved.HasEntry && !resolved.EntryExists)
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.EntryMissing"), origin);
+            return;
+        }
+        if (!resolved.Capabilities.CanOpenAppSettings ||
+            MemberContextMenuRules.BuildAppSettingsUri(resolved.PackageFamilyName) is not { } appUriText ||
+            MemberContextMenuRules.BuildAppSettingsActivationArguments(resolved.PackageFamilyName) is not { } activationArgs)
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+            return;
+        }
+        try
+        {
+            var launched = false;
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var appUri = new Uri(appUriText);
+                var support = await Windows.System.Launcher.QueryUriSupportAsync(appUri, Windows.System.LaunchQuerySupportType.Uri);
+                if (support == Windows.System.LaunchQuerySupportStatus.Available)
+                    launched = await Windows.System.Launcher.LaunchUriAsync(appUri);
+                if (!launched)
+                    launched = TryActivateAppSettingsPage(activationArgs);
+            }
+            else
+            {
+                // On Windows 10, ms-settings:appsfeatures-app?<PFN> falls back to the general Apps & features list.
+                // Start menu opens the specific app's Advanced options page by activating Settings directly via COM.
+                launched = TryActivateAppSettingsPage(activationArgs);
+            }
+            if (!launched)
+            {
+                AppLog.Warn("AppSettings", $"Direct activation failed for '{resolved.PackageFamilyName}', falling back to installed apps list.");
+                launched = await Windows.System.Launcher.LaunchUriAsync(new Uri(MemberContextMenuRules.InstalledAppsSettingsUri));
+            }
+            if (_windowClosing || ShutdownStarted) return;
+            if (launched) AutomaticHideRequested?.Invoke(0);
+            else ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+        }
+        catch (Exception ex) when (ex is COMException or System.ComponentModel.Win32Exception or
+            UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            AppLog.Warn("AppSettings", ex.GetType().Name);
+            if (!_windowClosing && !ShutdownStarted)
+                ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+        }
+    }
+
+    private static bool TryActivateAppSettingsPage(string arguments)
+    {
+        IApplicationActivationManager? manager = null;
+        try
+        {
+            manager = (IApplicationActivationManager)new ApplicationActivationManagerClass();
+            var hr = manager.ActivateApplication(MemberContextMenuRules.SettingsAppUserModelId, arguments, 0, out _);
+            if (hr >= 0) return true;
+            AppLog.Warn("AppSettings", $"ActivateApplication returned 0x{hr:X8}");
+            return false;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
+        {
+            AppLog.Warn("AppSettings", $"ActivateApplication failed: {ex.GetType().Name}");
+            return false;
+        }
+        finally
+        {
+            if (manager is not null) Marshal.ReleaseComObject(manager);
+        }
+    }
+
+    [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationActivationManager
+    {
+        [PreserveSig]
+        int ActivateApplication(
+            [In, MarshalAs(UnmanagedType.LPWStr)] string appUserModelId,
+            [In, MarshalAs(UnmanagedType.LPWStr)] string arguments,
+            [In] uint options,
+            [Out] out uint processId);
+    }
+
+    [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+    private class ApplicationActivationManagerClass { }
+
+    private (DateTimeOffset ObservedUtc, HashSet<string> Executables, HashSet<string> Directories)? _installedDesktopCache;
+
+    private static string? TryFindRemovablePackageFullName(string? familyName)
+    {
+        if (string.IsNullOrWhiteSpace(familyName)) return null;
+        try
+        {
+            var manager = new Windows.Management.Deployment.PackageManager();
+            foreach (var package in manager.FindPackagesForUserWithPackageTypes(string.Empty, familyName,
+                Windows.Management.Deployment.PackageTypes.Main))
+            {
+                if (package.IsFramework || package.IsResourcePackage ||
+                    OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) && package.IsStub) continue;
+                if (package.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System) continue;
+                if (!string.IsNullOrWhiteSpace(package.Id?.FullName)) return package.Id.FullName;
+            }
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
+        return null;
+    }
+
+    private bool IsInstalledDesktopAppPath(string? localPath)
+    {
+        if (string.IsNullOrWhiteSpace(localPath) || !MemberContextMenuRules.IsExecutablePath(localPath)) return false;
+        var now = DateTimeOffset.UtcNow;
+        if (_installedDesktopCache is not { } cache || now - cache.ObservedUtc > TimeSpan.FromSeconds(15))
+            _installedDesktopCache = cache = ReadInstalledDesktopAppPaths(now);
+        string normalized;
+        try { normalized = Path.GetFullPath(localPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        if (cache.Executables.Contains(normalized)) return true;
+        for (var dir = Path.GetDirectoryName(normalized); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            if (cache.Directories.Contains(Path.TrimEndingDirectorySeparator(dir))) return true;
+        return false;
+    }
+
+    private static (DateTimeOffset ObservedUtc, HashSet<string> Executables, HashSet<string> Directories) ReadInstalledDesktopAppPaths(DateTimeOffset now)
+    {
+        var executables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        (Microsoft.Win32.RegistryHive Hive, Microsoft.Win32.RegistryView View)[] roots = Environment.Is64BitOperatingSystem
+            ? [(Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default),
+               (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64),
+               (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32)]
+            : [(Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default),
+               (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Default)];
+        foreach (var (hive, view) in roots)
+        {
+            try
+            {
+                using var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(hive, view);
+                using var uninstall = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (uninstall is null) continue;
+                foreach (var subkeyName in uninstall.GetSubKeyNames())
+                {
+                    using var entry = uninstall.OpenSubKey(subkeyName);
+                    if (entry is null || entry.GetValue("DisplayName") is not string dn || string.IsNullOrWhiteSpace(dn)) continue;
+                    if (entry.GetValue("DisplayIcon") is string icon && !string.IsNullOrWhiteSpace(icon))
+                    {
+                        var trimmed = icon.Trim();
+                        var comma = trimmed.LastIndexOf(',');
+                        if (comma >= 0 && int.TryParse(trimmed.AsSpan(comma + 1), out _)) trimmed = trimmed[..comma];
+                        trimmed = Environment.ExpandEnvironmentVariables(trimmed.Trim().Trim('"'));
+                        if (Path.IsPathFullyQualified(trimmed) && Path.GetExtension(trimmed).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                            try { executables.Add(Path.GetFullPath(trimmed)); } catch (ArgumentException) { }
+                    }
+                    if (entry.GetValue("InstallLocation") is string loc && !string.IsNullOrWhiteSpace(loc))
+                    {
+                        var expanded = Environment.ExpandEnvironmentVariables(loc.Trim().Trim('"'));
+                        if (Path.IsPathFullyQualified(expanded))
+                        {
+                            try
+                            {
+                                var dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(expanded));
+                                if (Path.GetDirectoryName(dir) is not null && !string.Equals(Path.GetDirectoryName(dir), Path.GetPathRoot(dir), StringComparison.OrdinalIgnoreCase))
+                                    directories.Add(dir);
+                            }
+                            catch (ArgumentException) { }
+                        }
+                    }
+                    if (RecentDesktopAppRules.ExtractUninstallDirectory(
+                        entry.GetValue("UninstallString") as string,
+                        entry.GetValue("QuietUninstallString") as string) is { } uninstallDir)
+                        directories.Add(Path.TrimEndingDirectorySeparator(uninstallDir));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return (now, executables, directories);
+    }
+
+    private async Task UninstallMemberAppAsync(string id, SecondaryWallWindow? origin)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        var resolved = ResolveMemberMenuTarget(id);
+        if (resolved.HasEntry && !resolved.EntryExists)
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.EntryMissing"), origin);
+            return;
+        }
+        if (!resolved.Capabilities.CanUninstallApp)
+        {
+            ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+            return;
+        }
+        if (resolved.Capabilities.IsPackagedAppUninstall && !string.IsNullOrWhiteSpace(resolved.PackageFullName))
+        {
+            var appTitle = string.IsNullOrWhiteSpace(resolved.DisplayName) ? resolved.PackageFamilyName! : resolved.DisplayName;
+            var confirmed = false;
+            try
+            {
+                if (!await BeginModalAsync(origin)) return;
+                var title = string.Format(ProductStrings.Get("Wall.UninstallConfirmTitle"), appTitle);
+                var body = ProductStrings.Get("Wall.UninstallConfirmBody");
+                var dialog = new RecycleBinConfirmationDialog(DialogOwner, title, body);
+                ActiveDialog = dialog;
+                confirmed = await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("UninstallApp", ex.Message);
+            }
+            finally { EndModal(); }
+            if (!confirmed || _windowClosing || ShutdownStarted) return;
+
+            try
+            {
+                var manager = new Windows.Management.Deployment.PackageManager();
+                var result = await manager.RemovePackageAsync(resolved.PackageFullName);
+                if (_windowClosing || ShutdownStarted) return;
+                if (result.IsRegistered || result.ExtendedErrorCode is not null && result.ExtendedErrorCode.HResult != 0)
+                {
+                    var detail = !string.IsNullOrWhiteSpace(result.ErrorText) ? result.ErrorText : result.ExtendedErrorCode?.Message ?? string.Empty;
+                    AppLog.Warn("UninstallApp", $"MSIX removal failed: {detail}");
+                    ReportWallStatus(string.Format(ProductStrings.Get("Wall.UninstallFailed"), appTitle), origin);
+                }
+                else
+                {
+                    var removeError = await RemoveUninstalledAppTilesAsync(id, resolved.PackageFamilyName);
+                    if (_windowClosing || ShutdownStarted) return;
+                    if (removeError is not null)
+                        ReportWallStatus(removeError, origin);
+                    else
+                        ReportWallStatus(string.Format(ProductStrings.Get("Wall.UninstallSucceeded"), appTitle), origin, FeedbackKind.Information);
+                }
+            }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            {
+                AppLog.Warn("UninstallApp", ex.Message);
+                if (!_windowClosing && !ShutdownStarted)
+                    ReportWallStatus(string.Format(ProductStrings.Get("Wall.UninstallFailed"), appTitle), origin);
+            }
+            return;
+        }
+
+        // Standard Win32 desktop app: mirror Windows Start Menu (Control Panel on Win10, Installed Apps on Win11).
+        try
+        {
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var launched = await Windows.System.Launcher.LaunchUriAsync(new Uri(MemberContextMenuRules.InstalledAppsSettingsUri));
+                if (_windowClosing || ShutdownStarted) return;
+                if (launched) AutomaticHideRequested?.Invoke(0);
+                else ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+            }
+            else
+            {
+                using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("control.exe", "appwiz.cpl")
+                {
+                    UseShellExecute = true,
+                });
+                AutomaticHideRequested?.Invoke(0);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or System.ComponentModel.Win32Exception or IOException or
+            UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            AppLog.Warn("UninstallApp", ex.GetType().Name);
+            if (!_windowClosing && !ShutdownStarted)
+                ReportWallStatus(ProductStrings.Get("Wall.AppSettingsUnavailable"), origin);
+        }
+    }
+
+    private async Task<string?> RemoveUninstalledAppTilesAsync(string invokedId, string? packageFamilyName)
+    {
+        if (_windowClosing || ShutdownStarted || !_hasDocument || _viewBlocked) return null;
+        string? firstError = null;
+        await QueueUserMutationAsync(() =>
+        {
+            if (_windowClosing || ShutdownStarted || !_hasDocument || _viewBlocked || PersistenceMutationBlocked)
+                return Task.CompletedTask;
+            var targets = CollectUninstalledWallMembers(invokedId, packageFamilyName);
+            foreach (var member in targets)
+            {
+                if (FindMember(member.Id) is not { } current) continue;
+                IReadOnlyList<EntryChange> removals = current.Entry is null ? [] : [new EntryChange.Remove(current.Id)];
+                var error = Apply(new RemoveMemberAction(Document.Generation, current.Id), removals);
+                if (error is not null)
+                {
+                    AppLog.Warn("UninstallApp", $"Failed to remove tile {current.Id}: {error}");
+                    firstError ??= error;
+                    break;
+                }
+            }
+            RefreshRecentItemSnapshot(Document);
+            return Task.CompletedTask;
+        });
+        QueueRecentAppsPreparation(programs: true, applications: true);
+        return firstError;
+    }
+
+    private List<WallMember> CollectUninstalledWallMembers(string invokedId, string? packageFamilyName)
+    {
+        var matches = new List<WallMember>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (FindMember(invokedId) is { } direct && seen.Add(direct.Id))
+            matches.Add(direct);
+        if (string.IsNullOrWhiteSpace(packageFamilyName)) return matches;
+        foreach (var member in Document.EnumerateAllMembers())
+        {
+            if (!seen.Add(member.Id) || member.Entry?.Kind != ManagedEntryKind.Lnk) continue;
+            var entryPath = _session.ManagedEntryPath(member);
+            if (entryPath is null || !File.Exists(entryPath)) continue;
+            var family = ResolvePackagedFamilyName(member, entryPath);
+            if (string.Equals(family, packageFamilyName, StringComparison.OrdinalIgnoreCase))
+                matches.Add(member);
+        }
+        return matches;
+    }
+
+    private async Task OpenSystemPropertiesAsync(string id, SecondaryWallWindow? origin)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        var resolved = ResolveMemberMenuTarget(id);
+        if (!resolved.Capabilities.CanOpenSystemProperties) return;
+        try
+        {
+            var launched = await Windows.System.Launcher.LaunchUriAsync(new Uri(MemberContextMenuRules.SystemAboutSettingsUri));
+            if (_windowClosing || ShutdownStarted) return;
+            if (launched) AutomaticHideRequested?.Invoke(0);
+            else ReportWallStatus(ProductStrings.Get("Wall.LaunchFailed"), origin);
+        }
+        catch (Exception ex) when (ex is COMException or System.ComponentModel.Win32Exception or
+            UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            AppLog.Warn("SystemProperties", ex.GetType().Name);
+            if (!_windowClosing && !ShutdownStarted)
+                ReportWallStatus(ProductStrings.Get("Wall.LaunchFailed"), origin);
+        }
+    }
+
+    private async Task EmptySystemRecycleBinAsync(string id, SecondaryWallWindow? origin)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        var resolved = ResolveMemberMenuTarget(id);
+        if (!resolved.Capabilities.CanEmptyRecycleBin) return;
+        var hr = -1;
+        try
+        {
+            if (!await BeginModalAsync(origin, createDialogHost: false)) return;
+            var hostWindow = (Window?)origin ?? this;
+            var ownerHwnd = WinRT.Interop.WindowNative.GetWindowHandle(hostWindow);
+            hr = await Task.Run(() => SystemRecycleBin.Empty(ownerHwnd));
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            AppLog.Warn("EmptyRecycleBin", ex.Message);
+        }
+        finally { EndModal(); }
+
+        if (!_windowClosing && !ShutdownStarted)
+        {
+            _recycleIconPending = true;
+            ScheduleFollowedIconWork();
+        }
+    }
+
+    private void OpenComputerManagement(string id, SecondaryWallWindow? origin)
+    {
+        if (PersistenceInteractionBlocked || _modal || _viewBlocked) return;
+        var resolved = ResolveMemberMenuTarget(id);
+        if (!resolved.Capabilities.CanOpenComputerManagement) return;
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("compmgmt.msc")
+            {
+                UseShellExecute = true,
+            });
+            AutomaticHideRequested?.Invoke(0);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or
+            UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppLog.Warn("ComputerManagement", ex.Message);
+            ReportWallStatus(ProductStrings.Get("Wall.LaunchFailed"), origin);
         }
     }
 

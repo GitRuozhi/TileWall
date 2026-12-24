@@ -155,9 +155,11 @@ public sealed class WallPackageSnapshot : IDisposable
                 var prepared = images?.GetValueOrDefault(member.Id);
                 if (prepared is not null)
                 {
-                    if (prepared.Series is null || prepared.Series.Frames is null || prepared.Assets is null ||
-                        prepared.Series.Frames.Any(frame => frame is null) || prepared.Assets.Any(asset => asset is null) ||
-                        !prepared.Series.Frames.Select(frame => frame.Media).ToHashSet().SetEquals(prepared.Assets.Select(asset => asset.Reference)))
+                    var allFrames = prepared.Series?.Frames is null ? null
+                        : prepared.Series.Frames.Concat(prepared.Series.LightFrames ?? []).ToArray();
+                    if (prepared.Series is null || allFrames is null || prepared.Assets is null ||
+                        allFrames.Any(frame => frame is null) || prepared.Assets.Any(asset => asset is null) ||
+                        !allFrames.Select(frame => frame.Media).ToHashSet().SetEquals(prepared.Assets.Select(asset => asset.Reference)))
                         throw new InvalidDataException("Automatic image preparation has an incomplete frame closure.");
                     foreach (var asset in prepared.Assets)
                     {
@@ -183,6 +185,61 @@ public sealed class WallPackageSnapshot : IDisposable
             token.ThrowIfCancellationRequested();
             foreach (var (key, stream) in additions) _media.Add(key, stream);
             Content = frozen; AutomaticImagesCompleted = true;
+            additions.Clear();
+        }
+        finally { foreach (var stream in additions.Values) stream.Dispose(); }
+    }
+
+    /// <summary>Embed bundled light-theme PNG frames into bound automatic series so exported packages stay self-contained.</summary>
+    public void AttachBundledLightFrames(
+        IReadOnlyDictionary<string, (AutomaticIconFrame Frame, PreparedMediaAsset Asset)> lightFrames,
+        CancellationToken token = default)
+    {
+        EnsureAvailable();
+        token.ThrowIfCancellationRequested();
+        if (lightFrames.Count == 0) return;
+        var additions = new Dictionary<string, MemoryStream>(StringComparer.Ordinal);
+        try
+        {
+            var content = Content with
+            {
+                Members = Content.Members.Select(member =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!lightFrames.TryGetValue(member.Id, out var entry) ||
+                        member.Images.Kind != MemberImageSourceKind.Automatic ||
+                        member.Images.IconSeries is not { LightFrames: null } series)
+                        return member;
+                    var asset = entry.Asset;
+                    if (asset.Reference.Extension != ".png")
+                        throw new InvalidDataException("An exported automatic foreground must be PNG.");
+                    if (_media.TryGetValue(asset.Reference.Sha256, out var existing) && existing.Length != asset.Reference.Length)
+                        throw new InvalidDataException("Conflicting automatic image digest.");
+                    if (!_media.ContainsKey(asset.Reference.Sha256) && !additions.ContainsKey(asset.Reference.Sha256))
+                        additions.Add(asset.Reference.Sha256, new MemoryStream(asset.CopyBytes(), writable: false));
+                    return member with
+                    {
+                        Images = member.Images with
+                        {
+                            IconSeries = series with
+                            {
+                                LightFrames = [entry.Frame],
+                                LightSelectedFrame = 0,
+                            },
+                        },
+                    };
+                }).ToArray(),
+            };
+            WallPackageJson.ValidateContent(content, token: token);
+            foreach (var entry in lightFrames.Values)
+                WallPackageJson.ValidateSeriesImage(content, entry.Asset.Reference, entry.Asset.CopyBytes());
+            var limits = new WallPackageLimits();
+            if (_media.Values.Sum(stream => stream.Length) + additions.Values.Sum(stream => stream.Length) > limits.MaximumExpandedBytes)
+                throw new InvalidDataException("Automatic foregrounds exceed the export preparation budget.");
+            var frozen = WallPackageJson.Freeze(content);
+            token.ThrowIfCancellationRequested();
+            foreach (var (key, stream) in additions) _media.Add(key, stream);
+            Content = frozen;
             additions.Clear();
         }
         finally { foreach (var stream in additions.Values) stream.Dispose(); }

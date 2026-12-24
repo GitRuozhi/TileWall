@@ -35,15 +35,21 @@ public sealed partial class MainWindow
     private Task<PuzzleFrameResult> LoadGroupPreviewFrameAsync(GroupEditorDraft draft, int width, int height, CancellationToken token)
     {
         var member = draft.Member;
-        if (member.Images.Kind == MemberImageSourceKind.Single && member.Images.Media is { } media &&
-            draft.Assets.FirstOrDefault(asset => asset.Reference == media) is { } prepared)
-            return _images.LoadPackageFrameAsync(prepared, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur,
-                token, member.ImageDisplay);
-        if (draft.Frame is { Original: not null } held && member.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder)
+        var effectiveDark = _themeDark || !member.Images.IsResponsiveEnabled;
+        if (member.Images.Kind == MemberImageSourceKind.Single)
+        {
+            var lightMedia = member.Images.GetVariant(AppearanceVariantKeys.Light)?.Media;
+            var activeMedia = !effectiveDark && lightMedia is not null ? lightMedia : member.Images.Media;
+            if (activeMedia is not null && draft.Assets.FirstOrDefault(asset => asset.Reference == activeMedia) is { } prepared)
+                return _images.LoadPackageFrameAsync(prepared, width, height, member.Visual.BackgroundMode == MemberBackgroundMode.Blur,
+                    token, member.ImageDisplay);
+        }
+        if (draft.Frame is { Original: not null } held && member.Images.Kind is MemberImageSourceKind.Single or MemberImageSourceKind.Folder &&
+            held.IsDarkTheme == effectiveDark)
             return _images.ReloadHeldOriginalFrameAsync(member, held, width, height, token);
         var galleryImage = member.Images.Kind == MemberImageSourceKind.Folder ? draft.Frame?.CanonicalPath : null;
         return _images.PrepareMemberDisplayFrameAsync(member, GroupPreviewSource(draft), width, height, galleryImage,
-            PreparedGroupIconSeries(draft), token);
+            PreparedGroupIconSeries(draft), token, darkTheme: _themeDark);
     }
 
     private string? GroupPreviewSource(GroupEditorDraft draft) =>
@@ -90,6 +96,8 @@ public sealed partial class MainWindow
             System.Runtime.InteropServices.COMException) { }
         var editable = pendingTarget ? member with { Entry = null } : member;
         var asset = draft.Assets.FirstOrDefault(item => item.Reference == member.Images.Media);
+        var lightMediaRef = member.Images.GetVariant(AppearanceVariantKeys.Light)?.Media;
+        var lightAsset = lightMediaRef is null ? null : draft.Assets.FirstOrDefault(item => item.Reference == lightMediaRef);
         var arguments = draft.EntryChanges.Select(change => change switch
         {
             EntryChange.CreateLink link => link.Arguments,
@@ -123,7 +131,7 @@ public sealed partial class MainWindow
             }, Settings.VisualStyle, initialFrame: draft.Frame, initialAutomaticSeries: PreparedGroupIconSeries(draft),
             managedEntry: pendingTarget ? null : observed,
             showUnavailableControls: Settings.ShowUnavailableControls, detailField: field,
-            initialSourceAsset: asset, originalArguments: arguments);
+            initialSourceAsset: asset, originalArguments: arguments, initialLightSourceAsset: lightAsset);
         return dialog;
     }
 

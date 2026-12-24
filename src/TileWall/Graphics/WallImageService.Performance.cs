@@ -75,9 +75,10 @@ public sealed partial class WallImageService
         }));
     }
 
-    private PeIconReadResult ReadNativeResource(PeIconResourceReader reader, string path, bool allowResourceModule = false)
+    private PeIconReadResult ReadNativeResource(PeIconResourceReader reader, string path, bool allowResourceModule = false,
+        int? targetGroupIndex = null)
     {
         Interlocked.Increment(ref _nativeResourceReads);
-        return reader.Read(path, allowResourceModule);
+        return reader.Read(path, allowResourceModule, targetGroupIndex);
     }
 }

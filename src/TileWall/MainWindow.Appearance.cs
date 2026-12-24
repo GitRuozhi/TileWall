@@ -95,6 +95,7 @@ public sealed partial class MainWindow
         ObserveMicaWallpaperAppearance(settings.BackgroundMode);
         var theme = _themeDark ? ElementTheme.Dark : ElementTheme.Light;
         if (WallRoot.RequestedTheme != theme) WallRoot.RequestedTheme = theme;
+        _puzzles?.SetThemeDark(_themeDark);
         Surface.RefreshCalendarAppearance();
         Surface.RefreshWeatherAppearance();
         VisualStyles.ApplyCommittedStyle(settings.VisualStyle);

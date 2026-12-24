@@ -499,11 +499,11 @@ internal sealed partial class SecondaryWallWindow : Window
         if (Surface.HasWeatherViews)
         {
             var windowAnimations = new HashSet<string>(StringComparer.Ordinal);
-            Surface.AddVisibleMembers(windowAnimations, left, right, top, bottom, includeRecent: false);
+            Surface.AddVisibleMembers(windowAnimations, left, right, top, bottom, includeRecent: true);
             Surface.SetWeatherAnimations(windowAnimations);
             animationVisible.UnionWith(windowAnimations);
         }
-        else Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: false);
+        else Surface.AddVisibleMembers(animationVisible, left, right, top, bottom, includeRecent: true);
         _menu.AddVisibleMembers(members);
     }
 

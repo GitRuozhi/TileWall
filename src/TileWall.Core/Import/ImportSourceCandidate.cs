@@ -95,6 +95,8 @@ public sealed record ImportSourcePlan(ImportPlanStatus Status, WallProposal? Pro
         Proposal.Document.Lanes.SelectMany(lane => lane.Groups).SelectMany(group => group.Members)
             .Where(member => Accepted.Any(item => item.MemberId == member.Id))
             .SelectMany(member => (member.Images.Media is { } media ? new[] { media } : [])
-                .Concat(member.Images.IconSeries?.Frames.Select(frame => frame.Media) ?? []))
+                .Concat(member.Images.VariantMedia())
+                .Concat(member.Images.IconSeries?.Frames.Select(frame => frame.Media) ?? [])
+                .Concat(member.Images.IconSeries?.LightFrames?.Select(frame => frame.Media) ?? []))
             .DistinctBy(media => media.Sha256, StringComparer.OrdinalIgnoreCase).ToArray();
 }

@@ -100,6 +100,7 @@ internal sealed class OwnedDialogWindow : Window
     private readonly FloatingPanelOutline _outline;
     private NativeBackdropSurface? _nativeSurface;
     private NativeWallBackground? _nativeBackground;
+    private FloatingPanelFrame? _hitFrame;
     private int _shadowPixels;
     private bool _rounded;
     private readonly Grid _backgroundLayer = new() { IsHitTestVisible = false };
@@ -166,10 +167,36 @@ internal sealed class OwnedDialogWindow : Window
         _root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);
         _root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) => EndDrag(e, "release", consumeFinal: true)), true);
         _root.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, e) => EndDrag(e, "cancel")), true);
-        _root.PointerExited += (_, e) =>
+        _root.PointerExited += (_, _) =>
         {
-            if (_resizable && _resizePointer is null)
-                _root.SetResizeCursor(ResizeEdgesAt(e.GetCurrentPoint(_root).Position));
+            if (!_resizable || _resizePointer is not null) return;
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (!GetCursorPos(out var cursor) ||
+                GetAncestor(WindowFromPoint(cursor), 2) != hwnd ||
+                !Win32Api.GetClientRect(hwnd, out var client))
+            {
+                _root.SetResizeCursor(0);
+                return;
+            }
+            var origin = new NativePoint();
+            var scale = Scale;
+            if (!ClientToScreen(hwnd, ref origin) || !double.IsFinite(scale) || scale <= 0)
+            {
+                _root.SetResizeCursor(0);
+                return;
+            }
+            var clientX = cursor.X - origin.X;
+            var clientY = cursor.Y - origin.Y;
+            var panelWidth = (client.Right - client.Left - 2 * _shadowPixels) / scale;
+            var panelHeight = (client.Bottom - client.Top - 2 * _shadowPixels) / scale;
+            var dipPoint = new Point((clientX - _shadowPixels) / scale, (clientY - _shadowPixels) / scale);
+            if (_rounded && _hitFrame is { } frame && !frame.Contains(clientX, clientY) ||
+                dipPoint.X < 0 || dipPoint.Y < 0 || dipPoint.X >= panelWidth || dipPoint.Y >= panelHeight)
+            {
+                _root.SetResizeCursor(0);
+                return;
+            }
+            _root.SetResizeCursor(ResizeEdgesAt(dipPoint));
         };
         _root.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, e) =>
         {
@@ -998,12 +1025,14 @@ internal sealed class OwnedDialogWindow : Window
                 _nativeBackground.SetFloatingFrame(frame, drawShadow: _highContrastBackground is null, dialog: true);
                 _outline.Apply(FloatingPanelFrame.Create(0, 0, panel.Width, panel.Height, scale), scale);
                 _nativeSurface.SetHitFrame(frame);
+                _hitFrame = frame;
             }
             else
             {
                 _nativeBackground?.SetFloatingFrame(null, drawShadow: false, dialog: true);
                 _outline.Apply(null, scale);
                 _nativeSurface?.SetHitFrame(null);
+                _hitFrame = null;
             }
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or ArgumentException)
@@ -1147,9 +1176,17 @@ internal sealed class OwnedDialogWindow : Window
         // HWND geometry changes before XAML finishes its next layout. Never offer
         // a resize cursor outside the current client area (over the disabled wall).
         if (!Win32Api.GetClientRect(WinRT.Interop.WindowNative.GetWindowHandle(this), out var client)) return 0;
-        var width = (client.Right - client.Left - 2 * _shadowPixels) / Scale;
-        var height = (client.Bottom - client.Top - 2 * _shadowPixels) / Scale;
+        var scale = Scale;
+        if (!double.IsFinite(scale) || scale <= 0) return 0;
+        var width = (client.Right - client.Left - 2 * _shadowPixels) / scale;
+        var height = (client.Bottom - client.Top - 2 * _shadowPixels) / scale;
         if (point.X < 0 || point.Y < 0 || point.X >= width || point.Y >= height) return 0;
+        if (_rounded && _hitFrame is { } frame)
+        {
+            var px = (int)Math.Floor(_shadowPixels + point.X * scale);
+            var py = (int)Math.Floor(_shadowPixels + point.Y * scale);
+            if (!frame.Contains(px, py)) return 0;
+        }
         const double edge = 7;
         return (point.X < edge ? 1 : point.X >= width - edge ? 2 : 0) |
             (point.Y < edge ? 4 : point.Y >= height - edge ? 8 : 0);

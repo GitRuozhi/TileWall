@@ -124,9 +124,11 @@ public sealed partial class WallImageService
                             }
                             else if (qualifier.Equals("altform-unplated", StringComparison.OrdinalIgnoreCase)) unplated = true;
                             else if (qualifier.Equals("altform-darkunplated", StringComparison.OrdinalIgnoreCase)) { unplated = true; theme = 1; }
+                            else if (qualifier.Equals("altform-lightunplated", StringComparison.OrdinalIgnoreCase)) { unplated = true; theme = 2; }
                             else if (qualifier.Equals("theme-dark", StringComparison.OrdinalIgnoreCase)) theme = 1;
+                            else if (qualifier.Equals("theme-light", StringComparison.OrdinalIgnoreCase)) theme = 2;
                             else if (qualifier.Equals("altform-colorful", StringComparison.OrdinalIgnoreCase)) { }
-                            else valid = false; // Light/contrast/language/unknown qualifiers are not guessed.
+                            else valid = false; // High-contrast/language/unknown qualifiers are not guessed.
                         }
                         if (!valid || unplatedOnly != unplated) continue;
                         try
@@ -176,12 +178,25 @@ public sealed partial class WallImageService
                         }
                         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException) { }
                     }
-                    foreach (var item in planes)
-                        result.Add(new IconCandidateSeries($"package:{identity.AppId}:{declaration}:role={role}:theme={item.Key}",
-                            priority, item.Value, item.Key, role)
+                    var followed = target?.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) == true
+                        ? new FollowedIconSource(FollowedIconKind.Package, target) : null;
+                    planes.TryGetValue(2, out var lightPlanes);
+                    var emittedBase = false;
+                    foreach (var themeKey in new[] { 0, 1 })
+                    {
+                        if (!planes.TryGetValue(themeKey, out var basePlanes) || basePlanes.Count == 0) continue;
+                        emittedBase = true;
+                        result.Add(new IconCandidateSeries($"package:{identity.AppId}:{declaration}:role={role}:theme={themeKey}",
+                            priority, basePlanes, themeKey, role, LightFrames: lightPlanes)
                         {
-                            Followed = target?.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase) == true
-                                ? new(FollowedIconKind.Package, target) : null,
+                            Followed = followed,
+                        });
+                    }
+                    if (!emittedBase && lightPlanes is { Count: > 0 })
+                        result.Add(new IconCandidateSeries($"package:{identity.AppId}:{declaration}:role={role}:theme=2",
+                            priority, lightPlanes, 2, role)
+                        {
+                            Followed = followed,
                         });
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }

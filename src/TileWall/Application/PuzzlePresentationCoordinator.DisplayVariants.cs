@@ -16,7 +16,7 @@ internal sealed partial class PuzzlePresentationCoordinator
     }
 
     private sealed record AutomaticDisplayDemand(string Series, AutomaticIconFrame Basis, AutomaticIconFrame Native,
-        int Width, int Height, bool Blur);
+        int Width, int Height, bool Blur, bool ThemeDark);
 
     internal PuzzleFrame? WallFrameFor(string id, double scale) => _states.TryGetValue(id, out var state)
         ? AutomaticDisplayVariantFor(state.AutomaticVariants, scale, VisibleFrame(state)) : FrameFor(id);
@@ -39,15 +39,17 @@ internal sealed partial class PuzzlePresentationCoordinator
             if (variants.Remove(scale, out var removed)) removed.Request?.Cancel();
         if (!_visibleMembers.Contains(member.Id)) return;
 
-        var basis = series.Frames[series.SelectedFrame];
+        var effectiveDark = EffectiveThemeDark(member);
+        var activeFrames = AutomaticIconSeriesRules.ActiveFrames(series, effectiveDark);
+        var basis = activeFrames[AutomaticIconSeriesRules.ActiveSelectedFrame(series, effectiveDark)];
         foreach (var scale in _activeDisplayScales)
         {
             var (width, height) = PixelSizeFor(columns, rows, scale);
-            var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay);
-            var native = series.Frames[request.FrameIndex];
+            var request = ImageDecodeSizing.ForSeries(series, width, height, member.ImageDisplay, effectiveDark);
+            var native = activeFrames[request.FrameIndex];
             // A shared plane from the same native resolution already covers
             // the lower DPI. Only load again when the native selection differs.
-            if (native.Media == displayMedia)
+            if (native.Media == displayMedia && shared.IsDarkTheme == effectiveDark)
             {
                 if (variants.Remove(scale, out var redundant))
                 {
@@ -58,7 +60,7 @@ internal sealed partial class PuzzlePresentationCoordinator
             }
 
             var demand = new AutomaticDisplayDemand(series.Identity, basis, native, request.Width, request.Height,
-                member.Visual.BackgroundMode == MemberBackgroundMode.Blur);
+                member.Visual.BackgroundMode == MemberBackgroundMode.Blur, effectiveDark);
             var previous = variants.GetValueOrDefault(scale);
             if (previous is not null)
             {
@@ -79,7 +81,8 @@ internal sealed partial class PuzzlePresentationCoordinator
         variant.Request = request;
         try
         {
-            var result = await _images.PrepareMemberDisplayFrameAsync(member, null, width, height, null, draft, request.Token);
+            var result = await _images.PrepareMemberDisplayFrameAsync(member, null, width, height, null, draft, request.Token,
+                darkTheme: variant.Demand.ThemeDark);
             if (_stopping || !_preparationAllowed || request.IsCancellationRequested ||
                 !ReferenceEquals(variants.GetValueOrDefault(scale), variant) || result.Frame is null) return;
             variant.Frame = result.Frame;

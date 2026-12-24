@@ -149,4 +149,208 @@ public sealed partial class WallStoreTests
         Assert.Equal(WallOpenStatus.Loaded, store.Open().Status);
         Assert.All(prepared.Assets, asset => Assert.False(files.Exists(store.ManagedMediaPath(asset.Reference))));
     }
+
+    [Fact]
+    public void DualThemeLightFramesUpgradeWallEnvelopeToV5AndPersistAcrossRestartAndGc()
+    {
+        var (store, files, links, root) = Harness();
+        var initial = Wall();
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+
+        var darkAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 10, 20, 30 }, ".png");
+        var lightAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 40, 50, 60 }, ".png");
+        var series = new AutomaticIconSeries("package:TestApp:role=0:theme=1",
+            [new AutomaticIconFrame(darkAsset.Reference, 128, 128)], 0, 2, 2)
+        {
+            LightFrames = [new AutomaticIconFrame(lightAsset.Reference, 128, 128)],
+            LightSelectedFrame = 0,
+        };
+        var tile = Tile("dual") with { Images = new() { IconSeries = series } };
+        var saved = store.Commit(initial, new(0, Wall(tile) with { Generation = 1 }, [], [darkAsset, lightAsset]));
+        Assert.Equal(WallCommitStatus.Committed, saved.Status);
+
+        // Verify wall.json envelope was upgraded to version 5.
+        var manifest = UserDataSnapshotJson.ReadManifest(files.ReadAllBytes(Path.Combine(root, "state.json")));
+        var wallJson = Encoding.UTF8.GetString(files.ReadAllBytes(Path.Combine(root, "Snapshots", manifest.SnapshotId, "wall.json")));
+        using (var doc = JsonDocument.Parse(wallJson))
+            Assert.Equal(5, doc.RootElement.GetProperty("schemaVersion").GetInt32());
+
+        var reopened = new WallStore(files, links, root).Open();
+        Assert.Equal(WallOpenStatus.Loaded, reopened.Status);
+        var loadedSeries = Assert.Single(reopened.Document!.EnumerateAllMembers()).Images.IconSeries!;
+        Assert.NotNull(loadedSeries.LightFrames);
+        Assert.Equal(0, loadedSeries.LightSelectedFrame);
+        Assert.Equal(lightAsset.Reference, Assert.Single(loadedSeries.LightFrames!).Media);
+        Assert.True(files.Exists(store.ManagedMediaPath(lightAsset.Reference)));
+        Assert.Equal(lightAsset.Reference, AutomaticIconSeriesRules.ActiveFrames(loadedSeries, darkTheme: false)[0].Media);
+        Assert.Equal(darkAsset.Reference, AutomaticIconSeriesRules.ActiveFrames(loadedSeries, darkTheme: true)[0].Media);
+    }
+
+    [Fact]
+    public void LightFramesInsideOlderWallEnvelopeV4AreRejectedSafely()
+    {
+        var darkAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 10, 20, 30 }, ".png");
+        var lightAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 40, 50, 60 }, ".png");
+        var series = new AutomaticIconSeries("package:TestApp:role=0:theme=1",
+            [new AutomaticIconFrame(darkAsset.Reference, 128, 128)], 0, 2, 2)
+        {
+            LightFrames = [new AutomaticIconFrame(lightAsset.Reference, 128, 128)],
+            LightSelectedFrame = 0,
+        };
+        var document = Wall(Tile("dual") with { Images = new() { IconSeries = series } });
+        var prepared = UserDataSnapshotJson.Prepare(document);
+        var files = prepared.Files.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var wallNode = JsonNode.Parse(files["wall.json"])!;
+        wallNode["schemaVersion"] = 4;
+        files["wall.json"] = Encoding.UTF8.GetBytes(wallNode.ToJsonString(UserDataSnapshotJson.Options));
+        UserDataFileDigest Digest(string name) => new(files[name].Length, UserDataSnapshotJson.Hash(files[name]));
+        var settingsDigest = Digest("settings.json");
+        var wallDigest = Digest("wall.json");
+        var recycleDigest = Digest("recycle-bin.json");
+        var identity = UserDataSnapshotJson.Hash(Encoding.UTF8.GetBytes(
+            $"TileWall.Snapshot/1\n0\n{settingsDigest.Sha256}\n{wallDigest.Sha256}\n{recycleDigest.Sha256}\n"));
+        var manifest = new UserDataManifest(UserDataManifest.CurrentFormatVersion, 0, identity,
+            settingsDigest, wallDigest, recycleDigest);
+
+        Assert.Throws<UnsupportedSnapshotStructureException>(() =>
+            UserDataSnapshotJson.Read(manifest, name => files[name], _ => string.Empty));
+    }
+
+    [Fact]
+    public void AppearanceVariantsAndModesPersistInV5ProtectGcAndMigrateLegacyFields()
+    {
+        var (store, files, links, root) = Harness();
+        var initial = Wall();
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+
+        var darkAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 11, 22, 33 }, ".png");
+        var lightAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 44, 55, 66 }, ".png");
+        var tile = Tile("manual-dual") with
+        {
+            Visual = new MemberVisual { BackgroundMode = MemberBackgroundMode.Color, BackgroundColor = "#112233" },
+            Images = new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.Single,
+                Path = @"C:\icons\dark.png",
+                Media = darkAsset.Reference,
+                AutoAppearance = false,
+                ResponsiveMode = ResponsiveAppearanceMode.LightAndDark,
+                IconSource = IconSourcePreference.None,
+            }.WithVariant(AppearanceVariantKeys.Light, new AppearanceVariant
+            {
+                BackgroundColor = "#DDEEFF",
+                Path = @"C:\icons\light.png",
+                Media = lightAsset.Reference,
+            }),
+        };
+        var saved = store.Commit(initial, new(0, Wall(tile) with { Generation = 1 }, [], [darkAsset, lightAsset]));
+        Assert.Equal(WallCommitStatus.Committed, saved.Status);
+
+        var manifest = UserDataSnapshotJson.ReadManifest(files.ReadAllBytes(Path.Combine(root, "state.json")));
+        var wallJson = Encoding.UTF8.GetString(files.ReadAllBytes(Path.Combine(root, "Snapshots", manifest.SnapshotId, "wall.json")));
+        using (var doc = JsonDocument.Parse(wallJson))
+            Assert.Equal(5, doc.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Contains("appearanceVariants", wallJson);
+        Assert.Contains("#DDEEFF", wallJson);
+        Assert.DoesNotContain("lightMedia", wallJson);
+
+        var reopened = new WallStore(files, links, root).Open();
+        Assert.Equal(WallOpenStatus.Loaded, reopened.Status);
+        var loaded = Assert.IsType<TileMember>(Assert.Single(reopened.Document!.EnumerateAllMembers()));
+        Assert.Equal(ResponsiveAppearanceMode.LightAndDark, loaded.Images.ResponsiveMode);
+        Assert.Equal(IconSourcePreference.None, loaded.Images.IconSource);
+        Assert.False(loaded.Images.AutoAppearance);
+        var lightVariant = loaded.Images.GetVariant(AppearanceVariantKeys.Light);
+        Assert.NotNull(lightVariant);
+        Assert.Equal("#DDEEFF", lightVariant!.BackgroundColor);
+        Assert.Equal(@"C:\icons\light.png", lightVariant.Path);
+        Assert.Equal(lightAsset.Reference, lightVariant.Media);
+        Assert.True(files.Exists(store.ManagedMediaPath(darkAsset.Reference)));
+        Assert.True(files.Exists(store.ManagedMediaPath(lightAsset.Reference)));
+
+        // Clearing light variant garbage-collects the light asset while retaining the dark baseline.
+        var cleared = loaded with
+        {
+            Images = loaded.Images.WithVariant(AppearanceVariantKeys.Light, null) with
+            {
+                ResponsiveMode = ResponsiveAppearanceMode.None,
+            },
+        };
+        var updated = store.Commit(saved.CommittedDocument!, new(1, Wall(cleared) with { Generation = 2 }, []));
+        Assert.Equal(WallCommitStatus.Committed, updated.Status);
+        var clean = store.Commit(updated.CommittedDocument!, new(2, updated.CommittedDocument! with
+        { Generation = 3, Settings = updated.CommittedDocument!.Settings with { AlwaysOnTop = false } }, []));
+        Assert.Equal(WallCommitStatus.Committed, clean.Status);
+        Assert.True(files.Exists(store.ManagedMediaPath(darkAsset.Reference)));
+        Assert.False(files.Exists(store.ManagedMediaPath(lightAsset.Reference)));
+
+        // Legacy lightPath/lightMedia/responsiveAppearance=false deserialize cleanly into the unified model.
+        var legacyJson = $$"""
+        {
+          "schemaVersion": 6,
+          "generation": 1,
+          "columns": 1,
+          "rows": 4,
+          "lanes": [{
+            "groups": [{
+              "id": "g1",
+              "members": [{
+                "$kind": "tile",
+                "id": "legacy-dual",
+                "localBounds": { "column": 0, "row": 0, "width": 2, "height": 2 },
+                "images": {
+                  "kind": 1,
+                  "path": "C:\\icons\\dark.png",
+                  "media": { "sha256": "{{darkAsset.Reference.Sha256}}", "extension": ".png", "length": {{darkAsset.Reference.Length}} },
+                  "lightPath": "C:\\icons\\light.png",
+                  "lightMedia": { "sha256": "{{lightAsset.Reference.Sha256}}", "extension": ".png", "length": {{lightAsset.Reference.Length}} },
+                  "responsiveAppearance": false
+                }
+              }]
+            }]
+          }]
+        }
+        """;
+        var migrated = WallJson.Deserialize(Encoding.UTF8.GetBytes(legacyJson));
+        var migratedMember = Assert.IsType<TileMember>(Assert.Single(migrated.EnumerateAllMembers()));
+        Assert.Equal(ResponsiveAppearanceMode.None, migratedMember.Images.ResponsiveMode);
+        Assert.Equal(@"C:\icons\light.png", migratedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.Path);
+        Assert.Equal(lightAsset.Reference, migratedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.Media);
+    }
+
+    [Fact]
+    public void AppearanceVariantMissingAssetRejectsAndPublicationFailureRollsBack()
+    {
+        var (store, files, root) = FaultedHarness();
+        var initial = Wall();
+        store.InitializeFresh(initial);
+        var darkAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 12, 23, 34 }, ".png");
+        var lightAsset = PreparedMediaAsset.FromVerifiedImage(new byte[] { 45, 56, 67 }, ".png");
+        var tile = Tile("manual-fault") with
+        {
+            Images = new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.Single,
+                Path = @"C:\icons\dark.png",
+                Media = darkAsset.Reference,
+                ResponsiveMode = ResponsiveAppearanceMode.LightAndDark,
+            }.WithVariant(AppearanceVariantKeys.Light, new AppearanceVariant
+            {
+                Path = @"C:\icons\light.png",
+                Media = lightAsset.Reference,
+            }),
+        };
+        var next = Wall(tile) with { Generation = 1 };
+
+        // Missing variant asset rejects commit without writing files.
+        Assert.Equal(WallCommitStatus.Rejected, store.Commit(initial, new(0, next, [], [darkAsset])).Status);
+        Assert.False(files.Exists(store.ManagedMediaPath(darkAsset.Reference)));
+
+        // Publication fault rolls back both dark and light assets cleanly.
+        files.Rules.Add((kind, _, destination) => kind == "move" && destination == Path.Combine(root, "state.json"));
+        Assert.Equal(WallCommitStatus.Rejected, store.Commit(initial, new(0, next, [], [darkAsset, lightAsset])).Status);
+        Assert.False(files.Exists(store.ManagedMediaPath(darkAsset.Reference)));
+        Assert.False(files.Exists(store.ManagedMediaPath(lightAsset.Reference)));
+        Assert.Equal(0, store.Open().Document!.Generation);
+    }
 }

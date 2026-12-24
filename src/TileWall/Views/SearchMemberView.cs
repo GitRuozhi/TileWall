@@ -59,7 +59,6 @@ internal sealed class SearchMemberView : Grid
         IsHitTestVisible = interactive;
         if (!interactive) return;
 
-        ActionIcon.SetTip(_input, _input.PlaceholderText);
         _input.TextChanged += (_, _) => PublishQuery();
         _input.TextCompositionStarted += (_, _) => { _composition++; _composing = true; };
         _input.TextCompositionEnded += (_, _) =>

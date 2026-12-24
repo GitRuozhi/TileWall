@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.InteropServices;
 using TileWall.Core.Components;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
@@ -436,10 +437,11 @@ internal sealed class WallSession
         return result;
     }
 
-    private static bool NeedsStartupConversion(WallOpenResult result) =>
+    private bool NeedsStartupConversion(WallOpenResult result) =>
         result.Status is WallOpenStatus.Loaded or WallOpenStatus.RecoveredPrevious &&
         result.Document is { } document && (UserDataSnapshotJson.RequiresUpgrade(document) || !document.RecycleBinEnabled ||
-            ClockComponentRules.RequiresUpgrade(document));
+            ClockComponentRules.RequiresUpgrade(document) ||
+            TileMigrationPipeline.Default.RequiresMigration(document, ReadManagedShellTarget));
 
     private WallOpenResult UpgradeOpenResult(WallOpenResult result)
     {
@@ -451,8 +453,20 @@ internal sealed class WallSession
             if (document.Generation == long.MaxValue)
                 return new(WallOpenStatus.OpenFailed, null, ["Data upgrade generation overflow."])
                     { BlockReason = WallOpenBlockReason.StorageAccess };
+            var clockUpgraded = ClockComponentRules.UpgradeActive(document);
+            TileMigrationPlan migration;
+            try
+            {
+                migration = TileMigrationPipeline.Default.Plan(clockUpgraded, ReadManagedShellTarget, ResolveShellIdentityKey);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or COMException)
+            {
+                return new(WallOpenStatus.OpenFailed, null, [ex.Message])
+                    { BlockReason = WallOpenBlockReason.StorageAccess };
+            }
             var upgraded = _store.Commit(document, new(document.Generation,
-                ClockComponentRules.UpgradeActive(document) with { Generation = document.Generation + 1, RecycleBinEnabled = true }, [])
+                migration.Document with { Generation = document.Generation + 1, RecycleBinEnabled = true },
+                migration.EntryChanges)
                 { ExpectedManifestSha256 = result.ManifestSha256 });
             if (upgraded.Status is WallCommitStatus.Committed or WallCommitStatus.CommittedNeedsCleanup &&
                 upgraded.CommittedDocument is { } committed)
@@ -467,6 +481,29 @@ internal sealed class WallSession
         }
         return result;
     }
+
+    private string? ReadManagedShellTarget(WallMember member)
+    {
+        if (member.Entry is not { Kind: ManagedEntryKind.Lnk }) return null;
+        if (ManagedEntryPath(member) is not { } path) return null;
+        try { return LinkFiles.Read(path).ShellParsingName; }
+        catch (Exception) { return null; }
+    }
+
+    private string ResolveShellIdentityKey(string parsingName)
+    {
+        if (LinkFiles is ShellLinkFileService && OperatingSystem.IsWindows())
+        {
+            Marshal.ThrowExceptionForHR(SHParseDisplayName(parsingName, IntPtr.Zero, out var pidl, 0, out _));
+            if (pidl == IntPtr.Zero) throw new InvalidDataException("The native Shell target is unavailable.");
+            try { return LaunchIdentityService.ForShellIdList(ShellLinkFileService.IdListHash(pidl), parsingName).Key; }
+            finally { Marshal.FreeCoTaskMem(pidl); }
+        }
+        return LaunchIdentityService.ForShell(parsingName).Key;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHParseDisplayName(string name, IntPtr bindContext, out IntPtr pidl, uint attributes, out uint returnedAttributes);
 
     private WallOpenResult AcceptOpenResult(WallOpenResult result)
     {

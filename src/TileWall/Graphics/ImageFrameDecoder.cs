@@ -36,22 +36,36 @@ public sealed partial class ImageFrameDecoder
             var info = new FileInfo(path);
             if (!info.Exists || info.Length < 1) return false;
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var stream = file.AsRandomAccessStream();
+            return await ProbeStreamAsync(file, path, info.Length, info.LastWriteTimeUtc, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { throw; }
+        // Read failures are different from a readable non-image. The candidate
+        // service reports them as Invalid so target inference cannot accept them
+        // as an authoritative empty source/Automatic tile.
+        catch (Exception ex) when (ex is COMException or
+            ArgumentException or OverflowException or InvalidOperationException) { return false; }
+    }
+
+    internal static async Task<bool> ProbeStreamAsync(Stream file, string path, long fileBytes, DateTime lastWriteUtc,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            if (fileBytes < 1) return false;
+            using var stream = new BorrowedReadStream(file).AsRandomAccessStream();
             var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(ct).ConfigureAwait(false);
             var frame = await SelectSourceFrameAsync(decoder, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (frame.PixelWidth == 0 || frame.PixelHeight == 0) return false;
             // A valid header alone is not a usable gallery candidate. Decode a sample
             // before counting this file toward the shared image list.
-            return await DecodePlaneAsync(frame, path, info.Length, info.LastWriteTimeUtc,
+            return await DecodePlaneAsync(frame, path, fileBytes, lastWriteUtc,
                 checked((int)frame.PixelWidth), checked((int)frame.PixelHeight),
                 checked((int)frame.OrientedPixelWidth), checked((int)frame.OrientedPixelHeight),
                 1, 1, ct, maxEdge: 1) is not null;
         }
         catch (OperationCanceledException) { throw; }
-        // Read failures are different from a readable non-image. The candidate
-        // service reports them as Invalid so target inference cannot accept them
-        // as an authoritative empty source/Automatic tile.
         catch (Exception ex) when (ex is COMException or
             ArgumentException or OverflowException or InvalidOperationException) { return false; }
     }
@@ -149,10 +163,24 @@ public sealed partial class ImageFrameDecoder
             preserveSourceResolution ? orientedHeight : (int)Math.Ceiling(sharpSize.Item2 * outputScale),
             token, sharpMaxEdge).ConfigureAwait(false);
         if (sharp is null) return new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount");
-        // Both planes use the same open stream and decoder.
-        var blur = needsBlur ? await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,
-            rawWidth, rawHeight, orientedWidth, orientedHeight, blurMaxEdge, blurMaxEdge, token, blurMaxEdge)
-            .ConfigureAwait(false) : null;
+        DecodedImageFrame? blur = null;
+        if (needsBlur)
+        {
+            var effectiveBlurEdge = Math.Min(blurMaxEdge, 192);
+            var blurTarget = ImageDecodeSizing.Calculate(rawWidth, rawHeight, orientedWidth, orientedHeight,
+                effectiveBlurEdge, effectiveBlurEdge, effectiveBlurEdge);
+            if (sharp.Width >= blurTarget.Width && sharp.Height >= blurTarget.Height)
+            {
+                blur = sharp.Width == blurTarget.Width && sharp.Height == blurTarget.Height
+                    ? sharp
+                    : ResizePixels(sharp, blurTarget.Width, blurTarget.Height, token);
+            }
+            else
+            {
+                blur = await DecodePlaneAsync(source, identity, fileBytes, lastWriteUtc,
+                    rawWidth, rawHeight, orientedWidth, orientedHeight, blurTarget, token).ConfigureAwait(false);
+            }
+        }
         return needsBlur && blur is null ? new(ImageDecodeStatus.InvalidImage, null, "UnexpectedPixelCount")
             : new(ImageDecodeStatus.Success, new PuzzleDecodedPair(sharp, blur));
     }

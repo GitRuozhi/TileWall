@@ -289,6 +289,7 @@ public sealed partial class MainWindow
     {
         _shutdownStarted = true;
         StopRecentUsageCleanup();
+        DisposeFolderGroups();
         CancelSearchHandoff();
         CloseSecondaryWalls();
         YieldDeferredReclamation();

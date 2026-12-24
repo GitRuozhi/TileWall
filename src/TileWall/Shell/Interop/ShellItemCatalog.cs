@@ -650,7 +650,7 @@ internal static class ShellItemCatalog
 
     private static T IconStaRetry<T>(Func<T> work, T unavailable, SourceReadTrace? trace)
     {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA || !IconStaSlots.Wait(0))
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA || !IconStaSlots.Wait(2000))
             return unavailable;
         // Some registered instance handlers expose properties or icons only from
         // an STA. Retry this one call, without moving scans or persistence

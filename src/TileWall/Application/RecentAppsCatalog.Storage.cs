@@ -122,7 +122,7 @@ internal sealed partial class RecentAppsCatalog
                     ValidRequiredText(item.FullName) && ParseVersion(item.Version) is not null) &&
                 saved.Desktop.All(item => item is { Registration: { } registration } &&
                     RegistrationRoots.Contains(registration.Root) && ValidRequiredText(registration.Subkey) &&
-                    ValidRequiredText(registration.DisplayName)) &&
+                    ValidRequiredText(registration.DisplayName) && ValidOptionalText(registration.UninstallDirectory)) &&
                 saved.Packages.Select(item => item.AppId).Distinct(IdentityComparer).Count() == saved.Packages.Length &&
                 saved.Desktop.Select(item => item.Registration.Key).Distinct(IdentityComparer).Count() == saved.Desktop.Length)
             {
@@ -182,13 +182,16 @@ internal sealed partial class RecentAppsCatalog
     }
 
     private static bool ValidRequiredText(string? value) => value is { Length: > 0 and <= 32768 } && !value.Contains('\0');
+    private static bool ValidOptionalText(string? value) => value is null || (value.Length <= 32768 && !value.Contains('\0'));
 
     private static Snapshot DropExpired(Snapshot snapshot, DateTimeOffset now)
     {
+        var upperBound = DateTimeOffset.UtcNow;
+        if (upperBound < now) upperBound = now;
         var cutoff = now - Retention;
-        var desktop = snapshot.Desktop.Select(item => item.RecentAt <= cutoff || item.RecentAt > now
+        var desktop = snapshot.Desktop.Select(item => item.RecentAt <= cutoff || item.RecentAt > upperBound
             ? item with { RecentAt = null } : item).ToArray();
-        var packages = snapshot.Packages.Select(item => item.RecentAt <= cutoff || item.RecentAt > now
+        var packages = snapshot.Packages.Select(item => item.RecentAt <= cutoff || item.RecentAt > upperBound
             ? item with { RecentAt = null } : item).ToArray();
         return snapshot with { Desktop = desktop, Packages = packages };
     }

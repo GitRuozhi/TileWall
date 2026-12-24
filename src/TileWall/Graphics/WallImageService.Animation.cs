@@ -8,7 +8,7 @@ internal sealed record MemberAnimationFrame(PuzzleFrame Frame, TimeSpan Duration
 
 /// <summary>A scene-owned, sequential reader. Cancel and drain pending work before disposing it.</summary>
 internal sealed class MemberImageAnimation(WallImageService service, ImageFrameDecoder.Animation decoder,
-    FileStream source, IDisposable? ownership) : IDisposable
+    Stream source, IDisposable? ownership) : IDisposable
 {
     private int _disposed;
 
@@ -40,41 +40,79 @@ public sealed partial class WallImageService
     // Wall and editor providers share this retained logical-canvas budget. Pixel
     // decoding retains no frame list and uses the service's existing worker slots.
     private const long AnimationCanvasBudget = 256L * 1024 * 1024;
+    private const int MaxUnmanagedAnimationBytes = 32 * 1024 * 1024;
     private long _animationCanvasBytes;
 
     internal Task<MemberImageAnimation?> OpenMemberAnimationAsync(WallMember member, int widthPixels, int heightPixels,
-        string? previewImagePath = null, CancellationToken ct = default) =>
+        string? previewImagePath = null, CancellationToken ct = default, bool darkTheme = true) =>
         StartImageRequest(async token =>
         {
             await _slots.WaitAsync(token).ConfigureAwait(false);
+            var work = Task.Run(async () =>
+            {
+                try
+                {
+                    return await OpenMemberAnimationCoreAsync(member, widthPixels, heightPixels,
+                        previewImagePath, token, darkTheme).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { return null; }
+                finally { _slots.Release(); }
+            });
+            _ = TrackCacheWork(work);
             try
             {
-                return await Task.Run(() => OpenMemberAnimationCoreAsync(member, widthPixels, heightPixels,
-                    previewImagePath, token), token).ConfigureAwait(false);
+                var animation = await work.WaitAsync(token).ConfigureAwait(false);
+                if (token.IsCancellationRequested) { animation?.Dispose(); return null; }
+                return animation;
             }
-            finally { _slots.Release(); }
+            catch (OperationCanceledException)
+            {
+                _ = work.ContinueWith(static t =>
+                {
+                    if (t.IsCompletedSuccessfully) t.Result?.Dispose();
+                }, TaskScheduler.Default);
+                throw;
+            }
         }, ct, cancelled: null);
 
     private async Task<MemberImageAnimation?> OpenMemberAnimationCoreAsync(WallMember member, int width, int height,
-        string? previewImagePath, CancellationToken token)
+        string? previewImagePath, CancellationToken token, bool darkTheme = true)
     {
         if (member is not (TileMember or PuzzleMember) || member.Images.Kind != MemberImageSourceKind.Single ||
             width < 1 || height < 1) return null;
-        var media = member.Images.Media;
+        var effectiveDark = darkTheme || !member.Images.IsResponsiveEnabled;
+        var lightVariant = member.Images.GetVariant(AppearanceVariantKeys.Light);
+        var useLight = !effectiveDark && (lightVariant?.Media is not null || !string.IsNullOrWhiteSpace(lightVariant?.Path));
+        var media = useLight ? lightVariant!.Media : member.Images.Media;
+        var activePath = useLight ? lightVariant!.Path : member.Images.Path;
         if (media is null && member.ResourceOrigin == MemberResourceOrigin.Package) return null;
-        var path = NormalizeImageFilePath(media is null ? previewImagePath ?? member.Images.Path : ManagedMediaPath(media));
+        var path = NormalizeImageFilePath(media is null ? (useLight ? activePath : previewImagePath ?? activePath) : ManagedMediaPath(media));
         if (path is null) return null;
-        FileStream? source = null;
+        Stream? source = null;
         IDisposable? ownership = null;
         ImageFrameDecoder.Animation? decoder = null;
         try
         {
             token.ThrowIfCancellationRequested();
             var codec = Guid.Empty;
+            DateTime lastWriteUtc;
             if (media is null)
             {
-                source = BoundedOriginalFileRead.OpenRead(path);
-                codec = ImageFrameDecoder.AnimationCodec(source);
+                // Unmanaged external files (e.g., local folder groups or editor previews)
+                // are read into memory and closed immediately so disk files are never locked.
+                using var disk = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete, 64 * 1024,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                lastWriteUtc = File.GetLastWriteTimeUtc(disk.SafeFileHandle);
+                codec = ImageFrameDecoder.AnimationCodec(disk);
+                if (codec == Guid.Empty) return null;
+                disk.Position = 0;
+                var bytes = await BoundedOriginalFileRead.ReadAsync(disk, MaxUnmanagedAnimationBytes, token)
+                    .ConfigureAwait(false);
+                var memoryReservation = ReserveAnimationCanvas(bytes.Length);
+                if (memoryReservation is null) return null;
+                ownership = memoryReservation;
+                source = new MemoryStream(bytes, writable: false);
             }
             else
             {
@@ -85,10 +123,12 @@ public sealed partial class WallImageService
                     codec = ImageFrameDecoder.AnimationCodec(input);
                     return codec != Guid.Empty;
                 });
+                if (verified.Lease is null) return null;
+                lastWriteUtc = File.GetLastWriteTimeUtc(verified.Lease.SafeFileHandle);
                 source = verified.Lease;
             }
             if (source is null || codec == Guid.Empty) return null;
-            decoder = await ImageFrameDecoder.OpenAnimationAsync(source, codec, member.Images.Path ?? path, width,
+            decoder = await ImageFrameDecoder.OpenAnimationAsync(source, lastWriteUtc, codec, member.Images.Path ?? path, width,
                 height, member.ImageDisplay, member.Visual.BackgroundMode == MemberBackgroundMode.Blur, token,
                 ReserveAnimationCanvas)
                 .ConfigureAwait(false);
