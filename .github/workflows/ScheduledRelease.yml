@@ -1,0 +1,75 @@
+name: Scheduled draft release publish
+
+on:
+  schedule:
+    # 2026-12-27 10:00 UTC (2026-12-27 18:00 CST)
+    - cron: '0 10 27 12 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Check draft matching only without publishing'
+        required: true
+        type: boolean
+        default: true
+
+concurrency:
+  group: scheduled-draft-release-publish
+  cancel-in-progress: false
+
+env:
+  TARGET_TAG: 'V1.74'
+  TARGET_YEAR: '2026'
+
+jobs:
+  publish-draft:
+    if: github.repository == 'GitRuozhi/TileWall'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish scheduled draft release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          current_year="$(date -u +%Y)"
+          if [ "$current_year" != "$TARGET_YEAR" ]; then
+            echo "Current UTC year ($current_year) != TARGET_YEAR ($TARGET_YEAR); skipping."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" \
+            --jq ".[] | select(.draft == true and .tag_name == \"${TARGET_TAG}\") | .id" | head -n 1)"
+
+          if [ -z "$release_id" ]; then
+            echo "No draft release found for tag ${TARGET_TAG}; nothing to do."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Matched draft release id=${release_id} for tag=${TARGET_TAG} (dry_run=${DRY_RUN})"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run complete; draft remains unpublished."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false >/dev/null
+          echo "Published release ${TARGET_TAG} (id=${release_id})."
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout main for release ledger update
+        if: steps.publish.outputs.published == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Update release attachment ledger
+        if: steps.publish.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release_assets.py
