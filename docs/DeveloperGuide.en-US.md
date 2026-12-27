@@ -178,7 +178,7 @@ Contact me by email, [Discussions](https://github.com/GitRuozhi/TileWall/discuss
 
 ## License and asset attribution
 
-TileWall project code is covered by the root [MIT License](../LICENSE), with `Copyright (c) 2026 Ruozhi`. Retain the copyright and permission notices when redistributing it.
+TileWall project code is covered by the root [MITNC-1.1 License](../LICENSE), with `Copyright (c) 2026 Ruozhi`. Retain the required copyright, license, and rights-management notices when redistributing it.
 
 Third-party software and assets retain their own notices and licenses. Review those terms and any brand rights when reusing them. The main references are [THIRD-PARTY-NOTICES.txt](../src/TileWall/THIRD-PARTY-NOTICES.txt) and [Licenses](../src/TileWall/Licenses/). They record the adapted ReStart taskbar implementation and dependencies such as AsmResolver, .NET, Windows App SDK, Windows SDK, and WebView2.
 

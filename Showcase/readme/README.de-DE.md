@@ -12,15 +12,25 @@
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.ko-KR.md">한국어</a> ·
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.de-DE.md"><strong>Deutsch</strong></a> ·
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.fr-FR.md">Français</a> ·
-  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.es-ES.md">Español</a>
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.es-ES.md">Español</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.pt-BR.md">Português (Brasil)</a><br>
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.ru-RU.md">Русский</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.pl-PL.md">Polski</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.it-IT.md">Italiano</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.tr-TR.md">Türkçe</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.vi-VN.md">Tiếng Việt</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.id-ID.md">Bahasa Indonesia</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.th-TH.md">ไทย</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.ms-MY.md">Bahasa Melayu</a> ·
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/Showcase/readme/README.fil-PH.md">Filipino</a>
 </p>
 
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
-  <img src="https://img.shields.io/badge/Version-V1.71-0078D4?style=flat-square" alt="Version V1.71">
+  <img src="https://img.shields.io/badge/Version-V1.75-0078D4?style=flat-square" alt="Version V1.75">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Kostenlos">
-  <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC-red?style=flat-square" alt="MITNC License"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square" alt="Für Windows 10 und 11">
   <img src="https://img.shields.io/badge/Architecture-x64%20%2F%20ARM64-0078D4?style=flat-square" alt="x64 / ARM64">
   <img src="https://img.shields.io/badge/UI-WinUI%203-5C2D91?style=flat-square" alt="WinUI 3">
@@ -33,15 +43,15 @@
   <a href="https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT">Chat</a>
 </p>
 
-https://github.com/user-attachments/assets/1ea64b8a-82db-4d76-9d7e-e8d279c6b613
+https://github.com/user-attachments/assets/a9fb48c2-c087-4d00-808b-c54d0f6a22d4
 
 ## **Erwacht wieder zum Leben, meine Kacheln!**
 
-**TileWall** bringt das vertraute Erlebnis des klassischen Windows-10-Startmenüs mit Kacheln und des Startbildschirms vollständig zurück auf Windows 11. Kacheln per Klick starten, per Rechtsklick verwalten und frei per Drag-and-drop anordnen – genau wie früher, ohne Umgewöhnung.
+**TileWall** bringt das klassische Windows-10-Startmenü mit Kacheln und den Startbildschirm zurück auf Windows 11. Per Klick starten, per Rechtsklick verwalten, frei per Drag-and-drop anordnen – genau wie früher.
 
-Nutze TileWall als eigenständige Kachelwand neben dem Systemmenü über <kbd>Win</kbd> + <kbd>&#96;</kbd> (links neben der 1) oder ersetze direkt das Systemstartmenü, um es per Win-Taste oder Start-Button aufzurufen – ganz nach deinen Gewohnheiten.
+Nutze es als eigenständige Kachelwand per <kbd>Win</kbd> + <kbd>&#96;</kbd> (links neben der 1) neben dem Systemmenü. Oder ersetze das Systemstartmenü direkt mit der Win-Taste oder dem Start-Button.
 
-Entwickelt auf Basis von Microsofts nativer WinUI-3-Architektur für Windows 10 und Windows 11 (x64 und ARM64). Open Source, kostenlos, schlank und werbefrei.
+Gebaut mit Microsofts nativem WinUI 3 für Windows 10 und Windows 11. Unterstützt x64 und ARM64. Open Source, kostenlos, schlank und werbefrei.
 
 - **Offizielle Installation**：[**Microsoft Store öffnen**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Installationspaket**：[EXE-Installationspaket herunterladen](https://github.com/GitRuozhi/TileWall/releases/latest)
@@ -50,113 +60,167 @@ Entwickelt auf Basis von Microsofts nativer WinUI-3-Architektur für Windows 10 
 
 ## Vorschau
 
-Aufrufen und per Drag-and-drop anpassen：
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-de-DE.jpg" width="1080" alt="TileWall-Hauptbild">
+</p>
+
+Wand aufrufen und ziehen：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-de-DE.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-de-DE.gif" width="1280" alt="Aufrufen und per Drag-and-drop anpassen">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-de-DE.gif" width="1080" alt="Wand aufrufen und ziehen">
   </picture>
 </p>
 <p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-de-DE.gif">GIF</a> einzeln.</sub></p>
+
+Kacheln und Gruppen frei ziehen：
+<p align="center">
+  <picture>
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.gif" width="960" alt="Kacheln und Gruppen frei ziehen">
+  </picture>
+</p>
+<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.gif">GIF</a> einzeln.</sub></p>
+
+Neue Kachel：
+<p align="center">
+  <picture>
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/new-tile-de-DE.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/new-tile-de-DE.gif" width="1080" alt="Neue Kachel">
+  </picture>
+</p>
+<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/new-tile-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/new-tile-de-DE.gif">GIF</a> einzeln.</sub></p>
 
 Puzzlebearbeitung：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-de-DE.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-de-DE.gif" width="476" alt="Puzzlebearbeitung">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-de-DE.gif" width="720" alt="Puzzlebearbeitung">
   </picture>
 </p>
 <p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/puzzle-edit-de-DE.gif">GIF</a> einzeln.</sub></p>
 
-Freies Ziehen：
-<p align="center">
-  <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.gif" width="1012" alt="Freies Ziehen">
-  </picture>
-</p>
-<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/wall-drag-de-DE.gif">GIF</a> einzeln.</sub></p>
-
-Import：
-<p align="center">
-  <picture>
-    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.gif" width="1012" alt="Import">
-  </picture>
-</p>
-<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.gif">GIF</a> einzeln.</sub></p>
-
-Per Rechtsklick hinzufügen：
+Per Ziehen hinzufügen：
 <p align="center">
   <picture>
     <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-de-DE.webp">
-    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-de-DE.gif" width="1280" alt="Per Rechtsklick hinzuf&#252;gen">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-de-DE.gif" width="960" alt="Per Ziehen hinzufügen">
   </picture>
 </p>
 <p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/desktop-add-de-DE.gif">GIF</a> einzeln.</sub></p>
 
+Stapelimport：
+<p align="center">
+  <picture>
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.gif" width="1080" alt="Stapelimport">
+  </picture>
+</p>
+<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/start-import-de-DE.gif">GIF</a> einzeln.</sub></p>
+
+Stapelbearbeitung：
+<p align="center">
+  <picture>
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/batch-edit-de-DE.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/batch-edit-de-DE.gif" width="1080" alt="Stapelbearbeitung">
+  </picture>
+</p>
+<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/batch-edit-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/batch-edit-de-DE.gif">GIF</a> einzeln.</sub></p>
+
+Stil wechseln：
+<p align="center">
+  <picture>
+    <source type="image/webp" srcset="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/style-switch-de-DE.webp">
+    <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/style-switch-de-DE.gif" width="1080" alt="Stil wechseln">
+  </picture>
+</p>
+<p align="center"><sub>Das ist eine animierte Grafik. Falls sie sich nicht bewegt, öffne <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/style-switch-de-DE.webp">WebP</a> und <a href="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/style-switch-de-DE.gif">GIF</a> einzeln.</sub></p>
+
 ## Aufrufen & Übernehmen
 
-- **Per Tastenkombination aufrufen**：Drücke <kbd>Win</kbd> + <kbd>&#96;</kbd> (die Taste links neben der 1), um die Kachelwand aufzurufen, ohne das native Systemmenü zu beeinträchtigen.
-- **Automatisch ausblenden**：Wird automatisch ausgeblendet, wenn du <kbd>ESC</kbd> drückst, ein Ziel startest oder durch einen Klick außerhalb den Fokus verlierst.
-- **Startschaltfläche übernehmen**：Aktiviere in den **Einstellungen** die Option **Win-Schaltflächen der Taskleiste abfangen**. Danach öffnet ein Klick auf die Startschaltfläche in der Taskleiste die Kachelwand.
-- **Tastatur-Win-Taste ersetzen**：Aktiviere in den **Einstellungen** die Option **Win-Tasten der Tastatur ersetzen**, damit die Kachelwand direkt mit der <kbd>Win</kbd>-Taste geöffnet wird. Das native Systemstartmenü wird auf <kbd>Win</kbd> + <kbd>&#96;</kbd> umgeleitet.
-- **Dauerhaft sichtbarer Desktopmodus**：Deaktiviere in den **Einstellungen** die Option **Immer im Vordergrund** und aktiviere **Sichtbar bleiben**, damit TileWall wie ein normales Fenster auf dem Desktop bleibt.
+- **Per Tastenkombination aufrufen**：Drücke <kbd>Win</kbd> + <kbd>&#96;</kbd> (links neben der 1), ohne das Systemmenü zu stören. Eine zweite Tastenkombination ist ebenfalls einstellbar.
+- **Automatisch ausblenden**：Blendet bei <kbd>ESC</kbd>, nach dem Start eines Ziels oder bei Klick außerhalb automatisch aus.
+- **Startschaltfläche übernehmen**：Nach dem Aktivieren öffnet ein Klick auf die Startschaltfläche **TileWall**.
+- **Tastatur-Win-Taste ersetzen**：Nach dem Aktivieren öffnet die <kbd>Win</kbd>-Taste direkt **TileWall**.
+- **Systemstartmenü abfangen**：Alle Start-Auslöser – Startschaltfläche, <kbd>Win</kbd>-Taste und <kbd>Ctrl</kbd>+<kbd>Esc</kbd> – werden zu **TileWall** umgeleitet.
+- **Dauerhaft sichtbarer Desktopmodus**：Deaktiviere **Immer im Vordergrund** und aktiviere **Sichtbar bleiben** in den **Einstellungen**, damit TileWall wie ein normales Fenster auf dem Desktop bleibt.
 
 ## Kacheln & Starten
 
-- **Vielseitiger Schnellstart**：Unterstützt das Starten von App-Verknüpfungen, Dateien, Ordnern, Weblinks sowie registrierten App-Protokoll-Links (z. B. `steam://`).
-- **Mehrere Wege zum Hinzufügen**：Füge Elemente über das **Rechtsklickmenü der Kachelwand**, das **klassische Rechtsklickmenü des Explorers** oder das **neue Windows-11-Rechtsklickmenü** hinzu oder ziehe Objekte direkt auf die Kachelwand.
-- **Stapelimport aus mehreren Quellen**：Auf der **Importseite** kannst du Elemente gesammelt aus dem Startbildschirm, Startmenü, Desktop, installierten Apps und Systemfunktionen importieren – mit automatischer Filterung, Gruppenerkennung und manueller Filterung.
-- **Exportieren & Teilen**：Auf der **Importseite** kannst du die aktuelle Kachelwand als ZIP-Datei zum Teilen exportieren und jederzeit eine gespeicherte ZIP-Konfiguration importieren.
-- **Kachel-Papierkorb**：Von der Kachelwand gelöste Kacheln landen im Papierkorb und lassen sich jederzeit über **Importseite - Papierkorb** wiederherstellen; in den **Einstellungen → System** kannst du ihn leeren.
+- **Vielseitiger Schnellstart**：Startet Apps, Verknüpfungen, Dateien, Ordner, Weblinks und Protokolllinks wie `steam://`.
+- **Über das Wandmenü hinzufügen**：Klicke mit der rechten Maustaste auf eine leere Fläche, um eine normale Kachel oder ein Puzzle zu erstellen.
+- **Direkt per Ziehen hinzufügen**：Ziehe Dateien vom Desktop oder aus einem Ordner direkt auf die Kachelwand.
+- **Über das Explorer-Menü hinzufügen**：Unterstützt sowohl das klassische Rechtsklickmenü als auch das neue Windows-11-Menü.
+- **Stapelimport aus mehreren Quellen**：Importiere auf der **Importseite** aus Startbildschirm, Startmenü, Desktop, installierten Apps und Systemfunktionen. Mit automatischer Filterung, Gruppenerkennung und manuellem Filter.
+- **Spezifische Kachel-Kontextmenüs**：Bietet je nach Typ passende Befehle wie Papierkorb leeren, Computerverwaltung, Systemeigenschaften, App-Einstellungen und Deinstallieren.
+- **Exportieren & Teilen**：Exportiere die gesamte Wand oder einzelne Gruppen auf der **Importseite** als ZIP-Datei und importiere sie jederzeit.
+- **Kachel-Papierkorb**：Gelöste Kacheln landen im Papierkorb. Stelle sie unter **Importseite - Papierkorb** wieder her oder leere ihn unter **Einstellungen → System**.
 
-## Kachelbearbeitung & Puzzle
+## Erweiterte Kacheln
 
-- **Visuelle Puzzlebearbeitung**：Klicke im Vorschauraster der **Puzzle-Editor** mit der linken Maustaste auf eine Rasterlinie, um zu teilen, oder mit der rechten, um zusammenzuführen. Zoome mit dem Mausrad und erstelle große Bildcollagen ganz ohne externe Zuschneidesoftware.
-- **Hochauflösende Symbole extrahieren**：Wähle beim Erstellen oder Bearbeiten einer Kachel für den Vordergrund **Automatisches Symbol**, um automatisch native Symbole in hoher Auflösung aus Programmen, Verknüpfungen und App-Paketen zu extrahieren. Für gängige Websites gibt es ein Offline-Symbol als Fallback.
-- **Bildkacheln**：Wähle beim Hinzufügen oder Bearbeiten einer Kachel eine einzelne Bilddatei als Ziel aus. Sie wird automatisch erkannt und als Bildkachel aktiviert. Auch animierte Bilder werden unterstützt.
-- **Dynamische Fotoalbum-Diashow**：Wähle beim Hinzufügen oder Bearbeiten einer Kachel einen Ordner als Ziel aus, um automatisch eine Diashow-Kachel zu erstellen. Neue, entfernte oder geänderte Bilder im Ordner werden automatisch synchronisiert.
-- **Individuelles Aussehen**：Jede normale Kachel – ob für eine lokale Datei oder einen Weblink – lässt sich auf der Bearbeitungsseite als Bild oder Diashow-Album gestalten.
-- **Stapelbearbeitung**：Klicke mit der rechten Maustaste auf einen **Gruppentitel** und wähle **Stapelbearbeitung**, um Eigenschaften und Aussehen mehrerer Kacheln gleichzeitig zu ändern.
+- **Native Live-Kacheln von Windows**：Unterstützt Wetter, Fotos, Uhr und Microsoft Solitaire Collection mit nativen Live-Inhalten und Badges.
+- **Systembenachrichtigungen auf Kacheln**：Zeigt rote Punkt-Badges und Benachrichtigungskarten in Echtzeit. Ab 2×2 wechseln mehrere Zusammenfassungen automatisch durch.
+- **Bild- & Animationskacheln**：Wähle eine einzelne Bild- oder Animationsdatei als Ziel. Unterstützt GIF und WebP.
+- **Dynamische Fotoalbum-Diashow**：Wähle einen Bildordner als Ziel für eine Diashow-Kachel. Änderungen im Ordner werden automatisch synchronisiert.
+- **Visuelles Puzzle**：Linksklick auf Rasterlinien teilt, Rechtsklick führt zusammen. Zoom per Mausrad – ganz ohne externe Software.
+
+## Kachelbearbeitung
+
+- **Neue Aussehenskarte & automatisches Aussehen**：Erkennt das Ziel und wählt automatisch den passenden Stil. Links gibt es eine Vorschau für hell/dunkel oder leer/voll nebeneinander.
+- **Hochauflösende Symbole extrahieren**：Wähle **Automatisches Symbol** für native hochauflösende Symbole aus Programmen, Verknüpfungen und App-Paketen. Für gängige Websites gibt es Offline-Fallbacks.
+- **Automatische Symbolaktualisierung**：Kachelsymbole aktualisieren sich automatisch bei App-Updates oder wenn der Papierkorb leer/voll ist.
+- **Individuelles Aussehen**：Jede normale Kachel lässt sich auf der Bearbeitungsseite als Einzelbild, Animation oder Diashow gestalten.
+- **Benachrichtigungsschalter pro Kachel**：Schalte Systembenachrichtigungen auf der Bearbeitungsseite für jede Kachel einzeln ein oder aus.
+- **Stapelbearbeitung**：Rechtsklick auf einen **Gruppentitel** und **Stapelbearbeitung** wählen, um mehrere Kacheln gleichzeitig zu ändern.
 
 ## Layout & Anordnung
 
-- **Anordnung durch Ziehen und Verschieben**：Ziehe eine einzelne Kachel oder eine ganze Gruppe an eine andere Position. Benachbarte Elemente werden automatisch verschoben.
-- **Größenänderung am Rand & Vollbild**：Ziehe den Rand der Kachelwand, um ihre Größe anzupassen. Ziehe sie an den Bildschirmrand, um in den Vollbildmodus zu wechseln, und ziehe sie zurück, um den Fenstermodus wiederherzustellen.
-- **Anker an einer der vier Ecken**：Wähle in den **Einstellungen** eine der vier Desktop-Ecken als Anker (standardmäßig unten links).
-- **Layoutsperre**：Aktiviere in den **Einstellungen** **Anordnung sperren**, um Größe der Kachelwand und Gruppenpositionen festzusetzen. Beim Ziehen einer Kachel werden dann keine anderen Kacheln mehr verschoben.
-- **Mehrere Bildschirme**：Die Kachelwand lässt sich gleichzeitig auf dem Haupt- und auf sekundären Bildschirmen anzeigen. Sekundäre Wände folgen dem Layout der Hauptwand, lassen sich unabhängig scrollen und können Menüs öffnen.
+- **Ziehen und verschieben**：Ziehe einzelne Kacheln oder ganze Gruppen. Benachbarte Elemente weichen automatisch aus.
+- **Größe am Rand & Vollbild**：Ziehe den Rand zur Größenänderung. Am Bildschirmrand wechselt TileWall in den Vollbildmodus und beim Zurückziehen wieder in den Fenstermodus.
+- **Vier-Ecken-Anker**：Wähle in den **Einstellungen** eine der vier Desktop-Ecken als Anker. Standard ist unten links.
+- **Layoutsperre**：Aktiviere **Anordnung sperren** in den **Einstellungen**, um Wandgröße und Gruppenpositionen festzusetzen.
+- **Mehrere Bildschirme**：Gleichzeitige Anzeige auf Haupt- und Zweitbildschirmen. Sekundäre Wände folgen dem Hauptlayout, scrollen unabhängig und öffnen Menüs.
 
 ## Native Komponenten
 
-- **Native Komponenten hinzufügen**：Wähle im Kontextmenü der Kachelwand „Komponente hinzufügen“, um native Komponenten von **TileWall** hinzuzufügen. Derzeit stehen Uhr, Monatskalender, Häufig verwendet (Gruppe), Gerade eben (Gruppe) und Filtern und suchen zur Verfügung.
-- **Uhr**：Zeigt die aktuelle lokale Uhrzeit live auf der Kachelwand an. Es gibt drei Größen, klein (1×1), mittel (2×2) und breit (4×2).
-- **Monatskalender**：Zeigt das aktuelle lokale Datum auf der Kachelwand an. Es gibt sechs Größen, klein (1×1), mittel (2×2), breit (4×2), groß (4×4), Doppelkalender (4×6) und Doppelkalender (6×8). Bei den Doppelkalendergrößen ist der gregorianische Kalender der Hauptkalender. Standardmäßig wird der chinesische Mondkalender ergänzt. Du kannst auch den hebräischen, islamischen, japanischen, julianischen, koreanischen Dangi- oder persischen Kalender wählen.
-- **Häufig verwendet**：Die Gruppe **Häufig verwendet** merkt sich zuletzt verwendete Kacheln und zeigt sie an, damit du sie leicht wieder öffnen kannst.
-- **Gerade eben**：Die Gruppe **Gerade eben** zeigt Apps, die in den letzten sieben Tagen installiert oder aktualisiert wurden.
-- **Filtern und suchen**：Filtert beim Tippen Kacheln auf der Wand in Echtzeit; die beste Übereinstimmung wird im Auswahlrahmen ausgewählt. Die Eingabetaste öffnet die Kachel; wenn nichts übereinstimmt, wird der eingegebene Text an die Windows-Suche übergeben.
+- **Native Komponenten hinzufügen**：Im Kontextmenü der Kachelwand unter „Komponente hinzufügen“ verfügbar: Uhr, Monatskalender, Häufig verwendet, Gerade eben, Filtern und suchen sowie Kachelgruppe - Lokaler Ordner.
+- **Kachelgruppe - Lokaler Ordner**：Verbindet einen lokalen Ordner direkt als Kachelgruppe. Bilder zeigen Miniaturansichten. Unterstützt adaptive Zeilen, mehrere Sortierungen und Umbrucharten.
+- **Uhr**：Zeigt die lokale Uhrzeit live in Klein (1×1), Mittel (2×2) und Breit (4×2).
+- **Monatskalender**：Zeigt das aktuelle Datum in sechs Größen von Klein (1×1) bis Doppelkalender (6×8). Der Doppelkalender kombiniert den gregorianischen Kalender mit dem chinesischen Mondkalender, japanischen, hebräischen und weiteren Kalendern.
+- **Häufig verwendet**：Zeigt zuletzt genutzte Kacheln. Rechtsklick auf den Gruppentitel passt Zeilenzahl und mittlere Kacheln an.
+- **Gerade eben**：Zeigt kürzlich installierte oder aktualisierte Apps. Rechtsklick auf den Gruppentitel passt Zeitraum und Zeilenzahl an.
+- **Filtern und suchen**：Filtert Kacheln beim Tippen per Text, Pinyin oder Anfangsbuchstaben in Echtzeit. Der beste Treffer wird hervorgehoben und mit Enter geöffnet. Ohne Treffer übernimmt die Windows-Suche.
 
 ## Aussehen & Einstellungen
 
-- **Achtzehn Sprachen**：Wechsle in den **Einstellungen** zwischen vereinfachtem Chinesisch, traditionellem Chinesisch, Englisch, Japanisch, Koreanisch, Deutsch, Französisch, Spanisch, brasilianischem Portugiesisch, Russisch, Polnisch, Italienisch, Türkisch, Vietnamesisch, Indonesisch, Thailändisch, Malaiisch und Filipino. Standardmäßig wird die Systemsprache verwendet.
-- **Helles und dunkles Design**：Wechsle in den **Einstellungen** zwischen hellem und dunklem Modus.
-- **Zwei visuelle Stile**：Wechsle in den **Einstellungen** zwischen dem **Windows-10-Stil** (klassische, klare Optik mit rechten Winkeln) und dem **Windows-11-Stil** (moderne abgerundete Ecken, die sich in die Systemoptik einfügen).
-- **Individuelle Hintergründe**：Wähle in den **Einstellungen** Acryl, Mica, Einfarbig oder einen eigenen Bildhintergrund und passe die Deckkraft frei an.
-- **Schachbrett-Raster**：Aktiviere in den **Einstellungen** ein Schachbrettraster als Hilfe beim Ausrichten und Anordnen der Kacheln.
-- **Startmenü im Menümodus**：Aktiviere in den **Einstellungen** **Startmenüliste**, damit App-Liste und Kachelwand nebeneinander angezeigt werden und dieselben Einträge teilen.
-- **Standardaussehen neuer Kacheln**：Lege in den **Einstellungen** ein einheitliches Standarddesign für neue Kacheln fest, ohne jede einzeln anpassen zu müssen.
-- **Vereinfachtes Rechtsklickmenü**：Passe in den **Einstellungen** die angezeigten Einträge des Rechtsklickmenüs an und blende nicht benötigte Funktionen aus.
+- **Achtzehn Sprachen**：Unterstützt Vereinfachtes Chinesisch, Traditionelles Chinesisch, Englisch, Japanisch, Koreanisch, Deutsch, Französisch, Spanisch, Brasilianisches Portugiesisch, Russisch, Polnisch, Italienisch, Türkisch, Vietnamesisch, Indonesisch, Thailändisch, Malaiisch und Filipino. Standardmäßig folgt es dem System.
+- **Helles und dunkles Design**：Wechsle in den **Einstellungen** zwischen hell und dunkel. System- und App-Symbole passen sich automatisch an.
+- **Zwei visuelle Stile**：Wechsle zwischen **Windows-10-Stil** und **Windows-11-Stil** – klassische rechte Winkel oder moderne Rundungen.
+- **Individuelle Hintergründe**：Unterstützt Acryl, Mica, Einfarbig und eigene Bilder mit einstellbarer Deckkraft.
+- **Schachbrettraster**：Hilft beim Ausrichten und Anordnen der Kacheln.
+- **Startmenü im Menümodus**：Zeigt App-Liste und Kachelwand nebeneinander mit denselben Einträgen.
+- **Standardaussehen neuer Kacheln**：Lege ein einheitliches Standarddesign für neue Kacheln fest.
+- **Vereinfachtes Rechtsklickmenü**：Blende nicht benötigte Menüeinträge für Gruppen, Kacheln und Wand einzeln aus.
+- **Energiemenü-Hinweis**：Das Energiemenü in der Seitenleiste führt zurück zur Anmeldeseite. Bei einem erkannten Windows-Update leuchtet ein roter Punkt.
+- **Befehlszeilensteuerung**：Wechsle mit `tilewall` Sprache, Design, Stil, Material und Hintergrund oder öffne Einstellungen und Import/Export direkt.
 
 ## Geplant
 
-- Native Live-Kacheln von Windows
 - Native Komponente - Wetter
 - Weitere native Komponenten
 - Vollständige Tastaturbedienung und Barrierefreiheit
 
 ## Umgesetzt
 
+- Native Live-Kacheln von Windows
+- Systembenachrichtigungen auf Kacheln
+- Native Komponente - Lokaler Ordner
+- Automatisches Kachelaussehen
+- Symbolanpassung für helles und dunkles Design
+- Spezifische Kachel-Kontextmenüs
+- Update-Hinweis im Energiemenü
+- Systemstartmenü abfangen
+- Befehlszeilensteuerung
 - Mehr Sprachen, jetzt insgesamt 18
 - Automatische Symbolaktualisierung
 - Papierkorb-Symbol wechselt automatisch
@@ -184,8 +248,8 @@ Per Rechtsklick hinzufügen：
 
 ## Austausch & Feedback
 
-Klicke auf [Discussions](https://github.com/GitRuozhi/TileWall/discussions), um Feedback, Fragen und neue Ideen zu hinterlassen oder deine Kachelwand zu zeigen.
+Klicke auf [Discussions](https://github.com/GitRuozhi/TileWall/discussions) für Feedback, Fragen, Ideen oder um deine Kachelwand zu zeigen.
 
-Klicke auf [Zum lockeren Austausch](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT), um der QQ-Gruppe beizutreten. Alle sind zum Chatten und Plaudern willkommen.
+Klicke auf [Zum lockeren Austausch](https://qm.qq.com/cgi-bin/qm/qr?k=iw0LxnFaHE8JdUr5z937pFuagFxOtFOo&jump_from=webapi&authKey=JvkcK/IIaFg5e1ymzhP41yxcAiTVURjvhrNtDziZZSGj3ZD2byZhqX2lj48L9jkT), um der QQ-Gruppe beizutreten.
 
 Lass bitte einen Star da – onegai! (｡•́︿•̀｡)

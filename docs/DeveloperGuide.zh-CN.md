@@ -178,8 +178,8 @@ pwsh -NoProfile -File tools/BuildUninstallBroker.ps1 -OutputDirectory artifacts/
 
 ## 许可证与素材来源
 
-TileWall 项目代码采用根目录 [MIT License](../LICENSE)，版权署名为 `Copyright (c) 2026 Ruozhi`。再分发时保留许可证要求的版权与许可声明。
+TileWall 项目代码采用根目录 [MITNC-1.1 许可协议](../LICENSE)，版权署名为 `Copyright (c) 2026 Ruozhi`。再分发时保留许可证要求的版权、许可与权利管理声明。
 
-第三方软件和素材保留各自声明及许可，根 MIT 不替代它们的许可或品牌权利。主要入口是 [THIRD-PARTY-NOTICES.txt](../src/TileWall/THIRD-PARTY-NOTICES.txt) 和 [Licenses](../src/TileWall/Licenses/)，其中记录 ReStart 任务栏实现的改编、AsmResolver、.NET、Windows App SDK、Windows SDK 与 WebView2 等依赖。
+第三方软件和素材保留各自声明及许可，根许可证不替代它们的许可或品牌权利。主要入口是 [THIRD-PARTY-NOTICES.txt](../src/TileWall/THIRD-PARTY-NOTICES.txt) 和 [Licenses](../src/TileWall/Licenses/)，其中记录 ReStart 任务栏实现的改编、AsmResolver、.NET、Windows App SDK、Windows SDK 与 WebView2 等依赖。
 
 随包网站图标的逐文件来源、固定修订、摘要和许可记录见 [catalog.json](../src/TileWall/Assets/FallbackIcons/Websites/catalog.json)、[NOTICE.txt](../src/TileWall/Assets/FallbackIcons/Websites/NOTICE.txt) 及同目录 `SOURCE-LICENSE`／`SOURCE-NOTICE` 文件。第一方系统与通用备用图的来源记录分别见 [System/assets.json](../src/TileWall/Assets/FallbackIcons/System/assets.json) 和 [Generic/assets.json](../src/TileWall/Assets/FallbackIcons/Generic/assets.json)。复用代码或更换素材时，一并核对和保留对应来源与声明。
