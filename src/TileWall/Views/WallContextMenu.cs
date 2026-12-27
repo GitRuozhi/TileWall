@@ -21,8 +21,12 @@ internal sealed record WallMenuItemDefinition(MenuAction Id, string ResourceKey,
     internal MenuAction? VisibilityGroup { get; init; }
 }
 
+internal sealed record WallDynamicSubMenuItem(string Id, string Label, Action Execute,
+    bool IsEnabled = true, string? Glyph = null, string? Tooltip = null);
+
 internal sealed record WallMenuCommand(Action Execute, bool IsEnabled = true, string? HelpResourceKey = null,
-    bool LogClick = false, bool? IsChecked = null);
+    bool LogClick = false, bool? IsChecked = null, string? LabelOverrideResourceKey = null,
+    IReadOnlyList<WallDynamicSubMenuItem>? DynamicChildren = null);
 
 internal static class WallContextMenu
 {
@@ -53,6 +57,7 @@ internal static class WallContextMenu
                 new(MenuAction.NewRecentlyAddedGroup, "Wall.RecentlyAddedGroup.Title", ActionIcon.Tiles),
                 new(MenuAction.NewFolderGroup, "Wall.FolderGroup.Title", ActionIcon.Folder)],
         },
+        new(MenuAction.AddLiveTileApp, "Menu.AddLiveTileApp", ActionIcon.Tiles),
         new(MenuAction.Import, "Wall.Import", ActionIcon.Share),
         new(MenuAction.Settings, "Wall.Settings", ActionIcon.Settings),
     ];
@@ -168,8 +173,9 @@ internal static class WallContextMenu
         if ((hidden & MenuAction.MenuHidden) != 0) return;
         foreach (var definition in definitions)
         {
-            if ((hidden & definition.Id) != 0 ||
-                (definition.VisibilityGroup is { } groupBit && (hidden & groupBit) != 0) ||
+            if (!TileWall.Core.Settings.WallContextMenuMask.IsVisible(hidden, definition.Id) ||
+                (definition.VisibilityGroup is { } groupBit &&
+                    !TileWall.Core.Settings.WallContextMenuMask.IsVisible(hidden, groupBit)) ||
                 (definition.Id == MenuAction.NewWeather && !ShowWeatherEntries)) continue;
             if (definition.Children.Count > 0)
             {
@@ -183,9 +189,30 @@ internal static class WallContextMenu
                 SetDescription(submenu, definition.Id.ToString(), label, tooltip: null);
                 items.Add(submenu);
             }
-            else if (resolve(definition) is { } command && (command.IsEnabled || showUnavailable))
+            else if (resolve(definition) is { } command)
             {
-                var label = ProductStrings.Get(definition.ResourceKey);
+                if (command.DynamicChildren is { Count: > 0 } dynamicChildren)
+                {
+                    var submenu = new MenuFlyoutSubItem();
+                    foreach (var child in dynamicChildren)
+                    {
+                        if (!child.IsEnabled && !showUnavailable) continue;
+                        var childItem = new MenuFlyoutItem { Text = child.Label, IsEnabled = child.IsEnabled };
+                        if (!string.IsNullOrEmpty(child.Glyph)) childItem.Icon = ActionIcon.Glyph(child.Glyph);
+                        SetDescription(childItem, $"{definition.Id}-{child.Id}", child.Label, child.Tooltip);
+                        childItem.Click += (_, _) => child.Execute();
+                        submenu.Items.Add(childItem);
+                    }
+                    if (submenu.Items.Count == 0) continue;
+                    var subLabel = ProductStrings.Get(command.LabelOverrideResourceKey ?? definition.ResourceKey);
+                    submenu.Text = subLabel;
+                    submenu.Icon = ActionIcon.Glyph(definition.Glyph);
+                    SetDescription(submenu, definition.Id.ToString(), subLabel, tooltip: null);
+                    items.Add(submenu);
+                    continue;
+                }
+                if (!command.IsEnabled && !showUnavailable) continue;
+                var label = ProductStrings.Get(command.LabelOverrideResourceKey ?? definition.ResourceKey);
                 var automationId = definition.Id.ToString();
                 string? tooltip = null;
                 if (definition.Size is { } size)

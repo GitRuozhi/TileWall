@@ -42,6 +42,10 @@ internal static class WallPackageSettings
             ["redirectTaskbarStartButton"] = settings.RedirectTaskbarStartButton,
             ["activateTaskbar"] = settings.ActivateTaskbar,
             ["runAtLogin"] = settings.RunAtLogin,
+            ["liveTilesEnabled"] = settings.LiveTilesEnabled,
+            ["systemNotificationsEnabled"] = settings.SystemNotificationsEnabled,
+            ["showNotificationBadges"] = settings.ShowNotificationBadges,
+            ["showNotificationSummaries"] = settings.ShowNotificationSummaries,
         };
         if (settings.BackgroundColor is { } color)
             fields.Add("backgroundColor", color);
@@ -91,6 +95,10 @@ internal static class WallPackageSettings
             RedirectTaskbarStartButton = Read("redirectTaskbarStartButton", recipient.RedirectTaskbarStartButton),
             ActivateTaskbar = Read("activateTaskbar", recipient.ActivateTaskbar),
             RunAtLogin = Read("runAtLogin", recipient.RunAtLogin),
+            LiveTilesEnabled = Read("liveTilesEnabled", recipient.LiveTilesEnabled),
+            SystemNotificationsEnabled = Read("systemNotificationsEnabled", recipient.SystemNotificationsEnabled),
+            ShowNotificationBadges = Read("showNotificationBadges", recipient.ShowNotificationBadges),
+            ShowNotificationSummaries = Read("showNotificationSummaries", recipient.ShowNotificationSummaries),
         };
         settings = settings.NormalizeStartInputPreferences();
         if (settings.BackgroundMode == WallBackgroundMode.SolidColor && fields.TryGetProperty("backgroundMode", out _) &&

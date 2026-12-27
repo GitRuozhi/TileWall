@@ -109,12 +109,12 @@ public sealed partial class WallImageService
         int Width, int Height, WallImageStatus Status, string? Diagnostic);
 
     private async Task<Prepared> PrepareAutomaticSharedAsync(string? source, int width, int height,
-        AutomaticSourceSnapshot snapshot, CancellationToken token)
+        AutomaticSourceSnapshot snapshot, CancellationToken token, bool darkTheme = true)
     {
-        var key = AutomaticPixelKey(snapshot.Stamp, width, height);
+        var key = AutomaticPixelKey(snapshot.Stamp, width, height, darkTheme);
         if (snapshot.CacheAllowed && TryGetCached(key, out var cached)) return cached;
         if (!snapshot.CacheAllowed)
-            return await StartUnsharedAutomaticAsync(source, width, height, snapshot, key, token).ConfigureAwait(false);
+            return await StartUnsharedAutomaticAsync(source, width, height, snapshot, key, token, darkTheme).ConfigureAwait(false);
         Task<Prepared>? production;
         var ownsProduction = false;
         lock (_workGate)
@@ -138,7 +138,7 @@ public sealed partial class WallImageService
                     {
                         if (TryGetCached(key, out cached)) return cached;
                         production = ProduceAutomaticAsync(source, width, height, snapshot, key,
-                            allowPixelCache: true, allowResultCache: true);
+                            allowPixelCache: true, allowResultCache: true, darkTheme: darkTheme);
                         ownsProduction = true;
                         _automaticPrepared.Add(key, production);
                         TrackAutomaticProduction(production, key);
@@ -153,11 +153,11 @@ public sealed partial class WallImageService
         if (ownsProduction || result.MemoryCacheAllowed) return result;
         token.ThrowIfCancellationRequested();
         // A native DONTCACHE result belongs only to its owning request.
-        return await StartUnsharedAutomaticAsync(source, width, height, snapshot, key, token).ConfigureAwait(false);
+        return await StartUnsharedAutomaticAsync(source, width, height, snapshot, key, token, darkTheme).ConfigureAwait(false);
     }
 
     private async Task<Prepared> StartUnsharedAutomaticAsync(string? source, int width, int height,
-        AutomaticSourceSnapshot snapshot, string key, CancellationToken token)
+        AutomaticSourceSnapshot snapshot, string key, CancellationToken token, bool darkTheme = true)
     {
         // The request token already includes the service lifetime. Cancelling an
         // admission wait creates no producer; an admitted producer owns its work
@@ -172,7 +172,7 @@ public sealed partial class WallImageService
                 if (_cacheStopping || _disposed) throw new OperationCanceledException(_cacheLifetime.Token);
                 token.ThrowIfCancellationRequested();
                 production = ProduceAutomaticAsync(source, width, height, snapshot, key,
-                    allowPixelCache: false, allowResultCache: false);
+                    allowPixelCache: false, allowResultCache: false, darkTheme: darkTheme);
                 TrackAutomaticProduction(production, null);
                 releaseAdmission = false;
             }
@@ -197,7 +197,7 @@ public sealed partial class WallImageService
     }
 
     private Task<Prepared> ProduceAutomaticAsync(string? source, int width, int height,
-        AutomaticSourceSnapshot snapshot, string key, bool allowPixelCache, bool allowResultCache) => Task.Run(async () =>
+        AutomaticSourceSnapshot snapshot, string key, bool allowPixelCache, bool allowResultCache, bool darkTheme = true) => Task.Run(async () =>
     {
         using var trace = ImageCandidateTrace.Start("automatic-producer", source, width, height);
         var lifetime = _cacheLifetime.Token;
@@ -215,7 +215,7 @@ public sealed partial class WallImageService
             Prepared prepared;
             using (trace?.Measure("automatic.collect-select"))
                 prepared = await PrepareAutoCoreAsync(source, width, height, lifetime,
-                    snapshot.PackageTarget).ConfigureAwait(false);
+                    snapshot.PackageTarget, darkTheme).ConfigureAwait(false);
             lifetime.ThrowIfCancellationRequested();
             using (trace?.Measure("automatic.dependency-after"))
                 if (snapshot != AutomaticSourceStamp(source, snapshot.PackageTarget))
@@ -343,8 +343,9 @@ public sealed partial class WallImageService
         MemberImagePurpose purpose = MemberImagePurpose.Content, bool darkTheme = true)
     {
         using var trace = ImageCandidateTrace.Start("automatic-display", source, width, height);
+        var effectiveDark = darkTheme || member?.Images.IsResponsiveEnabled == false;
         if (member?.Images.IconSeries is not null)
-            return await LoadSavedAutomaticIconFrameAsync(member, width, height, token, nativePlane, purpose, darkTheme);
+            return await LoadSavedAutomaticIconFrameAsync(member, width, height, token, nativePlane, purpose, effectiveDark);
         if (member?.ResourceOrigin == MemberResourceOrigin.Package) return new(null, WallImageStatus.None);
         if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width));
         try
@@ -365,7 +366,7 @@ public sealed partial class WallImageService
                 }
                 if (!changed)
                 {
-                    using (trace?.Measure("produce-wait")) prepared = await PrepareAutomaticSharedAsync(source, width, height, before, token);
+                    using (trace?.Measure("produce-wait")) prepared = await PrepareAutomaticSharedAsync(source, width, height, before, token, effectiveDark);
                     token.ThrowIfCancellationRequested();
                     if (prepared.Pixels is null && prepared.Status == WallImageStatus.Invalid &&
                         string.Equals(prepared.Diagnostic, "IconSourceChanged", StringComparison.Ordinal))
@@ -400,7 +401,7 @@ public sealed partial class WallImageService
                 blurred is null ? null : MakeBitmap(blurred))
                 {
                     AutomaticStamp = before.Stamp, AutomaticPackageTarget = packageTarget, MemoryCacheAllowed = prepared.MemoryCacheAllowed,
-                    MemoryValidUntil = prepared.MemoryValidUntil,
+                    MemoryValidUntil = prepared.MemoryValidUntil, IsDarkTheme = effectiveDark,
                 }, prepared.Status, prepared.Diagnostic)
                 { CacheAllowed = prepared.CacheAllowed, MemoryCacheAllowed = prepared.MemoryCacheAllowed };
         }

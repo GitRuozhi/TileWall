@@ -48,4 +48,21 @@ public enum WallContextMenuActions : ulong
     EmptyRecycleBin = 1ul << 40,
     ComputerManagement = 1ul << 41,
     SystemProperties = 1ul << 42,
+    // Bit 43 is reserved for the retired ToggleLiveTile command.
+    AddLiveTileApp = 1ul << 44,
+}
+
+public static class WallContextMenuMask
+{
+    /// <summary>Actions that default to hidden/unchecked when their bit is 0 in persisted settings.</summary>
+    public const WallContextMenuActions DefaultHidden = WallContextMenuActions.AddLiveTileApp;
+
+    public static bool IsVisible(WallContextMenuActions mask, WallContextMenuActions action) =>
+        (DefaultHidden & action) != 0 ? (mask & action) != 0 : (mask & action) == 0;
+
+    public static WallContextMenuActions SetVisible(WallContextMenuActions mask, WallContextMenuActions action, bool visible)
+    {
+        var bitOn = (DefaultHidden & action) != 0 ? visible : !visible;
+        return bitOn ? mask | action : mask & ~action;
+    }
 }

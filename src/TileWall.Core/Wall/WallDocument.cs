@@ -219,6 +219,15 @@ public sealed record WallSettings
     public bool ActivateTaskbar { get; init; } = true;
     public bool RunAtLogin { get; init; }
     public bool AutoCheckForUpdates { get; init; } = true;
+    public bool LiveTilesEnabled { get; init; } = true;
+    public bool SystemNotificationsEnabled { get; init; }
+    public bool ShowNotificationBadges { get; init; } = true;
+    public bool ShowNotificationSummaries { get; init; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SystemNotificationPromptDismissed { get; init; }
+    /// <summary>Retired dev-only key retained as read-only compatibility so existing dev settings load cleanly.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LiveTileToastFallbackEnabled { get; init; }
 
     internal WallSettings NormalizeStartInputPreferences(bool preferSystemStartMenu = false)
     {
@@ -509,7 +518,11 @@ public abstract record WallMember
     public bool UserClaimed { get; init; }
 }
 
-public sealed record TileMember : WallMember;
+public sealed record TileMember : WallMember
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotificationsMuted { get; init; }
+}
 
 public sealed record PuzzleMember : WallMember
 {

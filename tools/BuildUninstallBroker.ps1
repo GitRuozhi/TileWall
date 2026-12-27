@@ -52,7 +52,7 @@ try {
         $imagePath = Join-Path $output 'TileWall.RuntimeCheck.exe'
         & $tc.Cl /nologo /TP /std:c++20 /utf-8 /EHsc /W4 /WX /O1 /GS /guard:cf @extraClFlags /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 /DNETHOST_USE_AS_STATIC "/I$DotNetHostDirectory" "/I$WindowsAppRuntimeIncludeDirectory" /c $inputSource "/Fo:$objectFile"
         if ($LASTEXITCODE -ne 0) { throw "Installer runtime probe compilation failed: $LASTEXITCODE" }
-        & $tc.Link /SUBSYSTEM:WINDOWS /NOLOGO /WX "/MACHINE:$Architecture" /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA @extraLinkFlags /MANIFEST:EMBED "/MANIFESTINPUT:$manifestFile" "/MANIFESTUAC:level='asInvoker' uiAccess='false'" "/OUT:$imagePath" $objectFile (Join-Path $DotNetHostDirectory 'libnethost.lib') kernel32.lib shell32.lib ole32.lib advapi32.lib wintrust.lib crypt32.lib
+        & $tc.Link /SUBSYSTEM:WINDOWS /NOLOGO /WX "/MACHINE:$Architecture" /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA @extraLinkFlags /MANIFEST:EMBED "/MANIFESTINPUT:$manifestFile" "/MANIFESTUAC:level='asInvoker' uiAccess='false'" "/OUT:$imagePath" $objectFile (Join-Path $DotNetHostDirectory 'libnethost.lib') kernel32.lib user32.lib shell32.lib ole32.lib advapi32.lib wintrust.lib crypt32.lib
         if ($LASTEXITCODE -ne 0) { throw "Installer runtime probe linking failed: $LASTEXITCODE" }
         return
     }

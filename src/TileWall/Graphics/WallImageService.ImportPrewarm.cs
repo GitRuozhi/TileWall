@@ -43,6 +43,8 @@ public sealed partial class WallImageService
         { return false; }
     }
 
-    private static string AutomaticPixelKey(string? stamp, int width, int height) =>
-        ManagedImageCache.Key($"automatic-v9|{stamp}|{width}x{height}|BGRA8-premultiplied");
+    private static string AutomaticPixelKey(string? stamp, int width, int height, bool darkTheme = true) =>
+        ManagedImageCache.Key(darkTheme
+            ? $"automatic-v9|{stamp}|{width}x{height}|BGRA8-premultiplied"
+            : $"automatic-v9|{stamp}|{width}x{height}|light|BGRA8-premultiplied");
 }

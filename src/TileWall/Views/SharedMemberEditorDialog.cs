@@ -71,6 +71,29 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
     private readonly Slider _transparency = CreateTransparencySlider();
     private readonly Button _autoTitle = new(), _targetBrowse = new(), _targetConfirm = new(), _titleConfirm = new(), _resetTransparency = new(), _undo = new(), _redo = new();
     private readonly ToggleButton _draw = new(), _erase = new();
+    private readonly ToggleSwitch _notificationsSwitch = new()
+    {
+        OnContent = string.Empty,
+        OffContent = string.Empty,
+        MinWidth = 0,
+        Padding = new Thickness(0),
+        Margin = new Thickness(0),
+        VerticalAlignment = VerticalAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        IsDoubleTapEnabled = false,
+    };
+    private readonly TextBlock _notificationsHint = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center,
+        Opacity = 0.7,
+        TextWrapping = TextWrapping.Wrap,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly Func<TileMember, string?, string?, CancellationToken, Task<bool>>? _supportsNotifications;
+    private readonly bool _systemNotificationsEnabled;
+    private bool _notificationsSupported;
+    private string? _notificationProbeKey;
+    private CancellationTokenSource? _notificationProbeCts;
     private readonly List<(ToggleButton Button, string Key, string Glyph)> _actions = [];
     private readonly List<(ToggleButton Button, string Key, int Width, int Height)> _puzzlePresetActions = [];
     private readonly List<(ToggleButton Button, string Key, ImageDisplayMode Mode)> _imageActions = [];
@@ -176,10 +199,14 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         (LinkFields? Link, string? Url, string Sha256)? managedEntry = null, int defaultIconFitPercent = 100,
         bool showUnavailableControls = false, Func<double>? wallRasterizationScale = null, WallSettings? creationSettings = null,
         string? detailField = null, PreparedMediaAsset? initialSourceAsset = null, string? originalArguments = null,
-        PreparedMediaAsset? initialLightSourceAsset = null)
+        PreparedMediaAsset? initialLightSourceAsset = null,
+        Func<TileMember, string?, string?, CancellationToken, Task<bool>>? supportsNotifications = null,
+        bool systemNotificationsEnabled = false)
     {
         if (original is not (TileMember or PuzzleMember)) throw new ArgumentException("A tile or puzzle is required.", nameof(original));
         _owner = owner; _original = original; _draft = original; _images = images; _isNew = isNew;
+        _supportsNotifications = supportsNotifications;
+        _systemNotificationsEnabled = systemNotificationsEnabled;
         _embedded = detailField is not null;
         _status = new();
         _operationStatus = new();
@@ -281,6 +308,10 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             AddRow(targetAndGeometry, "Editor.PuzzlePreset", puzzlePresets);
             AddRow(targetAndGeometry, "Editor.Width", _width);
             AddRow(targetAndGeometry, "Editor.Height", _height);
+            var notificationsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            notificationsRow.Children.Add(_notificationsSwitch);
+            notificationsRow.Children.Add(_notificationsHint);
+            AddRow(targetAndGeometry, "Editor.TileNotifications", notificationsRow, watchAvailability: false);
         }
 
         // Card 03: 外观与画面（自动外观、契合度、前景、后景、响应模式、图标来源）
@@ -374,6 +405,13 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         Id(_autoTitle, "auto-title"); Id(_targetBrowse, "target-browse"); Id(_undo, "undo"); Id(_redo, "redo"); Id(_draw, "draw"); Id(_erase, "erase");
         Id(_sourcePath, "source-path"); Id(_imageRatio, "image-ratio"); Id(_galleryCount, "gallery-count");
         Id(_targetConfirm, "target-confirm"); Id(_titleConfirm, "title-confirm");
+        Id(_notificationsSwitch, "notifications");
+        _notificationsSwitch.Toggled += (_, _) =>
+        {
+            if (_refreshing || _draft is not TileMember tile) return;
+            _draft = tile with { NotificationsMuted = !_notificationsSwitch.IsOn };
+            Changed();
+        };
         // TextChanged is asynchronous: a programmatic write can notify after
         // _refreshing has ended. Capture only draft state in synchronous
         // TextChanging; defer visual/subscription work to TextChanged.
@@ -536,7 +574,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
                     CloseTransparencyPopup();
                     _targetFeedbackFrame?.TrySetResult();
                     StopPreviewAnimation();
-                    CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests();
+                    CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); CancelNotificationProbe();
                     _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
                 }
             }
@@ -591,7 +629,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         CloseTransparencyPopup();
         ObservePreviewRoot(null);
         _targetFeedbackFrame?.TrySetResult();
-        CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); _status.Clear(); _operationStatus.Clear();
+        CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); CancelNotificationProbe(); _status.Clear(); _operationStatus.Clear();
         try { await Task.WhenAll(_pendingOperations.Append(_pickerPending).Append(_embeddedEdit)); }
         catch (OperationCanceledException) { }
     }
@@ -636,7 +674,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
             _targetFeedbackFrame?.TrySetResult();
             ObservePreviewRoot(null);
             StopObservingPreviewAnimations();
-            CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
+            CancelRequest(); CancelThumbnailRequests(); CancelAutoSlotRequests(); CancelNotificationProbe(); _status.Clear(); _operationStatus.Clear(); GallerySourceChanged?.Invoke();
             // Replaced previews, source confirmations and thumbnail batches still
             // own UI continuations. Keep this page alive until all have returned.
             try { await Task.WhenAll(_pendingOperations.Append(_pickerPending)); }
@@ -757,6 +795,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         AutomationProperties.SetName(_transparencyInput, T("Editor.Opacity"));
         AutomationProperties.SetHelpText(_transparencyInput, T("Editor.OpacityHint"));
         AutomationProperties.SetName(_transparency, T("Editor.Opacity"));
+        AutomationProperties.SetName(_notificationsSwitch, T("Editor.TileNotifications"));
         SetForegroundNames(_source);
         RefreshAppearanceStrings();
         _backgroundPicker.RefreshStrings();
@@ -840,7 +879,72 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         ActionIcon.SetTip(_imageRatio, _frame is null ? T("Editor.NoImage") : T("Editor.ImageScaleHint"));
         ActionIcon.SetTip(_interval, _interval.IsEnabled ? T("Editor.IntervalHint") : T("Editor.RequiresGallery"));
         ActionIcon.SetTip(_thumbnails, _thumbnails.IsEnabled ? T("Editor.GalleryHint") : T("Editor.RequiresGallery"));
+        RefreshNotificationSwitch();
         RefreshActionFeedback(); RefreshStatus(); _refreshing = false; RefreshPreview();
+    }
+
+    private void RefreshNotificationSwitch()
+    {
+        EnsureNotificationSupportEvaluated();
+        var isTile = _draft is TileMember;
+        var available = isTile && _notificationsSupported;
+        _notificationsSwitch.IsEnabled = available && !_saving;
+        _notificationsSwitch.IsOn = available && _draft is TileMember tile && !tile.NotificationsMuted;
+        _notificationsHint.Text = T("Editor.TileNotificationsUnsupportedShort");
+        _notificationsHint.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+        var tipKey = !available ? "Editor.TileNotificationsUnsupported"
+            : _systemNotificationsEnabled ? "Editor.TileNotificationsHint"
+            : "Editor.TileNotificationsGlobalOffHint";
+        ActionIcon.SetTip(_notificationsSwitch, T(tipKey));
+        ActionIcon.SetTip(_notificationsHint, T(tipKey));
+    }
+
+    private void EnsureNotificationSupportEvaluated()
+    {
+        if (_draft is not TileMember tile || _supportsNotifications is null)
+        {
+            CancelNotificationProbe();
+            _notificationProbeKey = null;
+            _notificationsSupported = false;
+            return;
+        }
+        var shortcutPath = _selectedShortcutPath ?? _managedEntryPath;
+        var key = $"{tile.Id}\0{tile.TargetInput ?? string.Empty}\0{shortcutPath ?? string.Empty}";
+        if (string.Equals(_notificationProbeKey, key, StringComparison.Ordinal)) return;
+
+        CancelNotificationProbe();
+        _notificationProbeKey = key;
+        _notificationsSupported = false;
+        var cts = new CancellationTokenSource();
+        _notificationProbeCts = cts;
+        var token = cts.Token;
+        var probe = _supportsNotifications(tile, tile.TargetInput, shortcutPath, token);
+        _ = probe.ContinueWith(task =>
+        {
+            if (token.IsCancellationRequested || _closed || _previewClosing) return;
+            var supported = task.Status == TaskStatus.RanToCompletion && task.Result;
+            _dialog.DispatcherQueue?.TryEnqueue(() =>
+            {
+                if (token.IsCancellationRequested || _closed || _previewClosing ||
+                    !string.Equals(_notificationProbeKey, key, StringComparison.Ordinal))
+                    return;
+                if (_notificationsSupported != supported)
+                {
+                    _notificationsSupported = supported;
+                    RefreshFields();
+                }
+            });
+        }, TaskScheduler.Default);
+    }
+
+    private void CancelNotificationProbe()
+    {
+        var previous = Interlocked.Exchange(ref _notificationProbeCts, null);
+        if (previous is not null)
+        {
+            try { previous.Cancel(); } catch (ObjectDisposedException) { }
+            previous.Dispose();
+        }
     }
 
     private void RefreshActionFeedback()
@@ -861,6 +965,7 @@ internal sealed partial class SharedMemberEditorDialog : IWallDialogSession
         DialogActionFeedback.SetReason(_sourcePath, () => T(_draft.Images.Kind == MemberImageSourceKind.Automatic
             ? "Editor.IconSource" : "Editor.NoForeground"));
         DialogActionFeedback.SetReason(_autoAppearanceSwitch, () => T("Editor.RequiresTile"));
+        DialogActionFeedback.SetReason(_notificationsSwitch, () => T("Editor.TileNotificationsUnsupported"));
         DialogActionFeedback.SetReason(_responsiveModeBox, () => T("Editor.RequiresTile"));
         DialogActionFeedback.SetReason(_iconSourceBox, () => T(_draft is TileMember ? "Editor.AutomaticIcon" : "Editor.RequiresTile"));
         DialogActionFeedback.SetReason(_thumbnails, () => T("Editor.RequiresGallery"));

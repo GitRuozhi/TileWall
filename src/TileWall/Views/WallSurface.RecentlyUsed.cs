@@ -139,10 +139,8 @@ public sealed partial class WallSurface
                     { IconSeries = series with { Columns = cells.Width, Rows = cells.Height } } };
             var area = _metrics.MemberRect(item.Bounds, placement.Bounds.X, membersY);
             var title = WallMemberVisualFactory.ResolveTitle(source);
-            if (!_recentViews.TryGetValue(source.Id, out var prior) ||
-                !MemberPresentationRules.CanReuseVisualScene(prior.Member, member))
+            if (!_recentViews.TryGetValue(source.Id, out var prior))
             {
-                RemoveRecentItemView(source.Id);
                 var transition = ResolveRecentTransition?.Invoke(source.Id);
                 var tile = new MemberTile(null, null, _metrics, _document!.Settings.VisualStyle, _renderScale,
                     hideWeatherLocation: false, shell: MemberTileShell.Grid, contentMode: MemberTileContentMode.Wall);
@@ -158,10 +156,9 @@ public sealed partial class WallSurface
                         canOpen: () => CanInteractWithRecentItem(source.Id));
                 };
                 tile.Apply(member, title, ResolveTargetCommand?.Invoke(source.Id), null, area.Width, area.Height, true, null);
-                if (transition?.NextFrame is { } next) tile.SetFrame(next);
-                if (item.IsRecentlyAdded || isFolder) tile.SetTooltipText(title);
-                prior = new(member, area, tile, placement.GroupId, isFolder);
                 if (transition is not null) tile.UpdateTransition(transition);
+                prior = new(member, area, tile, placement.GroupId, isFolder);
+                if (item.IsRecentlyAdded || isFolder) tile.SetTooltipText(title);
                 VisualCreationCount++;
             }
             else

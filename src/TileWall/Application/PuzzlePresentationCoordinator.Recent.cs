@@ -252,7 +252,7 @@ internal sealed partial class PuzzlePresentationCoordinator
         }
         finally
         {
-            recent.Request = null;
+            if (ReferenceEquals(recent.Request, request)) recent.Request = null;
             _activeRecentPreparations--;
             if (_preparationAllowed && !_stopping && !_disposed) QueueCheck(false);
         }

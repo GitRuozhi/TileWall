@@ -29,16 +29,34 @@ public sealed partial class MainWindow
                 }
             }
             Surface.SetWeatherAnimations(animatePrimaryWeather ? animationVisible : null);
+            Surface.SetLiveTileAnimations(animatePrimaryWeather ? animationVisible : null);
+            Surface.SetToastNotificationAnimations(animatePrimaryWeather ? animationVisible : null);
             foreach (var wall in _secondaryWalls.Values)
             {
                 if (wall.IsVisible) displayScales.Add(wall.RasterizationScale);
                 wall.AddVisibleMembers(visible, _metrics, animationVisible);
+                wall.Surface.SetLiveTileAnimations(wall.IsVisible ? animationVisible : null);
+                wall.Surface.SetToastNotificationAnimations(wall.IsVisible ? animationVisible : null);
+            }
+            if (_hasDocument)
+            {
+                SynchronizeLiveTiles(Document);
+                SynchronizeToastNotifications(Document);
             }
         }
         else
         {
             Surface.SetWeatherAnimations(null);
-            foreach (var wall in _secondaryWalls.Values) wall.Surface.SetWeatherAnimations(null);
+            Surface.SetLiveTileAnimations(null);
+            Surface.SetToastNotificationAnimations(null);
+            foreach (var wall in _secondaryWalls.Values)
+            {
+                wall.Surface.SetWeatherAnimations(null);
+                wall.Surface.SetLiveTileAnimations(null);
+                wall.Surface.SetToastNotificationAnimations(null);
+            }
+            _liveTiles?.Synchronize(_hasDocument ? Document : null, visible: false);
+            _toastNotifications?.Synchronize(_hasDocument ? Document : null, visible: false);
         }
         _puzzles.SetDisplayScales(displayScales);
         _puzzles.SetVisibleMembers(visible, animationVisible);

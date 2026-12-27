@@ -463,21 +463,27 @@ public sealed partial class MainWindow
     }
 
     private async Task<IReadOnlyDictionary<string, NativeImportEntry>> ConfirmNativeImportAsync(ImportPageSource source,
-        ImportPageSourceKind kind, IReadOnlyCollection<string> keys, bool refresh)
+        ImportPageSourceKind kind, IReadOnlyCollection<string> keys, bool refresh, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         IReadOnlyDictionary<string, NativeImportEntry> confirmed;
         if (source.WindowsStart is { } pinned)
         {
-            confirmed = await new WindowsStartImportSource(NativeImports).ConfirmAsync(pinned, keys, CancellationToken.None);
+            confirmed = await new WindowsStartImportSource(NativeImports).ConfirmAsync(pinned, keys, token);
         }
         else
         {
-            if (refresh)
-                try { await NativeImports.ReadAsync(kind, CancellationToken.None); }
+            // InstalledApplications ConfirmMany already performs a full independent shell:AppsFolder
+            // enumeration and re-verifies every selected item's target, registration, company and facts.
+            if (refresh && kind != ImportPageSourceKind.InstalledApplications)
+                try { await NativeImports.ReadAsync(kind, token); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
                 { throw new ImportSourceChangedException("The native source changed.", error); }
-            confirmed = await (_storageExecutor ?? throw new InvalidOperationException()).ExecuteAsync(() => NativeImports.ConfirmMany(kind, keys));
+            token.ThrowIfCancellationRequested();
+            confirmed = await (_storageExecutor ?? throw new InvalidOperationException())
+                .ExecuteAsync(() => NativeImports.ConfirmMany(kind, keys, token));
         }
+        token.ThrowIfCancellationRequested();
         foreach (var key in keys)
             if (!confirmed.TryGetValue(key, out var entry) ||
                 source.AvailabilityFacts.GetValueOrDefault(key) != NativeImportCatalog.Facts(entry))
@@ -489,12 +495,18 @@ public sealed partial class MainWindow
     {
         var plan = request.Plan;
         var operation = request.Operation;
+        var token = request.CancellationToken;
         ImportPageResult SourceChanged()
         {
             operation.Finish(ImportOutcome.Rejected, "SourceChanged");
             return new(ProductStrings.Get("Import.SourceChanged"), true);
         }
         bool Current() => request.IsCurrent() && IsImportContextCurrent(request.Context) && !PersistenceInteractionBlocked;
+        if (token.IsCancellationRequested)
+        {
+            operation.Finish(ImportOutcome.Canceled, "OperationCanceled");
+            return new();
+        }
         if (!Current() || request.Source.Refreshing || !request.Source.AvailabilityPrepared || !request.Context.Covers(request.Projection))
             return SourceChanged();
         if (plan.Status == ImportPlanStatus.NoChange && !request.ImportSettings)
@@ -518,13 +530,14 @@ public sealed partial class MainWindow
         var destinationContext = request.Context;
         try
         {
+            token.ThrowIfCancellationRequested();
             // One protected confirmation scope rehashes the package once and
             // owns reading the requested settings, entry bytes and media closure.
-            using var batch = request.Source.Package is { } package ? await CreateWallPackageReader().OpenImportAsync(package) : null;
+            using var batch = request.Source.Package is { } package ? await CreateWallPackageReader().OpenImportAsync(package, token) : null;
             if (request.ImportSettings)
             {
                 if (batch is null || !Current()) return SourceChanged();
-                var imported = await batch.ReadSettingsAsync(request.Context.Document.Settings);
+                var imported = await batch.ReadSettingsAsync(request.Context.Document.Settings, token);
                 if (!Current()) return SourceChanged();
                 (plan, destinationContext) = await PlanPackageSettingsImportAsync(request, imported);
                 if (!Current()) return SourceChanged();
@@ -551,57 +564,62 @@ public sealed partial class MainWindow
             {
                 foreach (var accepted in plan.Accepted)
                 {
+                    token.ThrowIfCancellationRequested();
                     var source = request.Source.Candidates.Single(candidate => candidate.SourceKey == accepted.SourceKey);
                     if (source.Member.Entry is null) continue;
-                    var entry = await batch.ReadEntryAsync(source.SourceKey);
+                    var entry = await batch.ReadEntryAsync(source.SourceKey, token);
                     if (entry.Identity.Key != source.Identity?.Key) return SourceChanged();
                     changes.Add(new EntryChange.FromPackage(accepted.MemberId, entry));
                 }
-                var reusable = await _session.ReusablePackageMediaAsync(request.Context.Document.Generation);
+                var reusable = await _session.ReusablePackageMediaAsync(request.Context.Document.Generation, token);
                 var acceptedIds = plan.Accepted.Select(accepted => accepted.SourceKey).ToHashSet(StringComparer.Ordinal);
                 var requiredGalleries = request.Source.Candidates.Where(candidate => acceptedIds.Contains(candidate.SourceKey))
                     .Select(candidate => candidate.Member.Images.ManagedGallery).OfType<ManagedGalleryReference>().Distinct();
-                var reusableGalleries = await _session.ReusablePackageGalleriesAsync(request.Context.Document.Generation);
+                var reusableGalleries = await _session.ReusablePackageGalleriesAsync(request.Context.Document.Generation, token);
                 var resources = await batch.PrepareResourcesAsync(plan.ReferencedMedia, requiredGalleries, reusable, reusableGalleries,
-                    includeSettings: request.ImportSettings);
+                    token: token, includeSettings: request.ImportSettings);
                 media = resources.MediaAssets;
                 galleries = resources.ManagedGalleries;
             }
             else if (native)
             {
-                var confirmed = await ConfirmNativeImportAsync(request.Source, kind, keys, refresh: true);
+                var confirmed = await ConfirmNativeImportAsync(request.Source, kind, keys, refresh: true, token);
                 foreach (var accepted in plan.Accepted)
                     changes.Add(confirmed[accepted.SourceKey].CreateEntryChange(accepted.MemberId));
             }
             else
             {
-                foreach (var accepted in plan.Accepted)
+                var startMenuChanges = await (_storageExecutor ?? throw new InvalidOperationException()).ExecuteAsync(() =>
                 {
-                    var source = request.Source.StartMenuSources[accepted.SourceKey];
-                    var candidate = source.Candidate;
-                    var observed = await (_storageExecutor ?? throw new InvalidOperationException()).ExecuteAsync(() =>
+                    var result = new List<EntryChange>(plan.Accepted.Count);
+                    foreach (var accepted in plan.Accepted)
                     {
+                        token.ThrowIfCancellationRequested();
+                        var source = request.Source.StartMenuSources[accepted.SourceKey];
+                        var candidate = source.Candidate;
                         if (!StartMenuImportCoordinator.SnapshotRootMatches(candidate, requireAvailable: true) ||
                             !source.CanAdd) throw new ImportSourceChangedException("The import source changed.");
-                        var before = StartMenuImportScan.ReadSource(candidate, CancellationToken.None);
+                        var before = StartMenuImportScan.ReadSource(candidate, token);
                         var fields = candidate.Kind == EntryKind.Lnk ? _session.LinkFiles.Read(candidate.FullPath) : null;
                         var identity = EntryObservation.Observe(ImportIdentities,
                             candidate.Kind == EntryKind.Lnk ? ManagedEntryKind.Lnk : ManagedEntryKind.Url, candidate.FullPath, before.Bytes, fields);
-                        var after = StartMenuImportScan.ReadSource(candidate, CancellationToken.None);
+                        var after = StartMenuImportScan.ReadSource(candidate, token);
                         if (identity.Key != source.Identity?.Key || before.Sha256 != after.Sha256 ||
                             !before.Sha256.Equals(source.SourceSha256, StringComparison.OrdinalIgnoreCase))
                             throw new ImportSourceChangedException("The import source changed.");
                         if (identity.IsUrl && !identity.Key.StartsWith("opaque-url:", StringComparison.Ordinal) && !RegisteredUrlProtocols.IsSupported(identity.Target))
                             throw new IOException(ProductStrings.Get("Import.UnsupportedProtocol"));
-                        return (Identity: identity, Sha256: before.Sha256, Fields: fields);
-                    });
-                    changes.Add(new EntryChange.CopyShortcut(accepted.MemberId, candidate.FullPath, observed.Sha256));
-                }
+                        result.Add(new EntryChange.CopyShortcut(accepted.MemberId, candidate.FullPath, before.Sha256));
+                    }
+                    return result;
+                });
+                changes.AddRange(startMenuChanges);
             }
             if (request.Source.Package is null)
             {
                 void RequireCurrent()
                 {
+                    token.ThrowIfCancellationRequested();
                     if (!Current()) throw new ImportSourceChangedException("The import source changed.");
                 }
                 var sourceByKey = request.Source.Candidates.ToDictionary(candidate => candidate.SourceKey, StringComparer.Ordinal);
@@ -615,16 +633,18 @@ public sealed partial class MainWindow
                             Inference: known?.Matches(request.Source, source) == true ? known.Result : null);
                     }).ToArray();
                 var prepared = await PrepareAcceptedTargetImagesAsync(inputs, request.Context.Document.Generation,
-                    request.Context.Document.Settings, request.RasterizationScale, RequireCurrent, CancellationToken.None);
+                    request.Context.Document.Settings, request.RasterizationScale, RequireCurrent, token);
                 proposal = WithPreparedTargetImages(proposal, prepared.Members);
                 media = prepared.Assets;
                 // Native direct paths have no copied shortcut bytes for Store to compare.
                 // Reconfirm their source stamp after image preparation as well as before it.
-                if (native) await ConfirmNativeImportAsync(request.Source, kind, keys, refresh: false);
-                await RequireTargetSourcesCurrentAsync(prepared.Sources, prepared.IconObservations, RequireCurrent, CancellationToken.None);
+                if (native) await ConfirmNativeImportAsync(request.Source, kind, keys, refresh: false, token);
+                await RequireTargetSourcesCurrentAsync(prepared.Sources, prepared.IconObservations, RequireCurrent, token);
             }
+            token.ThrowIfCancellationRequested();
             operation.Prepared(plan.AddedCount);
             if (!Current()) return SourceChanged();
+            // Admission is the last cancellation boundary; once CommitAsync starts it drains atomically.
             Task<string?> CommitAsync(WallSettings settings)
             {
                 if (!Current()) return Task.FromResult<string?>(SourceChanged().Error);
@@ -643,6 +663,11 @@ public sealed partial class MainWindow
                 ? string.Format(ProductStrings.Get("Import.SettingsApplied"), plan.AddedCount)
                 : string.Format(ProductStrings.Get("Import.Added"), plan.AddedCount), _modalOrigin, FeedbackKind.Information);
             return new(error);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            operation.Finish(ImportOutcome.Canceled, "OperationCanceled");
+            return new();
         }
         catch (Exception ex)
         {
@@ -828,26 +853,79 @@ public sealed partial class MainWindow
     {
         var members = new Dictionary<string, WallMember>(StringComparer.Ordinal);
         var assets = new Dictionary<string, PreparedMediaAsset>(StringComparer.Ordinal);
-        var sources = new List<TargetImageSourceResult>();
+        var sources = new List<TargetImageSourceResult>(inputs.Count);
         var iconObservations = new List<Func<bool>>();
+        if (inputs.Count == 0) return (members, [], sources, iconObservations);
+
+        requireCurrent(); token.ThrowIfCancellationRequested();
+        var results = new (WallMember Member, TargetImageSourceResult Source, IReadOnlyList<PreparedMediaAsset> Assets, Func<bool>? IconObservation)[inputs.Count];
+        var parallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+        await Parallel.ForEachAsync(Enumerable.Range(0, inputs.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token },
+            async (index, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                var input = inputs[index];
+                // TargetInput is the target observed together with the source entry bytes.
+                // Keep Input as the original shortcut for automatic icons and launch presentation.
+                var source = input.Inference ?? await _images.ResolveTargetSourceAsync(input.Member.TargetInput ?? input.Input, ct).ConfigureAwait(false)
+                    ?? throw new OperationCanceledException(ct);
+                if (input.Inference is not null && !await _images.IsTargetSourceCurrentAsync(source, ct).ConfigureAwait(false))
+                    throw new ImportSourceChangedException("The import source changed.");
+                var member = MemberPresentationRules.ApplyInitialTileBackground(source.ApplyTo(input.Member), settings);
+                IReadOnlyList<PreparedMediaAsset> itemAssets = [];
+                Func<bool>? iconObservation = null;
+                if (source.Source.Kind == MemberImageSourceKind.Single)
+                {
+                    var asset = await _images.PrepareMediaAsync(source.Source.Path ?? throw new IOException("Missing image source."), ct).ConfigureAwait(false);
+                    if (!await _images.IsTargetSourceCurrentAsync(source, ct).ConfigureAwait(false))
+                        throw new ImportSourceChangedException("The import source changed.");
+                    itemAssets = [asset];
+                    member = member with { Images = member.Images with { Media = asset.Reference } };
+                }
+                else if (member.ResourceOrigin == MemberResourceOrigin.Local && member.Images.Kind == MemberImageSourceKind.Automatic &&
+                    member.Images.IconSeries is null)
+                {
+                    var pixelWidth = _metrics.WidthOf(member.LocalBounds.Width) * scale;
+                    var pixelHeight = _metrics.HeightOf(member.LocalBounds.Height) * scale;
+                    var width = (int)Math.Clamp(Math.Ceiling(pixelWidth), 1, 4096);
+                    var height = (int)Math.Clamp(Math.Ceiling(pixelHeight), 1, 4096);
+                    var fitPercent = member is TileMember ? initialIconFitPercent : null;
+                    var reserve = fitPercent is null && member.ImageDisplay.Mode == TileWall.Core.Imaging.ImageDisplayMode.Custom
+                        ? Math.Max(1, member.ImageDisplay.CustomScale) : 1;
+                    var prepared = await _images.PrepareAutomaticIconSeriesAsync(member, input.Input,
+                        (int)Math.Clamp(Math.Ceiling(pixelWidth * reserve), 1, 4096),
+                        (int)Math.Clamp(Math.Ceiling(pixelHeight * reserve), 1, 4096), ct, initialFitPercent: fitPercent,
+                        measureEdgeFit: true).ConfigureAwait(false);
+                    if (!await _images.IsTargetSourceCurrentAsync(source, ct).ConfigureAwait(false))
+                        throw new ImportSourceChangedException("The import source changed.");
+                    if (prepared is not null)
+                    {
+                        // This method only receives newly accepted pure-source/Explorer members.
+                        // Attributed records retain their saved display and never enter this preparation.
+                        member = WallImageService.ApplyPreparedAutomaticIcon(member, prepared, width, height,
+                            fitPercent: fitPercent ?? 100);
+                        iconObservation = prepared.SourceStillCurrent;
+                        itemAssets = prepared.Assets;
+                    }
+                }
+                results[index] = (member, source, itemAssets, iconObservation);
+            });
+
+        requireCurrent(); token.ThrowIfCancellationRequested();
         IReadOnlySet<string>? reusable = null;
         long newBytes = 0;
-        foreach (var input in inputs)
+        for (var index = 0; index < results.Length; index++)
         {
-            requireCurrent(); token.ThrowIfCancellationRequested();
-            // TargetInput is the target observed together with the source entry bytes.
-            // Keep Input as the original shortcut for automatic icons and launch presentation.
-            var source = input.Inference ?? await _images.ResolveTargetSourceAsync(input.Member.TargetInput ?? input.Input, token)
-                ?? throw new OperationCanceledException(token);
-            requireCurrent();
-            if (input.Inference is not null && !await _images.IsTargetSourceCurrentAsync(source, token))
-                throw new ImportSourceChangedException("The import source changed.");
-            requireCurrent(); sources.Add(source);
-            var member = MemberPresentationRules.ApplyInitialTileBackground(source.ApplyTo(input.Member), settings);
-            async Task AddAssetAsync(PreparedMediaAsset asset)
+            var item = results[index];
+            sources.Add(item.Source);
+            if (item.IconObservation is { } observation) iconObservations.Add(observation);
+            foreach (var asset in item.Assets)
             {
-                reusable ??= (await _session.ReusablePackageMediaAsync(generation)).Select(media => media.Sha256).ToHashSet(StringComparer.Ordinal);
+                reusable ??= (await _session.ReusablePackageMediaAsync(generation, token)).Select(media => media.Sha256).ToHashSet(StringComparer.Ordinal);
                 requireCurrent();
+                // Reuse the Store's verified resource closure for the batch budget.
+                // Keep only one frozen copy per digest; the transaction still checks its own budget.
                 if (assets.TryAdd(asset.Reference.Sha256, asset) && !reusable.Contains(asset.Reference.Sha256))
                 {
                     newBytes = checked(newBytes + asset.Reference.Length);
@@ -855,48 +933,7 @@ public sealed partial class MainWindow
                         throw new IOException("Selected original images exceed the combined preparation budget.");
                 }
             }
-            if (source.Source.Kind == MemberImageSourceKind.Single)
-            {
-                var asset = await _images.PrepareMediaAsync(source.Source.Path ?? throw new IOException("Missing image source."), token);
-                requireCurrent();
-                if (!await _images.IsTargetSourceCurrentAsync(source, token))
-                    throw new ImportSourceChangedException("The import source changed.");
-                requireCurrent();
-                // Reuse the Store's verified resource closure for the batch budget.
-                // Keep only one frozen copy per digest; the transaction still checks its own budget.
-                await AddAssetAsync(asset);
-                member = member with { Images = member.Images with { Media = asset.Reference } };
-            }
-            else if (member.ResourceOrigin == MemberResourceOrigin.Local && member.Images.Kind == MemberImageSourceKind.Automatic &&
-                member.Images.IconSeries is null)
-            {
-                var pixelWidth = _metrics.WidthOf(member.LocalBounds.Width) * scale;
-                var pixelHeight = _metrics.HeightOf(member.LocalBounds.Height) * scale;
-                var width = (int)Math.Clamp(Math.Ceiling(pixelWidth), 1, 4096);
-                var height = (int)Math.Clamp(Math.Ceiling(pixelHeight), 1, 4096);
-                var fitPercent = member is TileMember ? initialIconFitPercent : null;
-                var reserve = fitPercent is null && member.ImageDisplay.Mode == TileWall.Core.Imaging.ImageDisplayMode.Custom
-                    ? Math.Max(1, member.ImageDisplay.CustomScale) : 1;
-                var prepared = await _images.PrepareAutomaticIconSeriesAsync(member, input.Input,
-                    (int)Math.Clamp(Math.Ceiling(pixelWidth * reserve), 1, 4096),
-                    (int)Math.Clamp(Math.Ceiling(pixelHeight * reserve), 1, 4096), token, initialFitPercent: fitPercent,
-                    measureEdgeFit: true);
-                requireCurrent();
-                if (!await _images.IsTargetSourceCurrentAsync(source, token))
-                    throw new ImportSourceChangedException("The import source changed.");
-                requireCurrent();
-                if (prepared is not null)
-                {
-                    // This method only receives newly accepted pure-source/Explorer members.
-                    // Attributed records retain their saved display and never enter this preparation.
-                    member = WallImageService.ApplyPreparedAutomaticIcon(member, prepared, width, height,
-                        fitPercent: fitPercent ?? 100);
-                    prepared = prepared with { Series = member.Images.IconSeries! };
-                    if (prepared.SourceStillCurrent is { } observation) iconObservations.Add(observation);
-                    foreach (var asset in prepared.Assets) await AddAssetAsync(asset);
-                }
-            }
-            members.Add(member.Id, member);
+            members.Add(item.Member.Id, item.Member);
         }
         return (members, assets.Values.ToArray(), sources, iconObservations);
     }
@@ -904,12 +941,20 @@ public sealed partial class MainWindow
     private async Task RequireTargetSourcesCurrentAsync(IReadOnlyList<TargetImageSourceResult> sources,
         IReadOnlyList<Func<bool>> iconObservations, Action requireCurrent, CancellationToken token)
     {
-        foreach (var source in sources)
+        requireCurrent(); token.ThrowIfCancellationRequested();
+        if (sources.Count != 0)
         {
-            requireCurrent(); token.ThrowIfCancellationRequested();
-            if (!await _images.IsTargetSourceCurrentAsync(source, token))
-                throw new ImportSourceChangedException("The import source changed.");
+            var parallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+            await Parallel.ForEachAsync(sources,
+                new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token },
+                async (source, ct) =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!await _images.IsTargetSourceCurrentAsync(source, ct).ConfigureAwait(false))
+                        throw new ImportSourceChangedException("The import source changed.");
+                });
         }
+        requireCurrent();
         if (iconObservations.Count != 0 && !await Task.Run(() =>
             iconObservations.All(observe => { token.ThrowIfCancellationRequested(); return observe(); }), token))
             throw new ImportSourceChangedException("The import icon source changed.");

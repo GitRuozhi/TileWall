@@ -91,7 +91,7 @@ public sealed partial class WallSurface : Canvas
         }
     }
     internal bool IsSecondaryView { get; init; }
-    internal bool HasDateTimeComponents => _puzzles.Values.Any(tile => tile.Clock is not null || tile.Calendar is not null);
+    internal bool HasDateTimeComponents => _puzzles.Values.Any(tile => tile.IsDateTimeComponent);
 
     public WallGeometry? Geometry { get; private set; }
     public event Action<string>? MemberInvoked;
@@ -294,10 +294,8 @@ public sealed partial class WallSurface : Canvas
             foreach (var memberPlace in placed.Members)
             {
                 var member = members[memberPlace.MemberId];
-                // Placement and import-claim metadata do not change a member's visual scene.
-                // Retaining this tree preserves image requests, transitions, menus and clock fits.
-                var reusable = _memberModels.TryGetValue(member.Id, out var old) && SamePresentation(old, member);
-                if (!reusable) RemoveMemberView(member.Id);
+                var retainsPreparedAutomaticFrame = _memberModels.TryGetValue(member.Id, out var old) &&
+                    RetainsPreparedAutomaticFrame(old, member);
                 if (member is TileMember or PuzzleMember)
                 {
                     var created = false;
@@ -309,18 +307,25 @@ public sealed partial class WallSurface : Canvas
                     }
                     else if (member.Images.Kind == MemberImageSourceKind.Single)
                         PresentAnimatedPuzzleFrame(member.Id, WallPuzzleFrameFor(member.Id));
-                    var viewBefore = tile.View;
                     tile.Apply(member, WallMemberVisualFactory.ResolveTitle(member),
                         ResolveTargetCommand?.Invoke(member.Id), null,
-                        memberPlace.Bounds.Width, memberPlace.Bounds.Height, true, null);
-                    if (created || !ReferenceEquals(tile.View, viewBefore))
+                        memberPlace.Bounds.Width, memberPlace.Bounds.Height, true, null,
+                        retainsPreparedAutomaticFrame: retainsPreparedAutomaticFrame);
+                    var currentFrame = WallPuzzleFrameFor(member.Id);
+                    if (created || !ReferenceEquals(tile.CurrentFrame, currentFrame))
                     {
-                        tile.SetFrame(WallPuzzleFrameFor(member.Id));
+                        tile.SetFrame(currentFrame);
                         if (ResolveAnimatedPuzzleFrame?.Invoke(member.Id) is null &&
                             ResolvePuzzleTransition?.Invoke(member.Id) is { } transition)
                             tile.UpdateTransition(transition);
                     }
+                    _puzzleFrames[member.Id] = currentFrame;
                     ApplySearchAppearance(member.Id, tile);
+                    if (member is TileMember tileMember)
+                    {
+                        ApplyLiveTileToMember(member.Id, tileMember, tile);
+                        ApplyToastNotificationToMember(member.Id, tile);
+                    }
                     if (tile.View is { } view)
                         AutomationProperties.SetAutomationId(view, $"puzzle-{member.Id}");
                     AddAt(tile.Root, memberPlace.Bounds);
@@ -336,7 +341,8 @@ public sealed partial class WallSurface : Canvas
                 if (member is CalendarMember)
                     componentTile.CalendarPosition = _calendarBrowsing.PositionFor(member.Id);
                 componentTile.Apply(member, WallMemberVisualFactory.ResolveTitle(member), null, null,
-                    memberPlace.Bounds.Width, memberPlace.Bounds.Height, true, null);
+                    memberPlace.Bounds.Width, memberPlace.Bounds.Height, true, null,
+                    retainsPreparedAutomaticFrame: retainsPreparedAutomaticFrame);
                 if (member is SearchMember) componentTile.Search?.SetQuery(_searchQuery);
                 else if (member is CalendarMember) componentTile.Calendar?.RefreshDate(_calendarDate);
                 else if (member is WeatherMember) PresentWeatherAccessibility(componentTile);
@@ -355,24 +361,23 @@ public sealed partial class WallSurface : Canvas
         RefreshSearchSelection();
     }
 
-    private bool SamePresentation(WallMember old, WallMember member)
+    private bool RetainsPreparedAutomaticFrame(WallMember old, WallMember member)
     {
         // Sync runs before Render. Only its verified legacy binding keeps the exact
         // displayed frame; a genuine source change clears or replaces that frame.
-        var retainsPreparedAutomaticFrame = old.ResourceOrigin == MemberResourceOrigin.Local &&
+        return old.ResourceOrigin == MemberResourceOrigin.Local &&
             member.ResourceOrigin == MemberResourceOrigin.Local &&
             old.Images is { Kind: MemberImageSourceKind.Automatic, IconSeries: null } &&
             member.Images is { Kind: MemberImageSourceKind.Automatic, IconSeries: not null } &&
             _puzzleFrames.TryGetValue(member.Id, out var displayed) && displayed is not null &&
             ReferenceEquals(displayed, WallPuzzleFrameFor(member.Id));
-        return MemberPresentationRules.CanReuseVisualScene(old, member, retainsPreparedAutomaticFrame);
     }
 
     private void RemoveMemberView(string id)
     {
         if (_puzzles.Remove(id, out var tile))
         {
-            tile.Weather?.SetRunning(false);
+            tile.SetComponentRunning(false);
             if (tile.Calendar is { } calendar) SetCalendarFeedback(calendar, null);
             tile.Interaction?.Reset();
             tile.View?.StopTransientFeedback();
@@ -678,14 +683,7 @@ public sealed partial class WallSurface : Canvas
         if (memberId is not null && _puzzles.TryGetValue(memberId, out var tile))
         {
             if (tile.View is not null) return ClonePuzzle(memberId);
-            if (tile.Calendar is { } calendar) return calendar.CloneForDrag();
-            if (tile.Search is { } search)
-                return new SearchMemberView(_document.Settings.VisualStyle, interactive: false)
-                {
-                    Width = search.Width, Height = search.Height,
-                };
-            if (tile.Clock is { } clock) return clock.CloneForDrag();
-            if (tile.Weather is { } weather) return weather.CloneForDrag();
+            if (tile.CloneComponentForDrag() is { } componentClone) return componentClone;
         }
         if (groupId is null) return null;
         var placed = Geometry.Groups.FirstOrDefault(g => g.GroupId == groupId);
@@ -793,23 +791,23 @@ public sealed partial class WallSurface : Canvas
             PresentAnimatedPuzzleFrame(id, animated);
             return;
         }
-        if (!_puzzles.TryGetValue(id, out var tile) || tile.View is not { } view) return;
+        if (!_puzzles.TryGetValue(id, out var tile) || tile.View is null) return;
         if (frame is null && transition is null)
         {
             // Eviction clears both transition layers even if the cached visible frame was already null.
-            view.UpdateFrame(null);
+            tile.ClearFrame();
             _puzzleFrames[id] = null;
             return;
         }
         if (transition is not null)
         {
-            view.UpdateTransition(transition);
+            tile.UpdateTransition(transition);
             _puzzleFrames[id] = frame;
             return;
         }
         if (!_puzzleFrames.TryGetValue(id, out var previous) || !ReferenceEquals(previous, frame))
         {
-            view.UpdateFrame(frame);
+            tile.SetFrame(frame);
             _puzzleFrames[id] = frame;
         }
     }
@@ -824,12 +822,14 @@ public sealed partial class WallSurface : Canvas
 
     public void RefreshClocks(DateTimeOffset utcNow)
     {
-        foreach (var tile in _puzzles.Values) tile.Clock?.Refresh(utcNow);
-        if (!_puzzles.Values.Any(tile => tile.Calendar is not null)) return;
         var today = CalendarMemberView.LocalDate(utcNow);
-        if (_calendarDate == today) return;
-        _calendarDate = today;
-        foreach (var tile in _puzzles.Values) tile.Calendar?.RefreshDate(today);
+        var dateChanged = _calendarDate != today;
+        if (dateChanged) _calendarDate = today;
+        foreach (var tile in _puzzles.Values)
+        {
+            if (dateChanged) tile.RefreshComponents(utcNow, today);
+            else tile.Clock?.Refresh(utcNow);
+        }
     }
 
     internal CalendarBrowseSession CalendarBrowsing => _calendarBrowsing;
@@ -902,6 +902,7 @@ public sealed partial class WallSurface : Canvas
                     new(() => NewRecentlyAddedGroupRequested?.Invoke(lane)),
                 MenuAction.NewFolderGroup =>
                     new(() => NewFolderGroupRequested?.Invoke(lane)),
+                MenuAction.AddLiveTileApp => BuildLiveTileAppMenuCommand(ordinaryGroupId, lane),
                 MenuAction.Import => new(() => ImportRequested?.Invoke(ordinaryGroupId, lane), LogClick: true),
                 MenuAction.Settings => new(() => SettingsRequested?.Invoke(), LogClick: true),
                 _ => null,
@@ -1116,7 +1117,8 @@ public sealed partial class WallSurface : Canvas
             var recent = recentlyUsed ? FindAutomaticItem(member.Id, out isFolderGroup) : null;
             if (recentlyUsed && recent is null) return;
             // Project before showing so an empty menu stays closed.
-            var menu = CreateMemberContextMenu(recent?.Source ?? member, recent, isFolderGroup: isFolderGroup);
+            var currentMember = recent?.Source ?? _memberModels.GetValueOrDefault(member.Id) ?? member;
+            var menu = CreateMemberContextMenu(currentMember, recent, isFolderGroup: isFolderGroup);
             if (menu.Items.Count == 0) return;
             activeMenu = menu;
             menu.Closed += (_, _) =>

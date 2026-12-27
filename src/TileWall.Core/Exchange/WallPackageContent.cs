@@ -244,6 +244,8 @@ public sealed record WallPackageMember
     public string? SecondaryCalendar { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WeatherProvider? WeatherProvider { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotificationsMuted { get; init; }
 
     internal static WallPackageMember FromMember(WallMember member)
     {
@@ -271,6 +273,7 @@ public sealed record WallPackageMember
             DateFormat = member is ClockMember clock2 ? clock2.DateFormat : null,
             DisplayParts = (member as ClockMember)?.DisplayParts,
             SecondaryCalendar = (member as CalendarMember)?.SecondaryCalendar,
+            NotificationsMuted = member is TileMember tile && tile.NotificationsMuted,
         };
     }
 
@@ -279,7 +282,7 @@ public sealed record WallPackageMember
         var id = remappedId ?? Id;
         WallMember member = Kind switch
         {
-            "tile" => new TileMember { Id = id, LocalBounds = LocalBounds },
+            "tile" => new TileMember { Id = id, LocalBounds = LocalBounds, NotificationsMuted = NotificationsMuted },
             "puzzle" => new PuzzleMember { Id = id, LocalBounds = LocalBounds, Partitions = Partitions?.Select(p => (GridRect)p).ToArray() ?? throw new InvalidDataException("Missing partitions.") },
             "clock" => new ClockMember
             {

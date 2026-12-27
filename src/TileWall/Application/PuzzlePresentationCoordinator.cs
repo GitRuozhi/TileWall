@@ -909,7 +909,8 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         var changed = false;
         foreach (var state in _states.Values)
         {
-            if (!HasThemeIconVariant(state.Member, state.PreparedAutomaticSeries?.Series)) continue;
+            if (!HasThemeIconVariant(state.Member, state.PreparedAutomaticSeries?.Series) &&
+                !UsesUnserializedAutomaticIcon(state.Member, state.PreparedAutomaticSeries?.Series)) continue;
             StopAnimatedImage(state);
             ClearAutomaticDisplayVariants(state.AutomaticVariants);
             ResetFrameRequest(state, clearFrame: false);
@@ -917,7 +918,9 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         }
         foreach (var recent in _recentFrames.Values)
         {
-            if (!HasThemeIconVariant(recent.Source, recent.PreparedSeries?.Series)) continue;
+            if (!HasThemeIconVariant(recent.Source, recent.PreparedSeries?.Series) &&
+                !UsesUnserializedAutomaticIcon(recent.Source, recent.PreparedSeries?.Series) &&
+                !(recent.FallbackToAutomatic && recent.Source.Images.IsResponsiveEnabled)) continue;
             StopAnimatedImage(recent);
             ClearAutomaticDisplayVariants(recent.AutomaticVariants);
             recent.Request?.Cancel();
@@ -927,6 +930,10 @@ internal sealed partial class PuzzlePresentationCoordinator : IDisposable
         }
         if (changed) QueueCheck(false);
     }
+
+    private static bool UsesUnserializedAutomaticIcon(WallMember member, AutomaticIconSeries? draftSeries) =>
+        member.Images.IsResponsiveEnabled && member.Images.Kind == MemberImageSourceKind.Automatic &&
+        member.Images.IconSeries is null && draftSeries is null;
 
     private bool HasThemeIconVariant(WallMember member, AutomaticIconSeries? draftSeries)
     {

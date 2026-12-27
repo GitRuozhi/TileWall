@@ -22,6 +22,8 @@ public sealed partial class MainWindow
         surface.MemberLocationRequested += id => ShowMemberLocation(id, origin);
         surface.MemberAppSettingsRequested += id => _ = OpenMemberAppSettingsAsync(id, origin);
         surface.MemberUninstallRequested += id => _ = UninstallMemberAppAsync(id, origin);
+        surface.ResolveLiveTileAppMenuOptions = ResolveLiveTileAppMenuOptions;
+        surface.AddLiveTileAppRequested += (entryKey, groupId, lane) => _ = AddLiveTileAppAsync(entryKey, groupId, lane, origin);
         surface.MemberEmptyRecycleBinRequested += id => _ = EmptySystemRecycleBinAsync(id, origin);
         surface.MemberComputerManagementRequested += id => OpenComputerManagement(id, origin);
         surface.MemberSystemPropertiesRequested += id => _ = OpenSystemPropertiesAsync(id, origin);

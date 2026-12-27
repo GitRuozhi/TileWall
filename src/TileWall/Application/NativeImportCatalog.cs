@@ -407,16 +407,18 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
 
     internal NativeImportEntry Confirm(ImportPageSourceKind kind, string key) => ConfirmMany(kind, [key])[key];
 
-    internal IReadOnlyDictionary<string, NativeImportEntry> ConfirmMany(ImportPageSourceKind kind, IReadOnlyCollection<string> keys)
+    internal IReadOnlyDictionary<string, NativeImportEntry> ConfirmMany(ImportPageSourceKind kind, IReadOnlyCollection<string> keys,
+        CancellationToken token = default)
     {
         using var trace = new ShellItemCatalog.SourceReadTrace("Confirm:" + kind);
         trace.Mark("confirm-enter", $"count={keys.Count} apartment={Thread.CurrentThread.GetApartmentState()}");
         try
         {
+            token.ThrowIfCancellationRequested();
             var selected = keys.Distinct(StringComparer.Ordinal).ToDictionary(key => key, key => Find(kind, key), StringComparer.Ordinal);
             if (selected.Count == 0) return selected;
             if (kind != ImportPageSourceKind.InstalledApplications)
-                return selected.Keys.ToDictionary(key => key, key => ConfirmCurrent(kind, key), StringComparer.Ordinal);
+                return selected.Keys.ToDictionary(key => key, key => ConfirmCurrent(kind, key, token), StringComparer.Ordinal);
             if (selected.Values.Any(entry => entry.Error is not null || entry.Stale || entry.AppSource is null))
                 throw new IOException("The source is unavailable.");
             // Membership belongs to the actual AppsFolder enumeration. Opening an arbitrary
@@ -430,7 +432,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
                     var key = Key("app|" + item.ParsingName);
                     if (selected.ContainsKey(key)) items[key] = item;
                 }
-            }, CancellationToken.None, trace);
+            }, token, trace);
             trace.Mark("confirm.membership-result", $"complete={complete} matched={items.Count} selected={selected.Count}");
             if (!complete || items.Count != selected.Count) throw new IOException("The app source changed.");
             var targets = new Dictionary<string, StartMenuImportProjection.TargetObservation>(StringComparer.OrdinalIgnoreCase);
@@ -438,12 +440,13 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
             var result = new Dictionary<string, NativeImportEntry>(StringComparer.Ordinal);
             foreach (var (key, old) in selected)
             {
+                token.ThrowIfCancellationRequested();
                 var item = items[key];
                 if (item != old.AppSource) throw new IOException("The app source changed.");
                 NativeImportEntry current;
-                using (trace.Measure("confirm.app-entry", key)) current = AppEntryTraced(item, CancellationToken.None, old, trace);
-                using (trace.Measure("confirm.target", key)) current = ObserveTarget(current, kind, CancellationToken.None, targets);
-                using (trace.Measure("confirm.company", key)) current = ObserveCompany(current, CancellationToken.None, companies);
+                using (trace.Measure("confirm.app-entry", key)) current = AppEntryTraced(item, token, old, trace);
+                using (trace.Measure("confirm.target", key)) current = ObserveTarget(current, kind, token, targets);
+                using (trace.Measure("confirm.company", key)) current = ObserveCompany(current, token, companies);
                 using (trace.Measure("confirm.facts", key))
                     if (Facts(current) != Facts(old)) throw new IOException("The app facts changed.");
                 result.Add(key, current);
@@ -457,8 +460,9 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
         }
     }
 
-    private NativeImportEntry ConfirmCurrent(ImportPageSourceKind kind, string key)
+    private NativeImportEntry ConfirmCurrent(ImportPageSourceKind kind, string key, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         var old = Find(kind, key);
         if (old.Error is not null || old.Stale) throw new IOException("The source is unavailable.");
         if (kind == ImportPageSourceKind.Desktop)
@@ -468,7 +472,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
         if (old.Kind == NativeImportTarget.Shortcut)
         {
             if (old.SourcePath is null) throw new IOException("The source changed.");
-            var observed = ObserveShortcut(old.SourcePath, CancellationToken.None);
+            var observed = ObserveShortcut(old.SourcePath, token);
             if (observed.Hash != old.Sha256 || observed.Identity?.Key != old.Identity?.Key || Stamp(old.SourcePath) != old.Stamp)
                 throw new IOException("The shortcut changed.");
             if (observed.Identity is { IsUrl: true } url && !url.Key.StartsWith("opaque", StringComparison.Ordinal) &&
@@ -853,7 +857,7 @@ internal sealed class NativeImportCatalog(string dataRoot, ILnkFileService links
         {
             (string? Company, string? Stamp)? cached = previous is not null && previous.TryGetValue(identity.Target, out var prior) ? prior : null;
             fact = ReadCompanyPreview(identity.Target, token, cached, trace);
-            observations.Add(identity.Target, fact);
+            observations[identity.Target] = fact;
         }
         else trace?.Count("company.same-scan-reuse");
         token.ThrowIfCancellationRequested();

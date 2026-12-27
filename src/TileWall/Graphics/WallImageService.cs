@@ -91,7 +91,7 @@ public sealed partial class WallImageService : IDisposable
     }
 
     private async Task<Prepared> PrepareAutoCoreAsync(string? entryOrTargetPath, int width, int height, CancellationToken ct,
-        string? verifiedPackageTarget = null)
+        string? verifiedPackageTarget = null, bool darkTheme = true)
     {
         using var trace = ImageCandidateTrace.Start("automatic-choice", entryOrTargetPath, width, height);
         List<IconCandidateSeries> candidates;
@@ -100,8 +100,23 @@ public sealed partial class WallImageService : IDisposable
                 true, ct).ConfigureAwait(false);
         var chosen = SelectIconSeriesObserved(candidates, width, height, trace);
         if (chosen is null) return new(WallImageStatus.None, null, 0, 0, "IconSeriesUnavailable");
-        return chosen.Frames[AutomaticIconSeriesRules.SelectNativeFrame(chosen.Frames, width, height,
+        var fallback = chosen.Frames[AutomaticIconSeriesRules.SelectNativeFrame(chosen.Frames, width, height,
             static frame => (frame.Width, frame.Height))];
+        if (!darkTheme)
+        {
+            if (chosen.LightFrames is { Count: > 0 } lightFrames)
+                return lightFrames[AutomaticIconSeriesRules.SelectNativeFrame(lightFrames, width, height,
+                    static frame => (frame.Width, frame.Height))];
+            if (TryResolveBundledLightAsset(chosen.Identity, out var area, out var file, out var lightIdentity,
+                    out var expectedSha256, out var sourceWidth, out var sourceHeight))
+            {
+                var bundledLight = await TryPrepareBundledFileAsync(area, file, lightIdentity,
+                    expectedSha256, width, height, ct, sourceWidth, sourceHeight).ConfigureAwait(false);
+                if (bundledLight is not null)
+                    return bundledLight with { CacheAllowed = fallback.CacheAllowed };
+            }
+        }
+        return fallback;
     }
     private async Task<Prepared> PrepareBackgroundAsync(string? path, int width, int height,
         CancellationToken ct, ManagedMediaReference? media)

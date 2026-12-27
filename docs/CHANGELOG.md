@@ -2,6 +2,37 @@
 
 本页记录对外版本状态、功能变化、兼容性、已知限制和必要验证范围。[GitHub Releases](https://github.com/GitRuozhi/TileWall/releases)提供正式下载；源码与构建说明见[开发者指南](DeveloperGuide.zh-CN.md)。GitHub发行与Microsoft Store上架状态分别以对应页面为准。
 
+## V1.75（1.7.5）
+
+2026-12-26，本地发行草稿已就绪（私有 `main` 本地开发与完整验证通过，尚未对外发布）。
+
+- 成员磁贴宿主（`MemberTile`）轻量统一：拆分结构复用判定（`HasSameVisualStructure`）与画面复用判定（`CanReuseVisualScene`），由 `MemberTile` 独占当前帧与过渡状态并在重建时自动回挂；收拢时钟／日历／天气／筛选组件钩子，`PuzzleCanvasView` 支持视觉属性变更原地更新，清理 `WallSurface` 与 `WallSurface.RecentlyUsed` 中的重复销毁和外部帧回挂逻辑，修复原地更新后右键菜单读取旧成员模型的问题。
+- 新增 Windows 原生动态磁贴（默认开启，Windows 10／Windows 11 共用墙内原生呈现）：
+  - Core 层新增 `TileWall.Core/LiveTiles/`：完整解析 Adaptive 四档（`Small`／`Medium`／`Wide`／`Large`）与常见 Legacy 模板、`{key}` 数据绑定、数字与 11 种系统字形角标、5 条队列 `Tag`/`Group` 去重与到期／重启失效清理，异构队列优先命中精确尺寸绑定；仅限定匹配 4 款仍保留原生动态磁贴能力的微软内置应用（天气、照片、时钟、Microsoft 纸牌合集）；XML 解析禁用 DTD 并限长 64 KiB。
+  - WinUI 层新增 `LiveTileCoordinator` 与 `LiveTileContentView`：零新增 NuGet 依赖直连系统内置 `winsqlite3.dll` 只读读取 `wpndatabase.db` 的原生 `tile` 与 `badge`（WAL 占用时安全回退临时只读快照，不申请额外通知监听权限；墙面未放置支持的 4 款应用时不读取数据库）；图片路径严格限定已核验应用包与本机 AppData（拒绝 HTTP(S)、UNC、路径穿越与重解析点）；可见期监听变更与精确到期定时器，隐藏或离屏自动暂停；活跃动态表面自动遮蔽底层静态图标，支持 `peek` 滑动、队列轮播及系统减动效降级；无有效内容或关闭后静默回退静态磁贴。
+  - 新增墙面右键「添加 Windows 磁贴」二级子菜单（接入设置页「墙面右键菜单」表，位 44，**默认不勾选**；勾选后列出本机已安装的上述 4 款微软应用，点选直接按初始大小与自动外观添加到所点击分组／栏位）、设置页「Windows 磁贴动态效果」开关，普通磁贴默认全部启用动态效果（不设逐磁贴右键开关），同步补齐全部 18 种界面语言词条；持久化仅保留 `WallSettings.liveTilesEnabled`，兼容历史墙包格式 2–6。
+- 新增 TileWall 原生磁贴系统通知（红点角标与纯消息卡，与 4 款微软原生动态磁贴分离）：
+  - Core 层新增 `TileWall.Core/Notifications/`：禁 DTD / 64 KiB 限长 `ToastXmlParser`（支持 `ToastGeneric`、`<progress>` 与 `{key}` 数据绑定，忽略 `<actions>`）、`ToastNotificationPolicy`（5 条队列 `(Group, Tag)` 去重、过期／重启失效过滤、`W >= 2 && H >= 2` 摘要门槛、相对时间分档）及官方规范 `ToastIdentityMatcher`（MSIX／UWP AUMID、托管 `.lnk` `PKEY_AppUserModel_ID`、开始菜单 EXE→AUMID 内存反查、规范 EXE 路径与 `HKCU\Software\Classes\AppUserModelId`）；`WallSettings` 与 `WallPackageSettings` 新增 `systemNotificationsEnabled`（默认 `false`）、`showNotificationBadges`（默认 `true`）、`showNotificationSummaries`（默认 `true`）及本机一次性询问标记 `systemNotificationPromptDismissed`（不进墙包）。
+  - 双通道采集与 MSIX 能力：商店 MSIX 版新增 `<uap3:Capability Name="userNotificationListener" />`（同步更新 `BuildPackageValidation.ps1` 能力白名单），优先通过 `UserNotificationListener` 事件驱动读取；非商店版、未授权或官方接口未命中时自动回退只读 `wpndatabase.db`（复用 `ReadOnlyWinSqlite`）。仅在开启总开关且墙面可见时运行，所有通知文案纯内存驻留、不落盘不写日志。
+  - WinUI 呈现、设置开关与一次性引导：`ToastNotificationOverlay` 嵌入 `PuzzleCanvasView` 背景平面与悬停 `TitleBanner` 之间，透出原磁贴后景材质并直接复用左上 `48×48 DIP` 磁贴前景显示效果；全尺寸右上角显示 `6 DIP` 无描边红点；`2×2` 及以上按宽 `>= 3`／宽 `== 2` 自适应排版，时间与条数自动切换长／短格式（`数量 == 1` 隐藏），支持最多 5 条轮播与减动效静态回退；悬停标题横幅、2 DIP 悬停外框与目标气泡完整保留不受遮挡。设置页「个性」新增「接入系统通知」「通知角标」「通知摘要」三项独立开关（互不禁用），首次开启商店版自动发起系统授权；首次启动或旧版升级在墙面空闲 3.5 秒后弹出一次性询问窗（明确说明仅商店版可接入 Windows 官方系统通知通道）；磁贴编辑页固定显示单磁贴「接入通知」开关（`TileMember.notificationsMuted`，识别支持时默认开启，不支持目标与拼图灰显并提示「不支持通知」）；补齐全部 18 种界面语言词条。
+- 修复「刚刚」等未序列化自动图标分组在亮色／暗色主题切换时未切至对应主题图标（如 ChatGPT 的 `altform-lightunplated`／`altform-unplated`）的问题，隔离亮色自动像素缓存键并在 `SetThemeDark` 中同步重准备。
+- 优化 EXE 安装包运行库检测（`RuntimeCheck.cpp`）：在同桌面用户的管理员终端直接静默拉起 `Setup.exe` 时，校验同会话同用户普通桌面 `explorer.exe` 令牌并借其完成 `.NET` 与 `Windows App Runtime` 探测，兼顾多账户隔离与静默部署兼容性；修复 `BuildPackageValidation.ps1` 缺失的 `Assert-HostCanRunArchitecture` 并新增 `Invoke-AsDesktopUser.ps1`、`Invoke-FullTestSuite.ps1` 与 `Invoke-Checks.ps1 -Parallel` 提速工具。
+
+验证：Core 单元测试（2,131/2,131 全通过）、`tests/Invoke-Checks.ps1 -Tag ci-safe -Parallel`（7/7）、`needs-release -Parallel`（10/10，含 `LiveTileWpnFixture` 与 `ToastWpnFixture`）、`TileWall.UninstallBroker.Tests.exe`、`verify-start-interception-profiles.ps1 -Strict`、x64 + ARM64 六包与 `-TestSign` 构建及 `-VerifyRelease`、远端私有 CI（Run `51864150704` 三项 Job）全通过；本机 Win10 19045 x64 通过 GUI `Core`（14/14）、`System`（S01–S02）、`Visual`（V01–V04 目视审阅通过，拼图编辑页「不支持通知」修复后已复验截图）、真实 EXE `NativeUninstallIntegration.Tests.ps1`（8/8 全部通过）及 WACK（必测 12 通过 / 1 已知 `DPIAwarenessValidation` 警告，0 失败）；Hyper-V Win11 26H2（`26300` x64）通过 `Core`（14/14）、`System`（S01–S02 + 恢复 + 投影校验）与 `Visual`（V01–V04 目视审阅通过），0 `[ERROR]`。`-PhysicalInput` P01 与 ARM64 实机未覆盖。
+
+## V1.74（1.7.4）
+
+2026-12-24，公开仓 `main` 与 `V1.74` tag 已推送，GitHub Release V1.74 草稿（4 附件）与 Microsoft Store Submission 31 草稿（`1.7.4.0`，x64 + ARM64，8 语更新说明）已保存，待开发者正式发布与提交认证；主工作区已进入 V1.75 开发。[GitHub 发行页](https://github.com/GitRuozhi/TileWall/releases) · [Microsoft Store 产品页](https://apps.microsoft.com/detail/9NZZN35FDB0C)
+
+- 新增原生组件「磁贴组-本机文件夹」：墙面右键「组件」添加，直接映射本机文件夹，支持自适应显示行数（默认开启，上限 8 行）、多种排序方式、多种分行方式，正序/倒序按钮补充文字说明，子项复用标准通道打开。
+- 重构磁贴编辑页外观卡片并新增「自动外观」：自动外观开关默认对适用目标自动识别并调整至最优样式（契合度、前景、后景、响应模式、图标来源分区对齐；图标来源仅在前景为图标时可用；透明度调节条改为输入框悬停浮窗；左侧预览并排展示亮暗／空满多态外观）。
+- 完成亮色与暗色主题图标适配，覆盖系统、网站、通用图标与商店应用图标，已有支持的旧磁贴自动静默升级为亮暗双主题响应外观；修复回收站空满状态切换与未托管动态图（GIF）内存流播放零锁盘。
+- 新增「磁贴专项右键菜单」，并在设置页提供独立的 5 项开关表；修复商店应用右键「应用设置」精确打开对应应用页，从墙面卸载应用后自动移除对应磁贴。
+- 完善「刚刚」自动分组的应用识别逻辑，对齐 Windows 系统安装记录；全面优化提示气泡文案与对话页快速退出响应。
+- 修复编辑页拖边调整窗口尺寸失效、连续拖动磁贴时后台保存期间短暂输入空窗、重启后磁贴图片加载耗时过长、编辑页加载/退出卡顿、新建或切换尺寸重复读图、商店应用执行别名（`IO_REPARSE_TAG_APPEXECLINK`）无法作为目标、拼图编辑页分区内无法画线、墙面斜向拖拽缩放回退中止及无障碍 `HelpText` 同步问题。
+
+验证：Core 单元测试（2,099 项）、`tests/Invoke-Checks.ps1 -Tag ci-safe`（7 项）、`TileWall.UninstallBroker.Tests.exe`、全部原生与打包测试、x64 + ARM64 六包构建与 `tools/build.ps1 -VerifyRelease`、远端私有 CI（Run `51559001514` 三项 Job）全通过；本机 Win10 19045 x64 实测通过 GUI `Core`（`G01–G09, G11–G14`）、`Visual`（`V01–V04` 含目视复核）、V1.74 专项深测及 84 枚真实旧墙副本升级至 Schema v6（含 5 枚静默双主题升级）；Hyper-V Win11 26H2（`26300` x64）实测通过 `Core`（14/14）、`System`（`S01`/`S02` 与恢复）、`Visual`（`V01–V04` 含目视复核）、开始菜单拦截 8/8（硬件 `Win`/`Ctrl+Esc` 与 `explorer.exe` 重启自动重注入恢复）及 V1.74 跨系统专项 9/9。本机 WACK 按开发者决定跳过；ARM64 实机仍待设备就绪（`ENV-04`）。
+
 ## V1.73（1.7.3）
 
 2026-12-23，GitHub Release V1.73 已正式发布（公开仓附件台账自动维护成功），Microsoft Store 同日上架 V1.73（`1.7.3.0`，x64 + ARM64，Submission 30）。[GitHub 发行页](https://github.com/GitRuozhi/TileWall/releases/tag/V1.73) · [Microsoft Store 产品页](https://apps.microsoft.com/detail/9NZZN35FDB0C)

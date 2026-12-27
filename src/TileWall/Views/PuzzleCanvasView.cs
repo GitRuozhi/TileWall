@@ -28,8 +28,13 @@ public sealed class PuzzleCanvasView : Canvas
         public double Y = y;
         public Canvas? Previous;
         public Canvas? Next;
+        public Image? PreviousSharp;
+        public Image? NextSharp;
     }
     private readonly List<FramePlane> _planes = [];
+    private Grid? _primaryContent;
+    private FrameworkElement? _overlayBelowTitleBanner;
+    private bool _foregroundImageHidden;
     private PuzzleMember? _member;
     private MemberTransition? _transition;
     private DipRect[] _viewports = [];
@@ -73,6 +78,8 @@ public sealed class PuzzleCanvasView : Canvas
     {
         if (!double.IsFinite(rasterScale) || rasterScale <= 0) rasterScale = 1;
         var corners = WallCornerStyle.TileCorners(visualStyle ?? WallVisualStyle.Win10);
+        if (_primaryContent is not null && _overlayBelowTitleBanner is not null)
+            _primaryContent.Children.Remove(_overlayBelowTitleBanner);
         StopTransientFeedback();
         Children.Clear();
         _interactions.Clear();
@@ -81,6 +88,7 @@ public sealed class PuzzleCanvasView : Canvas
         _partitionHover.Clear();
         _previewPartitions.Clear();
         FirstPreviewPartition = null;
+        _primaryContent = null;
         _planes.Clear();
         _transition = null;
         _member = member;
@@ -107,6 +115,21 @@ public sealed class PuzzleCanvasView : Canvas
             };
             var plane = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
             content.Children.Add(plane);
+            if (index == 0)
+            {
+                _primaryContent = content;
+                if (_overlayBelowTitleBanner is not null)
+                {
+                    if (_overlayBelowTitleBanner is ToastNotificationOverlay toast)
+                        toast.DetachFromHost();
+                    else if (_overlayBelowTitleBanner.Parent is Panel oldParent)
+                        oldParent.Children.Remove(_overlayBelowTitleBanner);
+                    if (_overlayBelowTitleBanner is ToastNotificationOverlay toastAttach)
+                        toastAttach.AttachToHost(content, content.Children.Count);
+                    else
+                        content.Children.Add(_overlayBelowTitleBanner);
+                }
+            }
             _planes.Add(new FramePlane(plane, x, y));
             Border? band = null;
             TextBlock? label = null;
@@ -189,7 +212,7 @@ public sealed class PuzzleCanvasView : Canvas
     internal WallMemberVisualFactory.ButtonInteraction? InteractionAt(Point point) =>
         PartitionAt(point) is { } index && index < _interactions.Count ? _interactions[index] : null;
 
-    /// <summary>Updates the member shown by an existing preview scene without rebuilding partitions or controls.</summary>
+    /// <summary>Updates the member shown by an existing scene without rebuilding partitions or controls.</summary>
     internal bool UpdateMember(PuzzleMember member, bool? targetIsFolder = null)
     {
         if (_member is not { } previous) return false;
@@ -200,10 +223,30 @@ public sealed class PuzzleCanvasView : Canvas
         var title = WallMemberVisualFactory.ResolveTitle(member, targetIsFolder);
         if (member.Visual.ShowTitle && !string.IsNullOrWhiteSpace(title) && _titleLabels.Count == 0)
             return false;
+        var needsRender = previous.Visual.BackgroundMode != member.Visual.BackgroundMode ||
+            !string.Equals(previous.Visual.BackgroundColor, member.Visual.BackgroundColor, StringComparison.OrdinalIgnoreCase) ||
+            previous.Visual.BackgroundTransparency != member.Visual.BackgroundTransparency ||
+            previous.ImageDisplay != member.ImageDisplay ||
+            previous.Images.ResponsiveMode != member.Images.ResponsiveMode ||
+            !AppearanceVariantsEqual(previous.Images.AppearanceVariants, member.Images.AppearanceVariants);
         _member = member;
         foreach (var label in _titleLabels) label.Text = title;
         foreach (var external in _externalTitles)
             if (string.IsNullOrWhiteSpace(title)) external.Band.Visibility = Visibility.Collapsed;
+        foreach (var button in Children.OfType<Button>())
+            AutomationProperties.SetName(button, title);
+        if (needsRender) RenderFrames();
+        return true;
+    }
+
+    private static bool AppearanceVariantsEqual(
+        IReadOnlyDictionary<string, AppearanceVariant>? left,
+        IReadOnlyDictionary<string, AppearanceVariant>? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || right is null || left.Count != right.Count) return false;
+        foreach (var (key, value) in left)
+            if (!right.TryGetValue(key, out var other) || value != other) return false;
         return true;
     }
 
@@ -222,6 +265,46 @@ public sealed class PuzzleCanvasView : Canvas
         else ApplyTransition();
     }
 
+    internal void SetOverlayBelowTitleBanner(FrameworkElement? overlay)
+    {
+        if (ReferenceEquals(_overlayBelowTitleBanner, overlay)) return;
+        if (_overlayBelowTitleBanner is not null)
+        {
+            if (_overlayBelowTitleBanner is ToastNotificationOverlay oldToast)
+                oldToast.DetachFromHost();
+            else if (_primaryContent is not null)
+                _primaryContent.Children.Remove(_overlayBelowTitleBanner);
+            else if (_overlayBelowTitleBanner.Parent is Panel oldParent)
+                oldParent.Children.Remove(_overlayBelowTitleBanner);
+        }
+        _overlayBelowTitleBanner = overlay;
+        if (overlay is null || _primaryContent is null) return;
+        // Insert right above the background/frame plane (index 0) and strictly below hover TitleBanner & 2 DIP outline.
+        var insertIndex = Math.Min(1, _primaryContent.Children.Count);
+        if (overlay is ToastNotificationOverlay toast)
+        {
+            toast.AttachToHost(_primaryContent, insertIndex);
+        }
+        else
+        {
+            if (overlay.Parent is Panel otherParent)
+                otherParent.Children.Remove(overlay);
+            _primaryContent.Children.Insert(insertIndex, overlay);
+        }
+    }
+
+    internal void SetForegroundImageHidden(bool hidden)
+    {
+        if (_foregroundImageHidden == hidden) return;
+        _foregroundImageHidden = hidden;
+        var vis = hidden ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var plane in _planes)
+        {
+            if (plane.PreviousSharp is not null) plane.PreviousSharp.Visibility = vis;
+            if (plane.NextSharp is not null) plane.NextSharp.Visibility = vis;
+        }
+    }
+
     private void RenderFrames()
     {
         if (_member is not { } member) return;
@@ -236,8 +319,8 @@ public sealed class PuzzleCanvasView : Canvas
                 plane.Host.Children.Add(new Border { Width = plane.Host.Width, Height = plane.Host.Height,
                     Background = new SolidColorBrush(Color.FromArgb(appearance.A, appearance.R, appearance.G, appearance.B)),
                     Opacity = appearance.Opacity });
-            plane.Previous = AddFrame(plane, _transition?.PreviousFrame, previousScene, member, appearance.Opacity);
-            plane.Next = AddFrame(plane, _transition?.NextFrame, nextScene, member, appearance.Opacity);
+            (plane.Previous, plane.PreviousSharp) = AddFrame(plane, _transition?.PreviousFrame, previousScene, member, appearance.Opacity, _foregroundImageHidden);
+            (plane.Next, plane.NextSharp) = AddFrame(plane, _transition?.NextFrame, nextScene, member, appearance.Opacity, _foregroundImageHidden);
         }
         ApplyTransition();
 
@@ -246,10 +329,10 @@ public sealed class PuzzleCanvasView : Canvas
                 _viewports, member.ImageDisplay, _rasterScale);
     }
 
-    private static Canvas? AddFrame(FramePlane plane, PuzzleFrame? frame, PuzzleSceneGeometry? scene,
-        PuzzleMember member, double backgroundOpacity)
+    private static (Canvas? Layer, Image? SharpImage) AddFrame(FramePlane plane, PuzzleFrame? frame, PuzzleSceneGeometry? scene,
+        PuzzleMember member, double backgroundOpacity, bool hideSharp)
     {
-        if (frame is null || scene is null) return null;
+        if (frame is null || scene is null) return (null, null);
         // The crop always uses the complete member transform, but the animation uses
         // this fixed partition's local viewport. At rest all partitions line up again.
         var layer = new Canvas { Width = plane.Host.Width, Height = plane.Host.Height, IsHitTestVisible = false,
@@ -257,9 +340,10 @@ public sealed class PuzzleCanvasView : Canvas
             RenderTransform = new CompositeTransform { CenterX = plane.Host.Width / 2, CenterY = plane.Host.Height / 2 } };
         if (member.Visual.BackgroundMode == MemberBackgroundMode.Blur && frame.BlurredUnderfill is { } underfill)
             AddImage(layer, underfill, frame.SourcePixels, scene.BackgroundTransform, plane.X, plane.Y, backgroundOpacity);
-        AddImage(layer, frame.Sharp, frame.SourcePixels, scene.SharpTransform, plane.X, plane.Y, 1);
+        var sharp = AddImage(layer, frame.Sharp, frame.SourcePixels, scene.SharpTransform, plane.X, plane.Y, 1);
+        if (hideSharp) sharp.Visibility = Visibility.Collapsed;
         plane.Host.Children.Add(layer);
-        return layer;
+        return (layer, sharp);
     }
 
     private void ApplyTransition()
@@ -329,7 +413,7 @@ public sealed class PuzzleCanvasView : Canvas
         }
     }
 
-    private static void AddImage(Canvas plane, ImageSource source, PixelSize pixels,
+    private static Image AddImage(Canvas plane, ImageSource source, PixelSize pixels,
         ImageTransform transform, double viewportX, double viewportY, double opacity)
     {
         var image = new Image { Source = source, Stretch = Stretch.Fill, Opacity = opacity,
@@ -337,6 +421,7 @@ public sealed class PuzzleCanvasView : Canvas
         SetLeft(image, transform.OffsetX - viewportX);
         SetTop(image, transform.OffsetY - viewportY);
         plane.Children.Add(image);
+        return image;
     }
 
     private void StartScrolling(TextBlock title, double viewportWidth)

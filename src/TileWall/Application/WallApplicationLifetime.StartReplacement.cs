@@ -607,6 +607,12 @@ internal sealed partial class WallApplicationLifetime
                 CancelSystemStartRecovery();
             }
             if (old.AutoCheckForUpdates != _window.Settings.AutoCheckForUpdates) ApplyUpdatePreference();
+            if (!old.SystemNotificationsEnabled && _window.Settings.SystemNotificationsEnabled &&
+                Notifications.ToastNotificationCoordinator.IsPackagedBuild &&
+                _toastNotifications.GetStoreAccessStatus() != Notifications.StoreNotificationAccessState.Allowed)
+            {
+                _window.DispatcherQueue.TryEnqueue(() => _ = _toastNotifications.RequestStoreAccessAsync());
+            }
             // The accepted snapshot remains authoritative even if view refresh or
             // post-commit UI work fails. Only known rejection permits rollback.
             if (_window.SettingsPersistenceBlocked)

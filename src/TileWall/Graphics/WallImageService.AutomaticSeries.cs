@@ -1,11 +1,8 @@
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using TileWall.Core.Storage;
 using TileWall.Core.Imaging;
 using TileWall.Core.Wall;
 using TileWall.Shell.Interop;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace TileWall.Graphics;
 
@@ -460,40 +457,17 @@ public sealed partial class WallImageService
             "automatic-series:" + series.Identity + (darkTheme ? "" : ":light"), frame.Media.Sha256, frame.Media), token);
     }
 
-    private static async Task<PreparedMediaAsset> EncodeIconFrameAsync(Prepared frame, CancellationToken token)
+    private static Task<PreparedMediaAsset> EncodeIconFrameAsync(Prepared frame, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         using var trace = ImageCandidateTrace.Start("icon-png-encode", frame.Diagnostic, frame.Width, frame.Height);
         trace?.Mark("context", $"thread={Environment.CurrentManagedThreadId} apartment={Thread.CurrentThread.GetApartmentState()}");
-        InMemoryRandomAccessStream stream;
-        using (trace?.Measure("png.create-stream")) stream = new InMemoryRandomAccessStream();
-        try
-        {
-            BitmapEncoder encoder;
-            using (trace?.Measure("png.create-encoder"))
-                encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream).AsTask(token).ConfigureAwait(false);
-            using (trace?.Measure("png.set-pixels"))
-                encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-                    checked((uint)frame.Width), checked((uint)frame.Height), 96, 96, frame.Pixels!);
-            using (trace?.Measure("png.flush")) await encoder.FlushAsync().AsTask(token).ConfigureAwait(false);
-            Stream input;
-            using (trace?.Measure("png.open-read"))
-            {
-                stream.Seek(0);
-                input = stream.AsStreamForRead();
-            }
-            try
-            {
-                byte[] bytes;
-                using (trace?.Measure("png.read"))
-                {
-                    bytes = new byte[checked((int)stream.Size)];
-                    await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
-                }
-                using (trace?.Measure("png.verify-asset")) return PreparedMediaAsset.FromVerifiedImage(bytes, ".png");
-            }
-            finally { using (trace?.Measure("png.dispose-input")) input.Dispose(); }
-        }
-        finally { using (trace?.Measure("png.dispose-stream")) stream.Dispose(); }
+        byte[] bytes;
+        using (trace?.Measure("png.encode-managed"))
+            bytes = PngPixelEncoder.EncodePremultipliedBgra(frame.Pixels!, frame.Width, frame.Height);
+        token.ThrowIfCancellationRequested();
+        using (trace?.Measure("png.verify-asset"))
+            return Task.FromResult(PreparedMediaAsset.FromVerifiedImage(bytes, ".png"));
     }
 
     private static IconCandidateSeries? SelectIconSeries(IEnumerable<IconCandidateSeries> candidates, int width, int height)

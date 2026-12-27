@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Principal;
@@ -80,11 +82,28 @@ internal sealed class WindowsStartImportSource(NativeImportCatalog catalog)
 
     private WindowsStartImportSnapshot ReadEntries(WindowsStartLayout layout, string defaultGroupName, CancellationToken token)
     {
-        var applications = FindApplications(layout.Groups.SelectMany(group => group.Pins), token);
+        var allPins = layout.Groups.SelectMany(group => group.Pins).ToArray();
+        var applications = FindApplications(allPins, token);
+        var uniquePins = allPins.Distinct().ToArray();
+        var observedPins = new ConcurrentDictionary<WindowsStartPin, NativeImportEntry?>();
+        var companies = new ConcurrentDictionary<string, (string? Company, string? Stamp)>(StringComparer.OrdinalIgnoreCase);
+        if (uniquePins.Length != 0)
+        {
+            var parallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+            Parallel.ForEach(uniquePins,
+                new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token },
+                pin =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    NativeImportEntry? observed;
+                    try { observed = Observe(pin, applications, companies, token); }
+                    catch (Exception error) when (ObservationFailure(error)) { observed = null; }
+                    observedPins[pin] = observed;
+                });
+        }
+
         var groups = new List<WindowsStartObservedGroup>();
-        var observedPins = new Dictionary<WindowsStartPin, NativeImportEntry?>();
         var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
-        var companies = new Dictionary<string, (string? Company, string? Stamp)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (group, order) in layout.Groups.Select((group, order) => (group, order)))
         {
             var entries = new List<WindowsStartImportEntry>();
@@ -92,12 +111,7 @@ internal sealed class WindowsStartImportSource(NativeImportCatalog catalog)
             foreach (var pin in group.Pins)
             {
                 token.ThrowIfCancellationRequested();
-                if (!observedPins.TryGetValue(pin, out var observed))
-                {
-                    try { observed = Observe(pin, applications, companies, token); }
-                    catch (Exception error) when (ObservationFailure(error)) { observed = null; }
-                    observedPins.Add(pin, observed);
-                }
+                observedPins.TryGetValue(pin, out var observed);
                 var pinKey = NativeImportCatalog.Key(FormattableString.Invariant($"windows-start|{pin.Kind}|{pin.Value.Length}|{pin.Value}|{group.Title}"));
                 var occurrence = occurrences.GetValueOrDefault(pinKey);
                 occurrences[pinKey] = occurrence + 1;
@@ -115,22 +129,40 @@ internal sealed class WindowsStartImportSource(NativeImportCatalog catalog)
         CancellationToken token)
     {
         var applications = FindApplications(entries.Select(entry => entry.Pin), token);
-        var companies = new Dictionary<string, (string? Company, string? Stamp)>(StringComparer.OrdinalIgnoreCase);
-        var confirmed = new Dictionary<string, NativeImportEntry>(StringComparer.Ordinal);
-        foreach (var entry in entries)
+        var companies = new ConcurrentDictionary<string, (string? Company, string? Stamp)>(StringComparer.OrdinalIgnoreCase);
+        var confirmed = new ConcurrentDictionary<string, NativeImportEntry>(StringComparer.Ordinal);
+        if (entries.Count != 0)
         {
-            token.ThrowIfCancellationRequested();
-            var expected = entry.Observation;
-            var current = Observe(entry.Pin, applications, companies, token);
-            if (current is not { Identity: not null, Error: null } || !SameEntry(expected, current with
-                { Key = expected.Key, Group = expected.Group, GroupKey = expected.GroupKey, GroupOrder = expected.GroupOrder }))
-                throw new ImportSourceChangedException("A Windows Start entry changed.");
-            // SameEntry proves the observed bytes and canonical target still agree.
-            // Keep the exact trusted snapshot already observed by the import page.
-            confirmed.Add(expected.Key, expected);
+            var parallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+            try
+            {
+                Parallel.ForEach(entries,
+                    new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = token },
+                    entry =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var expected = entry.Observation;
+                        var current = Observe(entry.Pin, applications, companies, token);
+                        if (current is not { Identity: not null, Error: null } || !SameEntry(expected, current with
+                            { Key = expected.Key, Group = expected.Group, GroupKey = expected.GroupKey, GroupOrder = expected.GroupOrder }))
+                            throw new ImportSourceChangedException("A Windows Start entry changed.");
+                        // SameEntry proves the observed bytes and canonical target still agree.
+                        // Keep the exact trusted snapshot already observed by the import page.
+                        confirmed[expected.Key] = expected;
+                    });
+            }
+            catch (AggregateException ex)
+            {
+                var inner = ex.Flatten().InnerExceptions;
+                if (inner.FirstOrDefault(e => e is OperationCanceledException) is { } canceled)
+                    ExceptionDispatchInfo.Capture(canceled).Throw();
+                if (inner.FirstOrDefault(e => e is ImportSourceChangedException) is { } changed)
+                    ExceptionDispatchInfo.Capture(changed).Throw();
+                ExceptionDispatchInfo.Capture(inner[0]).Throw();
+            }
         }
         token.ThrowIfCancellationRequested();
-        return confirmed;
+        return new Dictionary<string, NativeImportEntry>(confirmed, StringComparer.Ordinal);
     }
 
     private NativeImportEntry? Observe(WindowsStartPin pin, IReadOnlyDictionary<string, ShellItemCatalog.Item> applications,

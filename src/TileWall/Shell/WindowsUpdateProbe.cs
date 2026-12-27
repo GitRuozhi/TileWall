@@ -2,15 +2,15 @@ using System.Runtime.InteropServices;
 
 namespace TileWall.Shell;
 
-internal readonly record struct WindowsUpdateState(bool RebootRequired, int SoftwareUpdates)
+internal readonly record struct WindowsUpdateState(bool RebootRequired)
 {
-    public bool HasUpdates => RebootRequired || SoftwareUpdates > 0;
+    public bool HasUpdates => RebootRequired;
 }
 
 /// <summary>
-/// Read-only Windows Update query for the sidebar badge. Every wall-open probe asks
-/// Windows Update online; completed results are not cached. Simultaneous sidebars
-/// share only an in-flight query so they cannot start duplicate scans.
+/// Read-only Windows Update reboot-required query for the sidebar power-menu badge.
+/// Only reports pending updates that require a restart; completed results are not cached.
+/// Simultaneous sidebars share only an in-flight query.
 /// </summary>
 internal static class WindowsUpdateProbe
 {
@@ -44,8 +44,8 @@ internal static class WindowsUpdateProbe
         var completion = new TaskCompletionSource<WindowsUpdateState>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { completion.SetResult(QueryCore()); }
-            catch (Exception) { completion.SetResult(new(false, 0)); }
+            try { completion.SetResult(new(QueryRebootRequired())); }
+            catch (Exception) { completion.SetResult(new(false)); }
         })
         { IsBackground = true, Name = "TileWall Windows Update probe" };
         thread.SetApartmentState(ApartmentState.STA);
@@ -53,54 +53,11 @@ internal static class WindowsUpdateProbe
         return completion.Task;
     }
 
-    private static WindowsUpdateState QueryCore()
-    {
-        var rebootRequired = false;
-        try { rebootRequired = QueryRebootRequired(); }
-        catch (Exception) { }
-
-        var softwareUpdates = 0;
-        try { softwareUpdates = QuerySoftwareUpdateCount(); }
-        catch (Exception) { }
-
-        return new(rebootRequired, softwareUpdates);
-    }
-
     private static bool QueryRebootRequired()
     {
         dynamic info = Create("Microsoft.Update.SystemInfo");
         try { return (bool)info.RebootRequired; }
         finally { Release((object)info); }
-    }
-
-    private static int QuerySoftwareUpdateCount()
-    {
-        dynamic session = Create("Microsoft.Update.Session");
-        object? searcher = null;
-        object? result = null;
-        try
-        {
-            searcher = session.CreateUpdateSearcher();
-            dynamic search = searcher;
-            search.Online = true;
-            result = search.Search("IsInstalled=0 and IsHidden=0");
-            dynamic found = result;
-            dynamic updates = found.Updates;
-            var total = (int)updates.Count;
-            var count = 0;
-            for (var i = 0; i < total; i++)
-            {
-                dynamic update = updates.Item(i);
-                if ((int)update.Type == 1) count++; // Software; drivers do not raise the badge.
-            }
-            return count;
-        }
-        finally
-        {
-            Release(result);
-            Release(searcher);
-            Release((object)session);
-        }
     }
 
     private static object Create(string progId)

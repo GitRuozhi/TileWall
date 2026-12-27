@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using TileWall.ApplicationModel.LiveTiles;
 using TileWall.Core.Application;
 using TileWall.Core.Settings;
 using TileWall.Core.Shell;
@@ -82,6 +83,8 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly List<(ToggleButton Button, TileSizePreset Preset, string Glyph)> _initialSizeButtons = [];
     private readonly ToggleSwitch _showUnavailableControls = new();
     private readonly ToggleSwitch _topmost = new(), _stayVisible = new(), _layoutLocked = new(), _activateTaskbar = new(), _runAtLogin = new(), _showGrid = new();
+    private readonly ToggleSwitch _liveTiles = new();
+    private readonly ToggleSwitch _systemNotifications = new(), _notificationBadges = new(), _notificationSummaries = new();
     private readonly HotKeyRecorder _hotKey = new(), _secondaryHotKey = new();
     private readonly Button _resetHotKey = new(), _resetSecondaryHotKey = new();
     private readonly ToggleSwitch _replaceStartMenu = new();
@@ -278,12 +281,21 @@ internal sealed class SettingsDialog : IWallDialogSession
         AddRow(general, "Settings.MenuStart", _menuStart);
         AddRow(general, "Settings.FullScreen", _fullScreen);
         AddRow(general, "Settings.ExpandColumns", _expandColumns);
+        var tiles = AddGroup("Settings.Tiles", "tiles");
+        AddRow(tiles, "Settings.InitialTileSize", InitialTileSizeRow());
+        Id(_liveTiles, "live-tiles-enabled");
+        AddRow(tiles, "Settings.LiveTiles", _liveTiles);
+        Id(_systemNotifications, "system-notifications-enabled");
+        AddRow(tiles, "Settings.SystemNotifications", _systemNotifications);
+        Id(_notificationBadges, "notification-badges");
+        AddRow(tiles, "Settings.NotificationBadges", _notificationBadges);
+        Id(_notificationSummaries, "notification-summaries");
+        AddRow(tiles, "Settings.NotificationSummaries", _notificationSummaries);
         var personalization = AddGroup("Settings.Personalization", "personalization");
         AddRow(personalization, "Settings.Background", backgroundRow);
         AddRow(personalization, "Settings.Transparency", transparencyRow);
         AddRow(personalization, "Settings.ShowGrid", _showGrid);
         Id(_showUnavailableControls, "show-unavailable-controls");
-        AddRow(personalization, "Settings.InitialTileSize", InitialTileSizeRow());
         AddRow(personalization, "Settings.MenuVisibility", MenuActionTables());
         _labels["Settings.MenuVisibility"].VerticalAlignment = VerticalAlignment.Top;
         var about = AddGroup("Settings.About", "about");
@@ -468,6 +480,14 @@ internal sealed class SettingsDialog : IWallDialogSession
         _layoutLocked.Toggled += (_, _) => BeginApply(s => s with { LayoutLocked = _layoutLocked.IsOn });
         _activateTaskbar.Toggled += (_, _) => BeginApply(s => s with { ActivateTaskbar = _activateTaskbar.IsOn });
         _showGrid.Toggled += (_, _) => BeginApply(s => s with { ShowGrid = _showGrid.IsOn });
+        _liveTiles.Toggled += (_, _) => BeginApply(s => s with { LiveTilesEnabled = _liveTiles.IsOn });
+        _systemNotifications.Toggled += (_, _) => BeginApply(s => s with
+        {
+            SystemNotificationsEnabled = _systemNotifications.IsOn,
+            SystemNotificationPromptDismissed = s.SystemNotificationPromptDismissed || _systemNotifications.IsOn,
+        });
+        _notificationBadges.Toggled += (_, _) => BeginApply(s => s with { ShowNotificationBadges = _notificationBadges.IsOn });
+        _notificationSummaries.Toggled += (_, _) => BeginApply(s => s with { ShowNotificationSummaries = _notificationSummaries.IsOn });
         _showUnavailableControls.Toggled += (_, _) => BeginApply(s => s with { ShowUnavailableControls = _showUnavailableControls.IsOn });
         _runAtLogin.Toggled += (_, _) => BeginApply(s => s with { RunAtLogin = _runAtLogin.IsOn });
         _replaceStartMenu.Toggled += (_, _) => BeginApply(s => s with { ReplaceStartMenu = _replaceStartMenu.IsOn });
@@ -487,7 +507,10 @@ internal sealed class SettingsDialog : IWallDialogSession
             if (_refreshing || _busy) return;
             CancelHotKeyRecordings();
             _pending = ApplyAsync(new WallSettings
-                { RecentlyAddedGroupInitialized = _state.Settings.RecentlyAddedGroupInitialized }, restoreDefaults: true);
+            {
+                RecentlyAddedGroupInitialized = _state.Settings.RecentlyAddedGroupInitialized,
+                SystemNotificationPromptDismissed = _state.Settings.SystemNotificationPromptDismissed,
+            }, restoreDefaults: true);
         };
         _contextMenu.Toggled += (_, _) =>
         {
@@ -610,7 +633,11 @@ internal sealed class SettingsDialog : IWallDialogSession
         foreach (var (button, key) in _linkButtons) ActionIcon.Set(button, ProductStrings.Get(key), ActionIcon.Link);
         foreach (var (toggle, key) in new[] { (_topmost, "Settings.Topmost"), (_stayVisible, "Settings.StayVisible"), (_layoutLocked, "Settings.LayoutLocked"),
             (_activateTaskbar, "Settings.ActivateTaskbar"),
-            (_showGrid, "Settings.ShowGrid"), (_showUnavailableControls, "Settings.ShowUnavailableControls"), (_runAtLogin, "Settings.RunAtLogin"), (_fullScreen, "Settings.FullScreen"),
+            (_showGrid, "Settings.ShowGrid"), (_liveTiles, "Settings.LiveTiles"),
+            (_systemNotifications, "Settings.SystemNotifications"),
+            (_notificationBadges, "Settings.NotificationBadges"),
+            (_notificationSummaries, "Settings.NotificationSummaries"),
+            (_showUnavailableControls, "Settings.ShowUnavailableControls"), (_runAtLogin, "Settings.RunAtLogin"), (_fullScreen, "Settings.FullScreen"),
             (_expandColumns, "Settings.ExpandColumns"), (_menuStart, "Settings.MenuStart"),
             (_multiDisplaySummon, "Settings.MultiDisplaySummon"),
             (_replaceStartMenu, "Settings.ReplaceStartMenu"),
@@ -640,6 +667,10 @@ internal sealed class SettingsDialog : IWallDialogSession
             ("Settings.LayoutLocked", _layoutLocked, "Settings.LayoutLockedHelp"),
             ("Settings.ActivateTaskbar", _activateTaskbar, "Settings.ActivateTaskbarHelp"),
             ("Settings.ShowGrid", _showGrid, "Settings.ShowGridHint"),
+            ("Settings.LiveTiles", _liveTiles, "Settings.LiveTilesHelp"),
+            ("Settings.SystemNotifications", _systemNotifications, "Settings.SystemNotificationsHelp"),
+            ("Settings.NotificationBadges", _notificationBadges, "Settings.NotificationBadgesHelp"),
+            ("Settings.NotificationSummaries", _notificationSummaries, "Settings.NotificationSummariesHelp"),
             ("Settings.Language", _language, "Settings.LanguageFallback"),
             ("Settings.MenuStart", _menuStart, "Settings.MenuStartHelp"),
             ("Settings.FullScreen", _fullScreen, "Settings.FullScreenHelp"),
@@ -697,11 +728,15 @@ internal sealed class SettingsDialog : IWallDialogSession
         _layoutLocked.IsOn = _state.Settings.LayoutLocked;
         _activateTaskbar.IsOn = _state.Settings.ActivateTaskbar;
         _showGrid.IsOn = _state.Settings.ShowGrid; _runAtLogin.IsOn = _state.Settings.RunAtLogin;
+        _liveTiles.IsOn = _state.Settings.LiveTilesEnabled;
+        _systemNotifications.IsOn = _state.Settings.SystemNotificationsEnabled;
+        _notificationBadges.IsOn = _state.Settings.ShowNotificationBadges;
+        _notificationSummaries.IsOn = _state.Settings.ShowNotificationSummaries;
         _showUnavailableControls.IsOn = _state.Settings.ShowUnavailableControls;
         foreach (var (check, _, section, action, _) in _menuActions)
         {
             var hidden = ReadMenuActions(_state.Settings, section);
-            check.IsChecked = (hidden & action) == 0;
+            check.IsChecked = TileWall.Core.Settings.WallContextMenuMask.IsVisible(hidden, action);
         }
         SelectInitialSize(_state.Settings.DefaultTileSize);
         _hotKey.SetConfigured(_state.Settings.HotKey);
@@ -1732,7 +1767,7 @@ internal sealed class SettingsDialog : IWallDialogSession
             RoutedEventHandler changed = (_, _) => BeginApply(settings =>
             {
                 var hidden = ReadMenuActions(settings, section);
-                hidden = check.IsChecked == true ? hidden & ~action : hidden | action;
+                hidden = TileWall.Core.Settings.WallContextMenuMask.SetVisible(hidden, action, check.IsChecked == true);
                 return section switch
                 {
                     MenuSection.Wall => settings with { HiddenWallMenuActions = hidden },

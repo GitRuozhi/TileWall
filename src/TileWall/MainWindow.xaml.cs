@@ -397,6 +397,8 @@ public sealed partial class MainWindow : Window
         Surface.IsHitTestVisible = !PersistenceInteractionBlocked;
         _viewBlocked = false;
         SynchronizeWeather(document);
+        SynchronizeLiveTiles(document);
+        SynchronizeToastNotifications(document);
         // A carousel or automatic-icon commit can arrive while an operation notice is still visible.
         if (!_statusOverlay.HasTransient) ClearStatus();
         RetryViewButton.Visibility = Visibility.Collapsed;
@@ -785,7 +787,9 @@ public sealed partial class MainWindow : Window
                         groupId is null ? $"group-{Guid.NewGuid():N}" : null);
                     return Apply(action, changes, assets, recordFixedMemberId: member.Id);
                 }, settings.VisualStyle, isNew: true, defaultIconFitPercent: 100,
-                showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => origin?.RasterizationScale ?? Scale, creationSettings: settings);
+                showUnavailableControls: settings.ShowUnavailableControls, wallRasterizationScale: () => origin?.RasterizationScale ?? Scale, creationSettings: settings,
+                supportsNotifications: (t, target, shortcut, ct) => _toastNotifications?.SupportsNotificationsAsync(t, target, shortcut, ct) ?? Task.FromResult(false),
+                systemNotificationsEnabled: settings.SystemNotificationsEnabled);
             ActiveDialog = dialog;
             AttachGalleryEditor(dialog);
             await dialog.ShowAsync();
@@ -828,7 +832,9 @@ public sealed partial class MainWindow : Window
                 (replacement, changes, assets, expectedHash) => SaveSharedMember(replacement, changes, isNewPlaceholder,
                     existing => duplicateToFocus = existing, assets, expectedHash), Settings.VisualStyle, initialFrame: _puzzles.FrameFor(id),
                 initialAutomaticSeries: _puzzles.PreparedSeriesFor(id), managedEntry: managedEntry,
-                showUnavailableControls: Settings.ShowUnavailableControls);
+                showUnavailableControls: Settings.ShowUnavailableControls,
+                supportsNotifications: (t, target, shortcut, ct) => _toastNotifications?.SupportsNotificationsAsync(t, target, shortcut, ct) ?? Task.FromResult(false),
+                systemNotificationsEnabled: Settings.SystemNotificationsEnabled);
             ActiveDialog = dialog;
             AttachGalleryEditor(dialog);
             await dialog.ShowAsync();

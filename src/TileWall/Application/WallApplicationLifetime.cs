@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using TileWall.ApplicationModel.LiveTiles;
+using TileWall.ApplicationModel.Notifications;
 using TileWall.Core.Settings;
 using TileWall.Core.Shell;
 using TileWall.Core.Wall;
@@ -27,6 +29,9 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     private readonly WallShowMachine _show;
     private readonly ExitCoordinator _exit;
     private readonly WeatherRefreshCoordinator _weather;
+    private readonly LiveTileCoordinator _liveTiles;
+    private readonly ToastNotificationCoordinator _toastNotifications;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _notificationPromptTimer;
     private readonly Queue<(ExplorerAddMessage Message, SecondaryWallWindow? Origin, double? RasterizationScale)> _pendingAdds = new();
     private int _queuedPaths;
     private bool? _loginEnabled;
@@ -65,6 +70,14 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         _window = new MainWindow(scope);
         _weather = new WeatherRefreshCoordinator(_window.DispatcherQueue, scope.DataRoot);
         _window.ConnectWeather(_weather);
+        _liveTiles = new LiveTileCoordinator(_window.DispatcherQueue);
+        _window.ConnectLiveTiles(_liveTiles);
+        _toastNotifications = new ToastNotificationCoordinator(_window.DispatcherQueue);
+        _window.ConnectToastNotifications(_toastNotifications);
+        _notificationPromptTimer = _window.DispatcherQueue.CreateTimer();
+        _notificationPromptTimer.Interval = TimeSpan.FromSeconds(3.5);
+        _notificationPromptTimer.IsRepeating = false;
+        _notificationPromptTimer.Tick += (_, _) => TryOfferSystemNotificationsPrompt();
         _window.ApplyPackageSettingsAsync = async (settings, includesLogin, commit) =>
             (await ApplySettingsAsync(settings, restoreDefaults: false, preparedBackground: null, commitPackage: commit,
                 includesPackageLogin: includesLogin)).Error;
@@ -94,12 +107,14 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         };
         _window.DialogClosed += QueueAddDrain;
         _window.DialogClosed += QueueWindowsStartInvitation;
+        _window.DialogClosed += ScheduleSystemNotificationsPrompt;
         _window.DialogClosed += TryPresentUpdateNotice;
         _window.WindowsStartInvitationReady += QueueWindowsStartInvitation;
         _window.ImportReadinessChanged += () =>
         {
             NoteHiddenMemoryActivity();
             QueueWindowsStartInvitation();
+            ScheduleSystemNotificationsPrompt();
             TryPresentUpdateNotice();
             if (_window.CanProcessExternalImport) QueueAddDrain();
             if (_window.SettingsPersistenceBlocked &&
@@ -111,6 +126,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         };
         _window.DialogOpened += () =>
         {
+            _notificationPromptTimer.Stop();
             CancelHiddenMemoryCollection();
             CancelDisplaySummon();
             if (!_window.SecondaryModalActive) _show.Request(WallShowTrigger.Show);
@@ -311,10 +327,43 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             _show.State == WallShowState.Visible && HasVisibleDisplay &&
             _window.HasPendingWindowsStartInvitation && !_window.ModalActive;
         if (!CanOffer()) return;
+        _notificationPromptTimer.Stop();
         _window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (CanOffer()) _ = _window.OfferWindowsStartImportAsync(_window.VisibleSecondaryWall(_requestedDisplay));
         });
+    }
+
+    private bool CanOfferSystemNotificationsPrompt() =>
+        _started && !_exitPending && !_tearingDown && _displaySummonRequest is null &&
+        _show.State == WallShowState.Visible && HasVisibleDisplay &&
+        _window.HasPendingSystemNotificationsPrompt && !_window.ModalActive && _window.CanProcessExternalImport;
+
+    private void ScheduleSystemNotificationsPrompt()
+    {
+        if (!CanOfferSystemNotificationsPrompt())
+        {
+            _notificationPromptTimer.Stop();
+            return;
+        }
+        if (!_notificationPromptTimer.IsRunning)
+            _notificationPromptTimer.Start();
+    }
+
+    private void TryOfferSystemNotificationsPrompt()
+    {
+        if (!CanOfferSystemNotificationsPrompt()) return;
+        _ = _window.OfferSystemNotificationsPromptAsync(
+            _window.VisibleSecondaryWall(_requestedDisplay),
+            async accepted =>
+            {
+                var next = _window.Settings with
+                {
+                    SystemNotificationsEnabled = accepted,
+                    SystemNotificationPromptDismissed = true,
+                };
+                await ApplySettingsAsync(next, restoreDefaults: false, preparedBackground: null);
+            });
     }
 
     private bool ReceiveAdd(ExplorerAddMessage message) => ReceiveAdd(message, null);
@@ -451,6 +500,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         CancelTaskbarStartReplacementRecovery();
         CancelSystemStartRecovery();
         CancelUpdateCheck();
+        _notificationPromptTimer.Stop();
         _window.CancelWelcomeInitialization();
         _addPreparation?.Cancel();
         // Tray commands and AppWindow.Closing arrive inside native callbacks. Let
@@ -510,6 +560,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
             BeginTaskbarShutdown();
             SnapHide();
             await _weather.ShutdownAsync();
+            _liveTiles.Dispose();
+            _toastNotifications.Dispose();
             if (_displaySummonWork is { } displaySummonWork) await displaySummonWork;
             if (_hiddenMemoryWork is { } hiddenMemoryWork) await hiddenMemoryWork;
             if (_updateCheckTask is { } updateCheck) await updateCheck;
@@ -555,9 +607,11 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         if (_show.State != WallShowState.Visible) return;
         if (_window.AppWindow.IsVisible) _window.SetBackdropVisibility(visible: true);
         QueueWindowsStartInvitation();
+        ScheduleSystemNotificationsPrompt();
     }
     public void SnapHide()
     {
+        _notificationPromptTimer.Stop();
         CancelDisplaySummon();
         _sharedDisplaySession = false;
         _updateNoticeArmed = false;
@@ -572,6 +626,7 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
     {
         PresentRequestedDisplays(activate: true);
         QueueWindowsStartInvitation();
+        ScheduleSystemNotificationsPrompt();
     }
     public IExitParticipant? TopParticipant => _window.ActiveDialog;
     public void CloseTopSession() => _window.ActiveDialog?.Close();

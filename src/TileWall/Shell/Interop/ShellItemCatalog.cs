@@ -141,6 +141,91 @@ internal static class ShellItemCatalog
         finally { if (item is not null) Marshal.ReleaseComObject(item); }
     }, null);
 
+    /// <summary>Read-only extraction of PKEY_AppUserModel_ID and linked target path from a .lnk file.</summary>
+    internal static (string? AppUserModelId, string? LinkedTargetPath) ReadShortcutNotificationIdentity(string shortcutPath) =>
+        IconApartment<(string?, string?)>(() =>
+        {
+            IShellItem? item = null;
+            try
+            {
+                item = Open(shortcutPath);
+                var aumid = ReadAppUserModelId(item);
+                var target = ReadLinkedTargetPath(item);
+                return (aumid, target);
+            }
+            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidCastException)
+            {
+                return (null, null);
+            }
+            finally
+            {
+                if (item is not null) Marshal.ReleaseComObject(item);
+            }
+        }, (null, null));
+
+    /// <summary>Builds a read-only in-memory map of Start Menu shortcut target EXE path -> PKEY_AppUserModel_ID.</summary>
+    internal static IReadOnlyDictionary<string, string> ScanStartMenuExecutableAumids(CancellationToken token) =>
+        InApartment(() =>
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var roots = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows", "Start Menu", "Programs"),
+            };
+
+            var scanned = 0;
+            const int maxShortcuts = 512;
+
+            foreach (var root in roots)
+            {
+                token.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+                var pending = new Stack<string>();
+                pending.Push(root);
+
+                while (pending.Count > 0 && scanned < maxShortcuts)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var dir = pending.Pop();
+                    try
+                    {
+                        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                        foreach (var sub in Directory.EnumerateDirectories(dir))
+                            pending.Push(sub);
+
+                        foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
+                        {
+                            if (scanned >= maxShortcuts) break;
+                            token.ThrowIfCancellationRequested();
+                            scanned++;
+                            IShellItem? item = null;
+                            try
+                            {
+                                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
+                                item = Open(file);
+                                var aumid = ReadAppUserModelId(item);
+                                if (string.IsNullOrWhiteSpace(aumid)) continue;
+                                var target = ReadLinkedTargetPath(item);
+                                if (string.IsNullOrWhiteSpace(target) ||
+                                    !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                                map.TryAdd(target.Replace('/', '\\'), aumid.Trim());
+                            }
+                            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidCastException)
+                            { }
+                            finally
+                            {
+                                if (item is not null) Marshal.ReleaseComObject(item);
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                    { }
+                }
+            }
+            return (IReadOnlyDictionary<string, string>)map;
+        });
+
     private static string? ReadLinkedTargetPath(IShellItem item, SourceReadTrace? trace = null) =>
         FullLinkedTargetPath(ReadLinkedTargetParsingName(item, trace));
 

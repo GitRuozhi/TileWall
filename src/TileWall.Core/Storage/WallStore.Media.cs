@@ -95,12 +95,13 @@ public sealed partial class WallStore
 
     private void CheckMediaReferences(WallDocument document, bool contents = true)
     {
-        foreach (var media in MediaById(document).Values)
+        var items = MediaById(document).Values.ToArray();
+        RunParallel(items, media =>
         {
             var path = _paths.Media(media);
             if (contents ? !Verify(path, media.Sha256, media.Length) : !_files.GetPathInfo(path).Exists)
                 throw new IOException($"Referenced original media is missing or changed: {media.Sha256}");
-        }
+        });
     }
 
     private List<WallJournalMedia> PlanMedia(string commitId, WallDocument current, WallDocument proposed,
@@ -125,8 +126,38 @@ public sealed partial class WallStore
                 throw new InvalidDataException("Existing immutable media cannot change its extension or length.");
             all[media.Sha256] = media;
         }
-        var result = new List<WallJournalMedia>();
-        foreach (var media in all.Values.OrderBy(media => media.Sha256, StringComparer.Ordinal))
+        var ordered = all.Values.OrderBy(media => media.Sha256, StringComparer.Ordinal).ToArray();
+        var result = new List<WallJournalMedia>(ordered.Length);
+        if (CanParallelRead && ordered.Length > 0)
+        {
+            var outcomes = new LocalFileVerifyResult[ordered.Length];
+            RunParallelIndices(ordered.Length, index =>
+            {
+                var media = ordered[index];
+                outcomes[index] = VerifyLocalFile(_paths.Media(media), media.Sha256, media.Length);
+            });
+            for (var index = 0; index < ordered.Length; index++)
+            {
+                var media = ordered[index];
+                switch (outcomes[index])
+                {
+                    case LocalFileVerifyResult.Valid:
+                        result.Add(new(media, false, null));
+                        break;
+                    case LocalFileVerifyResult.Invalid:
+                        if (before.ContainsKey(media.Sha256)) throw new CurrentMediaInvalidException(media.Sha256);
+                        throw new InvalidDataException("Existing media bytes do not match their digest.");
+                    case LocalFileVerifyResult.Missing:
+                        if (before.ContainsKey(media.Sha256)) throw new CurrentMediaInvalidException(media.Sha256);
+                        if (!supplied.TryGetValue(media.Sha256, out var asset) || asset.Reference != media)
+                            throw new InvalidDataException($"Original media has not been prepared: {media.Sha256}");
+                        result.Add(new(media, true, MediaStageRelativePath(commitId, media.Sha256)));
+                        break;
+                }
+            }
+            return result;
+        }
+        foreach (var media in ordered)
         {
             var path = _paths.Media(media);
             if (_files.Exists(path))
@@ -177,12 +208,14 @@ public sealed partial class WallStore
 
     private void VerifyJournalMedia(WallJournal journal, HashSet<ManagedMediaReference>? verifiedInAudit = null)
     {
+        var items = new List<WallJournalMedia>(journal.Media.Count);
         foreach (var operation in journal.Media)
+            if (verifiedInAudit is null || verifiedInAudit.Add(operation.Asset)) items.Add(operation);
+        RunParallel(items, operation =>
         {
-            if (verifiedInAudit is not null && !verifiedInAudit.Add(operation.Asset)) continue;
             if (!Verify(_paths.Media(operation.Asset), operation.Asset.Sha256, operation.Asset.Length))
                 throw new IOException($"Journal media is missing or changed: {operation.Asset.Sha256}");
-        }
+        });
     }
 
     private static void VerifyMediaCoverage(WallJournal journal, WallDocument snapshot)

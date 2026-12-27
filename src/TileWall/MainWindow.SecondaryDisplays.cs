@@ -78,6 +78,16 @@ public sealed partial class MainWindow
             _secondaryWalls.Add(id, wall);
             wall.Surface.UseCalendarBrowsing(Surface.CalendarBrowsing);
             if (_weather is { } weather) wall.Surface.ResolveWeather = weather.DisplayFor;
+            if (_liveTiles is { } liveTiles)
+            {
+                wall.Surface.ResolveLiveTile = liveTiles.SnapshotFor;
+                wall.Surface.ResolveLiveTileImage = liveTiles.ResolveImagePath;
+            }
+            if (_toastNotifications is { } toastNotifications)
+            {
+                wall.Surface.ResolveToastNotification = toastNotifications.SnapshotFor;
+                wall.Surface.ReadToastDisplayPreferences = ReadToastDisplayPreferences;
+            }
             wall.Surface.ReadRecentItems = () => _recentItems;
             wall.Surface.ReadRecentlyAddedItems = () => _recentlyAddedItems;
             wall.Surface.ReadFolderGroupItems = id => _folderGroups?.GetSnapshot(id)?.Items ?? [];

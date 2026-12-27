@@ -37,6 +37,7 @@ public sealed class MemberContextMenuRulesTests
         Assert.Equal(1ul << 40, (ulong)WallContextMenuActions.EmptyRecycleBin);
         Assert.Equal(1ul << 41, (ulong)WallContextMenuActions.ComputerManagement);
         Assert.Equal(1ul << 42, (ulong)WallContextMenuActions.SystemProperties);
+        Assert.Equal(1ul << 44, (ulong)WallContextMenuActions.AddLiveTileApp);
 
         var assigned = new HashSet<ulong>();
         foreach (var value in Enum.GetValues<WallContextMenuActions>())

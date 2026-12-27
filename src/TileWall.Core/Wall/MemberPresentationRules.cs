@@ -45,6 +45,21 @@ public static class MemberPresentationRules
         }) == replacement;
     }
 
+    /// <summary>Whether two members share the same inner view control topology and can update in place.</summary>
+    internal static bool HasSameVisualStructure(WallMember original, WallMember replacement)
+    {
+        if (ReferenceEquals(original, replacement)) return true;
+        if (original.GetType() != replacement.GetType() || original.LocalBounds.Size != replacement.LocalBounds.Size)
+            return false;
+        return (original, replacement) switch
+        {
+            (TileMember a, TileMember b) => a.Visual.ShowTitle == b.Visual.ShowTitle,
+            (PuzzleMember a, PuzzleMember b) => a.Visual.ShowTitle == b.Visual.ShowTitle &&
+                a.Partitions.SequenceEqual(b.Partitions),
+            _ => CanReuseVisualScene(original, replacement),
+        };
+    }
+
     /// <summary>Apply a newly selected source; the caller decides whether its visual defaults still apply.</summary>
     public static WallMember ApplyImageSource(WallMember member, MemberImageSource source, bool applyDefaults = true)
     {
@@ -201,6 +216,7 @@ public static class MemberPresentationRules
             return true;
         return (original, replacement) switch
         {
+            (TileMember a, TileMember b) => a.NotificationsMuted != b.NotificationsMuted,
             (PuzzleMember a, PuzzleMember b) => !a.Partitions.SequenceEqual(b.Partitions),
             (ClockMember a, ClockMember b) => a.DisplayParts != b.DisplayParts ||
                 a.TimeFormat != b.TimeFormat || a.DateFormat != b.DateFormat,

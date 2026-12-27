@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using TileWall.Core.Configuration;
 using TileWall.Core.Entries;
 using TileWall.Core.Wall;
@@ -84,6 +85,37 @@ internal sealed class WallStoragePaths(IFileStore files, string dataRoot)
     {
         var inspected = new Dictionary<string, FileStorePathInfo>(StringComparer.OrdinalIgnoreCase);
         return path => GuardCore(path, false, inspected);
+    }
+
+    /// <summary>Thread-safe validation pass for read-only LocalFileStore parallel validation.</summary>
+    public Action<string> CreateParallelValidationGuard()
+    {
+        var inspected = new ConcurrentDictionary<string, FileStorePathInfo>(StringComparer.OrdinalIgnoreCase);
+        return path => GuardCoreConcurrent(path, false, inspected);
+    }
+
+    private void GuardCoreConcurrent(string path, bool allowExternalRead,
+        ConcurrentDictionary<string, FileStorePathInfo> inspected)
+    {
+        if (!Path.IsPathFullyQualified(path) || Path.GetFullPath(path) != path)
+            throw UnsafePath($"Unnormalized path: {path}");
+        var isManagedPath = path.Equals(Root, StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith(Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (!allowExternalRead && !isManagedPath)
+            throw UnsafePath($"Path escapes data root: {path}");
+
+        var full = path;
+        var cursor = Path.GetPathRoot(full)!;
+        foreach (var part in full[cursor.Length..].Split(Path.DirectorySeparatorChar,
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            cursor = Path.Combine(cursor, part);
+            var info = inspected.GetOrAdd(cursor, _files.GetPathInfo);
+            if (info.IsReparsePoint && !(allowExternalRead && !isManagedPath))
+                throw UnsafePath($"Reparse point in managed path: {cursor}");
+            if (info.Exists && cursor != full && !info.IsDirectory)
+                throw UnsafePath($"File in directory path: {cursor}");
+        }
     }
 
     private void GuardCore(string path, bool allowExternalRead,

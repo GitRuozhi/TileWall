@@ -118,7 +118,7 @@ internal sealed class ImportDialog : IWallDialogSession
     private IReadOnlyList<PreviewItem> _previewItems = [];
     private readonly Action _catalogChanged;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _clockTimer;
-    private CancellationTokenSource? _pageRequest, _previewRequest, _catalogRequest, _pickerRequest, _preparationRequest;
+    private CancellationTokenSource? _pageRequest, _previewRequest, _catalogRequest, _pickerRequest, _preparationRequest, _operationRequest;
     private Windows.Foundation.IAsyncOperation<Microsoft.Windows.Storage.Pickers.PickFileResult>? _pickerOperation;
     private Task _previewLoad = Task.CompletedTask, _addTask = Task.CompletedTask;
     private WallPackagePreview? _settingsConfirmedFor;
@@ -1501,7 +1501,7 @@ internal sealed class ImportDialog : IWallDialogSession
         {
             work.Stage = "target-inference";
             TargetImageSourceResult? inferred = null;
-            try { inferred = await _images.ResolveTargetSourceAsync(candidate.Member.TargetInput!, token); }
+            try { inferred = await DetachOnCancelAsync(_images.ResolveTargetSourceAsync(candidate.Member.TargetInput!, token), token); }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
                 InvalidOperationException or OverflowException or System.Runtime.InteropServices.COMException or NotSupportedException)
@@ -1564,7 +1564,7 @@ internal sealed class ImportDialog : IWallDialogSession
                 !cached.MemoryCacheAllowed || cached.AutomaticStamp is null)
                 return new(frameKey, member, cached, null, true, targetRecognized, automaticCachePath) { SourceDiagnostic = sourceDiagnostic };
             work.Stage = "automatic-source-validate";
-            var current = await _images.IsAutomaticFrameCurrentAsync(cached, automaticCachePath, token);
+            var current = await DetachOnCancelAsync(_images.IsAutomaticFrameCurrentAsync(cached, automaticCachePath, token), token);
             token.ThrowIfCancellationRequested();
             if (!IsCurrentPreviewImageWork(work)) throw new OperationCanceledException(token);
             if (current) return new(frameKey, member, cached, null, true, targetRecognized, automaticCachePath) { SourceDiagnostic = sourceDiagnostic };
@@ -1657,8 +1657,8 @@ internal sealed class ImportDialog : IWallDialogSession
                     work.SecondContentInput = path;
                     work.SecondContentStartedAt = Stopwatch.GetTimestamp();
                 }
-                result = await _images.LoadMemberFrameAsync(member, path, width, height,
-                    ct: token, purpose: MemberImagePurpose.Content);
+                result = await DetachOnCancelAsync(_images.LoadMemberFrameAsync(member, path, width, height,
+                    ct: token, purpose: MemberImagePurpose.Content), token);
                 if (work.DetailTraceEnabled)
                 {
                     work.SecondContentElapsedMs = Stopwatch.GetElapsedTime(work.SecondContentStartedAt).TotalMilliseconds;
@@ -1779,66 +1779,80 @@ internal sealed class ImportDialog : IWallDialogSession
         }
         var epoch = _sourceEpoch; var source = _sourceData; var projection = _projection;
         var scale = PreviewScale;
+        var operationRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         Func<Task<ImportPageResult>> operation;
-        if (IsRecycle)
+        try
         {
-            if (_restoreRecycled is null) return;
-            var ids = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
-            var generation = _context.Document.Generation;
-            operation = async () => new ImportPageResult(await _restoreRecycled(ids, generation, CancellationToken.None));
+            if (IsRecycle)
+            {
+                if (_restoreRecycled is null) { operationRequest.Dispose(); return; }
+                var ids = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
+                var generation = _context.Document.Generation;
+                operation = async () => new ImportPageResult(await _restoreRecycled(ids, generation, CancellationToken.None));
+            }
+            else if (Mode == ImportPageMode.Export)
+            {
+                if (string.IsNullOrWhiteSpace(_exportPath)) { operationRequest.Dispose(); return; }
+                if (destination is null)
+                {
+                    operationRequest.Dispose();
+                    _picking = _confirming = true;
+                    UpdateAvailability(); Track(ConfirmExportAsync(_exportPath, epoch)); return;
+                }
+                var selected = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
+                var request = new ImportPageExportRequest(_context, source, selected, destination, _exportSettings.IsOn, _galleryExportConfirmed,
+                    scale, () => epoch == _sourceEpoch && scale == PreviewScale &&
+                        ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
+                operation = () => _saveExport(request);
+            }
+            else
+            {
+                var importSettings = ImportSettingsSelected;
+                var defaultSize = new GridSize(_tileSize, _tileSize);
+                var position = _position.SelectedIndex == 1 ? ImportInsertionPosition.Tail : ImportInsertionPosition.Head;
+                try
+                {
+                    _plan = ImportSourcePlanner.TryPlan(_context.Document, _context.Document.Generation, projection,
+                        selectedSourceKeys, defaultSize, position, _metrics, _context.Budget);
+                }
+                catch (Exception ex)
+                {
+                    operationRequest.Dispose();
+                    diagnostic!.Finish(ImportOutcome.Failed, "PlanningException");
+                    _error = string.Format(ProductStrings.Get("Import.Failed"), ex.Message);
+                    UpdateStatus(); return;
+                }
+                var plan = _plan;
+                diagnostic!.Plan(_context.Document, plan.Proposal, plan.AddedCount, plan.Status.ToString());
+                if (plan.Status != ImportPlanStatus.Ready && !importSettings)
+                {
+                    operationRequest.Dispose();
+                    diagnostic.Finish(plan.Status == ImportPlanStatus.NoChange ? ImportOutcome.NoChange : ImportOutcome.Rejected,
+                        plan.Status == ImportPlanStatus.NoChange ? "NoAddableItems" : plan.Rejection.ToString());
+                    UpdateStatus(); return;
+                }
+                var request = new ImportPageRequest(_context, source, projection, plan, scale,
+                    () => epoch == _sourceEpoch && (source.Package is not null || scale == PreviewScale) &&
+                        ReferenceEquals(_plan, plan) && ReferenceEquals(_sourceData, source), diagnostic)
+                {
+                    ImportSettings = importSettings, SelectedSourceKeys = selectedSourceKeys,
+                    DefaultSize = defaultSize, InsertionPosition = position,
+                    RecognizedTargets = new Dictionary<string, ImportTargetRecognition>(_recognizedTargets, StringComparer.Ordinal),
+                    CancellationToken = operationRequest.Token,
+                };
+                operation = () => _save(request);
+            }
         }
-        else if (Mode == ImportPageMode.Export)
+        catch
         {
-            if (string.IsNullOrWhiteSpace(_exportPath)) return;
-            if (destination is null)
-            {
-                _picking = _confirming = true;
-                UpdateAvailability(); Track(ConfirmExportAsync(_exportPath, epoch)); return;
-            }
-            var selected = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
-            var request = new ImportPageExportRequest(_context, source, selected, destination, _exportSettings.IsOn, _galleryExportConfirmed,
-                scale, () => epoch == _sourceEpoch && scale == PreviewScale &&
-                    ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
-            operation = () => _saveExport(request);
+            operationRequest.Dispose();
+            throw;
         }
-        else
-        {
-            var importSettings = ImportSettingsSelected;
-            var defaultSize = new GridSize(_tileSize, _tileSize);
-            var position = _position.SelectedIndex == 1 ? ImportInsertionPosition.Tail : ImportInsertionPosition.Head;
-            try
-            {
-                _plan = ImportSourcePlanner.TryPlan(_context.Document, _context.Document.Generation, projection,
-                    selectedSourceKeys, defaultSize, position, _metrics, _context.Budget);
-            }
-            catch (Exception ex)
-            {
-                diagnostic!.Finish(ImportOutcome.Failed, "PlanningException");
-                _error = string.Format(ProductStrings.Get("Import.Failed"), ex.Message);
-                UpdateStatus(); return;
-            }
-            var plan = _plan;
-            diagnostic!.Plan(_context.Document, plan.Proposal, plan.AddedCount, plan.Status.ToString());
-            if (plan.Status != ImportPlanStatus.Ready && !importSettings)
-            {
-                diagnostic.Finish(plan.Status == ImportPlanStatus.NoChange ? ImportOutcome.NoChange : ImportOutcome.Rejected,
-                    plan.Status == ImportPlanStatus.NoChange ? "NoAddableItems" : plan.Rejection.ToString());
-                UpdateStatus(); return;
-            }
-            var request = new ImportPageRequest(_context, source, projection, plan, scale,
-                () => epoch == _sourceEpoch && (source.Package is not null || scale == PreviewScale) &&
-                    ReferenceEquals(_plan, plan) && ReferenceEquals(_sourceData, source), diagnostic)
-            {
-                ImportSettings = importSettings, SelectedSourceKeys = selectedSourceKeys,
-                DefaultSize = defaultSize, InsertionPosition = position,
-                RecognizedTargets = new Dictionary<string, ImportTargetRecognition>(_recognizedTargets, StringComparer.Ordinal),
-            };
-            operation = () => _save(request);
-        }
+        _operationRequest = operationRequest;
         _adding = true; _error = null; CancelPreview(); UpdateAvailability(); UpdateStatus();
         // Registration precedes preview drain, snapshot/commit or export publication.
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _addTask = completed.Task; Track(_addTask); _ = ExecuteOperationAsync(operation, completed, diagnostic);
+        _addTask = completed.Task; Track(_addTask); _ = ExecuteOperationAsync(operation, completed, diagnostic, operationRequest);
     }
 
     private double PreviewScale => _dialog.XamlRoot?.RasterizationScale ?? 1;
@@ -1940,11 +1954,16 @@ internal sealed class ImportDialog : IWallDialogSession
     }
 
     private async Task ExecuteOperationAsync(Func<Task<ImportPageResult>> operation, TaskCompletionSource completed,
-        ImportOperation? diagnostic)
+        ImportOperation? diagnostic, CancellationTokenSource operationRequest)
     {
         try
         {
             await _previewLoad; ClosePreviewSource();
+            if (operationRequest.IsCancellationRequested)
+            {
+                diagnostic?.Finish(ImportOutcome.Canceled, "OperationCanceled");
+                return;
+            }
             var result = await operation();
             if (result.Error is null) _dismissRequested = true;
             else
@@ -1962,7 +1981,12 @@ internal sealed class ImportDialog : IWallDialogSession
                 ex is OperationCanceledException ? "OperationCanceled" : "PageOperationFailed");
             _error = ex.Message; _adding = false; UpdateAvailability(); UpdateStatus();
         }
-        finally { _adding = false; if (_dismissRequested) FinishDismiss(); completed.TrySetResult(); }
+        finally
+        {
+            if (ReferenceEquals(_operationRequest, operationRequest)) _operationRequest = null;
+            operationRequest.Dispose();
+            _adding = false; if (_dismissRequested) FinishDismiss(); completed.TrySetResult();
+        }
     }
 
     private void UpdateAvailability()
@@ -2165,7 +2189,7 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         _readsSuspended = true;
         OwnedDialogWindow.CancelConfirmation(_dialog);
-        CancelPicker(); _catalogRequest?.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview();
+        CancelPicker(); _catalogRequest?.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); _operationRequest?.Cancel(); CancelPreview();
         await _addTask; await DrainOperationsAsync(includePreview: false);
     }
     private async Task DrainOperationsAsync(bool includePreview = true)
@@ -2249,14 +2273,14 @@ internal sealed class ImportDialog : IWallDialogSession
         if (_closed) return;
         _dismissRequested = true;
         OwnedDialogWindow.CancelConfirmation(_dialog);
-        CancelPicker(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview(); UpdateAvailability();
+        CancelPicker(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); _operationRequest?.Cancel(); CancelPreview(); UpdateAvailability();
         if (!_adding && !_picking) FinishDismiss();
     }
     private void FinishDismiss() { StopRequests(); _dialog.Hide(); }
     private void StopRequests()
     {
         if (_closed) return;
-        _closed = true; _clockTimer.Stop(); CancelPicker(); _lifetime.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); CancelPreview();
+        _closed = true; _clockTimer.Stop(); CancelPicker(); _lifetime.Cancel(); _pageRequest?.Cancel(); _preparationRequest?.Cancel(); _operationRequest?.Cancel(); CancelPreview();
         _status.Clear(); _feedback.Clear(); _galleryFeedback.Clear();
         if (_previewRoot is not null) _previewRoot.Changed -= OnPreviewRootChanged;
         _catalog.Changed -= _catalogChanged; ClearPreview(); ClearFrameCache();

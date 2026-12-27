@@ -155,7 +155,7 @@ public sealed partial class MainWindow
         return work.WaitAsync(token);
     }
 
-    private int ImportPreviewIconEdge => Math.Clamp((int)Math.Ceiling(_metrics.WidthOf(1) * Scale), 1, 4096);
+    private int ImportPreviewIconEdge => Math.Clamp((int)Math.Ceiling(_metrics.WidthOf(1) * PrimaryDisplayScale), 1, 4096);
 
     private void QueueNativeImportIcons(IReadOnlyList<NativeImportEntry> entries)
     {

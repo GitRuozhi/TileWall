@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -13,6 +15,7 @@ public sealed partial class WallStore
 {
     public const string ImportDestinationChanged = "IMPORT_DESTINATION_CHANGED";
     private readonly IFileStore _files;
+    private readonly bool _canParallelRead;
     private readonly ILnkFileService _links;
     private readonly WallStoragePaths _paths;
     private readonly LaunchIdentityService _identities;
@@ -34,6 +37,7 @@ public sealed partial class WallStore
     public WallStore(IFileStore files, ILnkFileService links, string dataRoot)
     {
         _paths = new WallStoragePaths(files, dataRoot);
+        _canParallelRead = files is LocalFileStore;
         _files = new GuardedWallFiles(files, _paths);
         _links = new GuardedWallLinks(links, _paths);
         _identities = new LaunchIdentityService(_files, _links);
@@ -1085,9 +1089,14 @@ public sealed partial class WallStore
                     throw new InvalidDataException($"Necessary recovery snapshot cannot be read: {id}/{name}");
                 VerifyMediaCoverage(journal, document!);
                 VerifyGalleryCoverage(journal, document!);
+                var toVerify = new List<ManagedMediaReference>();
                 foreach (var media in MediaById(document!).Values)
-                    if (auditedMedia.Add(media) && !Verify(_paths.Media(media), media.Sha256, media.Length))
+                    if (auditedMedia.Add(media)) toVerify.Add(media);
+                RunParallel(toVerify, media =>
+                {
+                    if (!Verify(_paths.Media(media), media.Sha256, media.Length))
                         throw new IOException("Necessary recovery original is missing or changed.");
+                });
                 foreach (var gallery in GalleryReferences(document!))
                     if (auditedGalleries.Add(gallery)) _ = CheckGallery(gallery);
             }
@@ -1409,22 +1418,65 @@ public sealed partial class WallStore
     {
         var identityHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var active = ActiveMemberIds(document);
-        foreach (var member in Members(document).Values)
+        var entryMembers = Members(document).Values.Where(member => member.Entry is not null).ToArray();
+        if (CanParallelRead && entryMembers.Length >= 8)
         {
-            if (member.Entry is not { } entry) continue;
-            var path = _paths.Entry(entry);
-            _paths.Guard(path);
-            if (!_files.GetPathInfo(path).Exists)
+            var guardPath = _paths.CreateParallelValidationGuard();
+            var paths = new string[entryMembers.Length];
+            for (var index = 0; index < entryMembers.Length; index++)
+                paths[index] = _paths.Entry(entryMembers[index].Entry!);
+            RunParallelIndices(entryMembers.Length, index =>
             {
-                if (expectedEntrySha256?.ContainsKey(member.Id) == true) throw new EntryPreconditionChangedException();
-                throw new IOException($"Referenced entry is missing: {path}");
+                var path = paths[index];
+                guardPath(path);
+                if (!_files.GetPathInfo(path).Exists)
+                {
+                    if (expectedEntrySha256?.ContainsKey(entryMembers[index].Id) == true)
+                        throw new EntryPreconditionChangedException();
+                    throw new IOException($"Referenced entry is missing: {path}");
+                }
+            });
+            if (observeIdentities)
+            {
+                var activeIndices = Enumerable.Range(0, entryMembers.Length)
+                    .Where(index => active.Contains(entryMembers[index].Id)).ToArray();
+                var bytesList = new byte[activeIndices.Length][];
+                var hashes = new string[activeIndices.Length];
+                RunParallelIndices(activeIndices.Length, slot =>
+                {
+                    var bytes = _files.ReadAllBytes(paths[activeIndices[slot]]);
+                    bytesList[slot] = bytes;
+                    hashes[slot] = Hash(bytes);
+                });
+                for (var slot = 0; slot < activeIndices.Length; slot++)
+                {
+                    var index = activeIndices[slot];
+                    var member = entryMembers[index];
+                    ObserveIdentity(member.Entry!.Kind, paths[index], bytesList[slot], hashes[slot]);
+                    identityHashes[member.Id] = hashes[slot];
+                }
             }
-            if (observeIdentities && active.Contains(member.Id))
+        }
+        else
+        {
+            var guardPath = _paths.CreateValidationGuard();
+            foreach (var member in entryMembers)
             {
-                var bytes = _files.ReadAllBytes(path);
-                var hash = Hash(bytes);
-                ObserveIdentity(entry.Kind, path, bytes, hash);
-                identityHashes[member.Id] = hash;
+                var entry = member.Entry!;
+                var path = _paths.Entry(entry);
+                guardPath(path);
+                if (!_files.GetPathInfo(path).Exists)
+                {
+                    if (expectedEntrySha256?.ContainsKey(member.Id) == true) throw new EntryPreconditionChangedException();
+                    throw new IOException($"Referenced entry is missing: {path}");
+                }
+                if (observeIdentities && active.Contains(member.Id))
+                {
+                    var bytes = _files.ReadAllBytes(path);
+                    var hash = Hash(bytes);
+                    ObserveIdentity(entry.Kind, path, bytes, hash);
+                    identityHashes[member.Id] = hash;
+                }
             }
         }
         var launchFacts = observeIdentities ? GroupLaunchFacts(document, identityHashes) : ActiveLaunchFacts.Empty;
@@ -1443,15 +1495,42 @@ public sealed partial class WallStore
         var changed = operations.Select(o => o.MemberId).ToHashSet(StringComparer.Ordinal);
         var result = new List<WallObservedEntry>();
         var active = requiredIdentities ?? ActiveMemberIds(document);
-        foreach (var member in Members(document).Values)
+        var targets = Members(document).Values
+            .Where(member => member.Entry is not null && !changed.Contains(member.Id))
+            .ToArray();
+        if (targets.Length == 0) return result;
+        if (CanParallelRead && targets.Length >= 8)
         {
-            if (member.Entry is null || changed.Contains(member.Id)) continue;
-            var path = _paths.Entry(member.Entry);
+            var paths = new string[targets.Length];
+            var bytesList = new byte[targets.Length][];
+            var hashes = new string[targets.Length];
+            for (var index = 0; index < targets.Length; index++)
+                paths[index] = _paths.Entry(targets[index].Entry!);
+            RunParallelIndices(targets.Length, index =>
+            {
+                var bytes = ReadCommitEntryBytes(targets[index].Id, paths[index], expectedEntrySha256);
+                bytesList[index] = bytes;
+                hashes[index] = Hash(bytes);
+            });
+            for (var index = 0; index < targets.Length; index++)
+            {
+                var member = targets[index];
+                var bytes = bytesList[index];
+                var hash = hashes[index];
+                RequireExpectedEntryHash(member.Id, hash, expectedEntrySha256);
+                if (active.Contains(member.Id)) ObserveIdentity(member.Entry!.Kind, paths[index], bytes, hash);
+                result.Add(new WallObservedEntry(member.Id, member.Entry!.RelativePath, hash, bytes.LongLength));
+            }
+            return result;
+        }
+        foreach (var member in targets)
+        {
+            var path = _paths.Entry(member.Entry!);
             var bytes = ReadCommitEntryBytes(member.Id, path, expectedEntrySha256);
             var hash = Hash(bytes);
             RequireExpectedEntryHash(member.Id, hash, expectedEntrySha256);
-            if (active.Contains(member.Id)) ObserveIdentity(member.Entry.Kind, path, bytes, hash);
-            result.Add(new WallObservedEntry(member.Id, member.Entry.RelativePath, hash, bytes.LongLength));
+            if (active.Contains(member.Id)) ObserveIdentity(member.Entry!.Kind, path, bytes, hash);
+            result.Add(new WallObservedEntry(member.Id, member.Entry!.RelativePath, hash, bytes.LongLength));
         }
         return result;
     }
@@ -1814,12 +1893,12 @@ public sealed partial class WallStore
     {
         // Historical journals share long prefixes. Deduplicate metadata only within
         // this validation; guarded file/link operations still recheck at every IO.
-        var guardPath = _paths.CreateValidationGuard();
         if (journal.SchemaVersion is not (4 or 5 or WallDocument.CurrentSchemaVersion) || !ValidCommitId(journal.CommitId) ||
             journal.OldGeneration < 0 || journal.NewGeneration != journal.OldGeneration + 1 ||
             journal.OldHash is not null && !ValidHash(journal.OldHash) ||
             !ValidHash(journal.NewHash) || journal.Ops is null || journal.Observed is null || journal.Media is null || journal.Galleries is null)
             throw new InvalidDataException($"Malformed journal: {journal.CommitId}");
+        var pathsToGuard = new List<string>(journal.Ops.Count + journal.Observed.Count + journal.Galleries.Count + journal.Media.Count);
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var op in journal.Ops)
         {
@@ -1828,8 +1907,8 @@ public sealed partial class WallStore
                 op.OldPath is not null && (!ValidHash(op.OldHash) || op.OldLength < 0) ||
                 op.NewPath is not null && (!ValidHash(op.NewHash) || op.NewLength < 0))
                 throw new InvalidDataException($"Malformed journal operation: {journal.CommitId}");
-            if (op.OldPath is not null) guardPath(EntryPath(op.MemberId, op.OldPath));
-            if (op.NewPath is not null) guardPath(EntryPath(op.MemberId, op.NewPath));
+            if (op.OldPath is not null) pathsToGuard.Add(EntryPath(op.MemberId, op.OldPath));
+            if (op.NewPath is not null) pathsToGuard.Add(EntryPath(op.MemberId, op.NewPath));
         }
         foreach (var observed in journal.Observed)
         {
@@ -1838,15 +1917,15 @@ public sealed partial class WallStore
             if (!WallStoragePaths.ValidId(observed.MemberId) || !ids.Add(observed.MemberId) ||
                 !ValidHash(observed.Hash) || observed.Length < 0)
                 throw new InvalidDataException($"Malformed observed entry: {journal.CommitId}");
-            guardPath(EntryPath(observed.MemberId, observed.RelativePath));
+            pathsToGuard.Add(EntryPath(observed.MemberId, observed.RelativePath));
         }
         var galleryIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var gallery in journal.Galleries)
         {
             if (gallery is null || !PreparedManagedGallery.IsValidReference(gallery.Reference) || !galleryIds.Add(gallery.Reference.ContentId))
                 throw new InvalidDataException("Malformed gallery journal operation.");
-            guardPath(_paths.Gallery(gallery.Reference));
-            if (gallery.NewlyInstalled) guardPath(GalleryStagePath(journal.CommitId, gallery.Reference.ContentId));
+            pathsToGuard.Add(_paths.Gallery(gallery.Reference));
+            if (gallery.NewlyInstalled) pathsToGuard.Add(GalleryStagePath(journal.CommitId, gallery.Reference.ContentId));
         }
         var mediaIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var media in journal.Media)
@@ -1854,14 +1933,101 @@ public sealed partial class WallStore
             if (media is null || !PreparedMediaAsset.IsValidReference(media.Asset) || !mediaIds.Add(media.Asset.Sha256) ||
                 (media.NewlyInstalled ? media.StagedPath != MediaStageRelativePath(journal.CommitId, media.Asset.Sha256) : media.StagedPath is not null))
                 throw new InvalidDataException($"Malformed media journal operation: {journal.CommitId}");
-            guardPath(_paths.Media(media.Asset));
-            if (media.NewlyInstalled) guardPath(MediaStagePath(journal.CommitId, media.Asset.Sha256));
+            pathsToGuard.Add(_paths.Media(media.Asset));
+            if (media.NewlyInstalled) pathsToGuard.Add(MediaStagePath(journal.CommitId, media.Asset.Sha256));
+        }
+        if (CanParallelRead && pathsToGuard.Count >= 8)
+        {
+            var guardPath = _paths.CreateParallelValidationGuard();
+            RunParallel(pathsToGuard, guardPath);
+        }
+        else
+        {
+            var guardPath = _paths.CreateValidationGuard();
+            foreach (var path in pathsToGuard) guardPath(path);
         }
     }
 
-    private bool Verify(string path, string? hash, long length) =>
-        _files.Exists(path) && _files.ReadAllBytes(path) is var bytes &&
-        bytes.LongLength == length && Hash(bytes) == hash;
+    private bool CanParallelRead => _canParallelRead;
+    private static int ReadParallelism => Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+
+    private enum LocalFileVerifyResult { Missing, Invalid, Valid }
+
+    private void RunParallel<T>(IReadOnlyList<T> items, Action<T> action)
+    {
+        if (!CanParallelRead || items.Count < 8)
+        {
+            for (var index = 0; index < items.Count; index++) action(items[index]);
+            return;
+        }
+        try
+        {
+            Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = ReadParallelism }, action);
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
+        {
+            ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+        }
+    }
+
+    private void RunParallelIndices(int count, Action<int> action)
+    {
+        if (!CanParallelRead || count < 8)
+        {
+            for (var index = 0; index < count; index++) action(index);
+            return;
+        }
+        try
+        {
+            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = ReadParallelism }, action);
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
+        {
+            ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+        }
+    }
+
+    private bool Verify(string path, string? hash, long length)
+    {
+        if (hash is null || length < 0) return false;
+        if (_canParallelRead) return VerifyLocalFile(path, hash, length) == LocalFileVerifyResult.Valid;
+        return _files.Exists(path) && _files.ReadAllBytes(path) is var bytes &&
+            bytes.LongLength == length && Hash(bytes) == hash;
+    }
+
+    private LocalFileVerifyResult VerifyLocalFile(string path, string? hash, long length)
+    {
+        if (hash is null || length < 0) return LocalFileVerifyResult.Invalid;
+        _paths.Guard(path);
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                64 * 1024, FileOptions.SequentialScan);
+            if (stream.Length != length) return LocalFileVerifyResult.Invalid;
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(length, 1), 64 * 1024));
+            try
+            {
+                long total = 0;
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    total += read;
+                    if (total > length) return LocalFileVerifyResult.Invalid;
+                    hasher.AppendData(buffer, 0, read);
+                }
+                if (total != length) return LocalFileVerifyResult.Invalid;
+                Span<byte> digest = stackalloc byte[32];
+                hasher.GetHashAndReset(digest);
+                return Convert.ToHexString(digest).Equals(hash, StringComparison.Ordinal)
+                    ? LocalFileVerifyResult.Valid : LocalFileVerifyResult.Invalid;
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
+        }
+        catch (FileNotFoundException) { return LocalFileVerifyResult.Missing; }
+        catch (DirectoryNotFoundException) { return LocalFileVerifyResult.Missing; }
+        catch (UnauthorizedAccessException) when (Directory.Exists(path)) { return LocalFileVerifyResult.Missing; }
+    }
 
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
     private static bool ValidHash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);

@@ -187,8 +187,9 @@ internal sealed class WallSession
             ViewBlocked = false;
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            AppLog.Error("ViewRefresh", ex.ToString());
             ViewBlocked = true;
             return false;
         }
@@ -819,7 +820,11 @@ internal sealed class WallSession
     private bool NotifyRecentUsageChanged()
     {
         try { RecentUsageChanged?.Invoke(); }
-        catch (Exception) { ViewBlocked = true; }
+        catch (Exception ex)
+        {
+            AppLog.Error("ViewRefresh", ex.ToString());
+            ViewBlocked = true;
+        }
         return !ViewBlocked;
     }
 

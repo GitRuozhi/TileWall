@@ -185,4 +185,31 @@ public sealed class MemberVisualSceneTests
         var calendar = new CalendarMember { Id = "calendar", LocalBounds = new(0, 0, 4, 6) };
         Assert.False(MemberPresentationRules.CanReuseVisualScene(calendar, calendar with { SecondaryCalendar = "HebrewCalendar" }));
     }
+
+    [Fact]
+    public void VisualStructureSeparatesInPlaceUpdatesFromControlRebuilds()
+    {
+        var original = Tile();
+        Assert.True(MemberPresentationRules.HasSameVisualStructure(original,
+            original with { Visual = original.Visual with { TitleMode = MemberTitleMode.Manual, Title = "Renamed" } }));
+        Assert.True(MemberPresentationRules.HasSameVisualStructure(original,
+            original with { Visual = original.Visual with { BackgroundMode = MemberBackgroundMode.Color, BackgroundColor = "#112233", BackgroundTransparency = 20 } }));
+        Assert.True(MemberPresentationRules.HasSameVisualStructure(original,
+            original with { TargetInput = "other.exe", ImageDisplay = new() { Mode = ImageDisplayMode.Original } }));
+        Assert.False(MemberPresentationRules.HasSameVisualStructure(original,
+            original with { Visual = original.Visual with { ShowTitle = false } }));
+        Assert.False(MemberPresentationRules.HasSameVisualStructure(original,
+            original with { LocalBounds = new(0, 0, 4, 2) }));
+
+        var puzzle = new PuzzleMember
+        {
+            Id = "puzzle", LocalBounds = new(0, 0, 2, 2),
+            Partitions = [new(0, 0, 1, 2), new(1, 0, 1, 2)],
+        };
+        Assert.True(MemberPresentationRules.HasSameVisualStructure(puzzle,
+            puzzle with { Visual = puzzle.Visual with { TitleMode = MemberTitleMode.Manual, Title = "Puzzle" } }));
+        Assert.False(MemberPresentationRules.HasSameVisualStructure(puzzle,
+            puzzle with { Partitions = [new(0, 0, 2, 1), new(0, 1, 2, 1)] }));
+        Assert.False(MemberPresentationRules.HasSameVisualStructure(puzzle, original with { Id = puzzle.Id }));
+    }
 }

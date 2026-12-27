@@ -87,6 +87,7 @@ internal sealed record ImportPageRequest(ImportPageContext Context, ImportPageSo
     public ImportInsertionPosition InsertionPosition { get; init; }
     public IReadOnlyDictionary<string, ImportTargetRecognition> RecognizedTargets { get; init; } =
         new Dictionary<string, ImportTargetRecognition>(StringComparer.Ordinal);
+    public CancellationToken CancellationToken { get; init; } = CancellationToken.None;
 }
 
 /// <summary>A page-local inference is reusable only for the same original input and observed source facts.</summary>

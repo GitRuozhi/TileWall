@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         IReadOnlyList<PreparedManagedGallery>? managedGalleries = null, bool background = false,
         bool useWelcomeIconDefaults = false, bool allowInteraction = false, bool layoutDrop = false,
         ImportOperation? importOperation = null, bool initializeRecentSeeds = false, bool prepareFormalMedia = true,
-        bool followedIconRefresh = false)
+        bool followedIconRefresh = false, bool deferResourceReclamation = false)
     {
         Task<string?> Reject(string error, string reason)
         {
@@ -108,7 +108,8 @@ public sealed partial class MainWindow
         Surface.IsHitTestVisible = !_viewBlocked && !PersistenceInteractionBlocked;
         UpdateResizeZones();
         var operation = CommitProposalAsyncCore(proposal, changes, settle, preparedMedia, expectedEntrySha256, managedGalleries,
-            useWelcomeIconDefaults, layoutDrop, importOperation, initializeRecentSeeds, prepareFormalMedia);
+            useWelcomeIconDefaults, layoutDrop, importOperation, initializeRecentSeeds, prepareFormalMedia,
+            deferResourceReclamation);
         _pendingPersistence = operation.IsCompleted ? null : operation;
         return operation;
     }
@@ -116,7 +117,8 @@ public sealed partial class MainWindow
     private async Task<string?> CommitProposalAsyncCore(WallProposal proposal,
         IReadOnlyList<EntryChange>? changes, Action<string?>? settle, IReadOnlyList<PreparedMediaAsset>? preparedMedia,
         IReadOnlyDictionary<string, string>? expectedEntrySha256, IReadOnlyList<PreparedManagedGallery>? managedGalleries,
-        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation, bool initializeRecentSeeds, bool prepareFormalMedia)
+        bool useWelcomeIconDefaults, bool layoutDrop, ImportOperation? importOperation, bool initializeRecentSeeds, bool prepareFormalMedia,
+        bool deferResourceReclamation)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         string? error = null;
@@ -129,9 +131,10 @@ public sealed partial class MainWindow
                 : (Proposal: proposal, Assets: Array.Empty<PreparedMediaAsset>());
             var assets = prepareMedia || preparedMedia is { Count: > 0 }
                 ? AcceptedMediaAssets(media.Proposal.Document, media.Assets, preparedMedia) : null;
+            var deferReclamation = layoutDrop || deferResourceReclamation;
             result = await _session.CommitAsync(media.Proposal, changes, assets, expectedEntrySha256, managedGalleries,
-                deferResourceReclamation: layoutDrop, initializeRecentSeeds: initializeRecentSeeds);
-            if (layoutDrop && result.Committed && !result.NeedsCleanup) _reclamationRequested = true;
+                deferResourceReclamation: deferReclamation, initializeRecentSeeds: initializeRecentSeeds);
+            if (deferReclamation && result.Committed && !result.NeedsCleanup) _reclamationRequested = true;
             if (!layoutDrop) _performance.Commit(System.Diagnostics.Stopwatch.GetTimestamp() - started);
             error = DescribeCommit(result);
         }

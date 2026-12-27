@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TileWall.Core.Imaging;
+using TileWall.Core.LiveTiles;
+using TileWall.Core.Notifications;
 using TileWall.Core.Wall;
 using TileWall.Graphics;
 using TileWall.Views.Feedback;
@@ -51,6 +53,15 @@ internal sealed class MemberTile
     private bool _hasTooltipOverride;
     private string? _tooltipOverride;
     private CalendarBrowsePosition _calendarPosition;
+    private PuzzleFrame? _frame;
+    private MemberTransition? _transition;
+    private LiveTileContentView? _liveTile;
+    private bool _liveTileRunning;
+    private ToastNotificationOverlay? _toastOverlay;
+    private ToastNotificationSnapshot? _toastSnapshot;
+    private bool _toastShowBadge;
+    private bool _toastShowSummary;
+    private bool _toastRunning;
 
     internal MemberTile(FrameworkElement? host, FrameworkElement? preview, WallMetrics metrics, WallVisualStyle style,
         double scale, bool hideWeatherLocation = false, MemberTileShell shell = MemberTileShell.Toggle,
@@ -111,21 +122,25 @@ internal sealed class MemberTile
     internal ClockMemberView? Clock => _clock;
     internal CalendarMemberView? Calendar => _calendar;
 
+    internal bool IsDateTimeComponent => _clock is not null || _calendar is not null;
+    internal PuzzleFrame? CurrentFrame => _frame;
+
     internal void Apply(WallMember member, string displayName, string? targetCommand, bool? targetIsFolder,
-        double width, double height, bool enabled, string? blockedReason)
+        double width, double height, bool enabled, string? blockedReason, bool retainsPreparedAutomaticFrame = false)
     {
         Root.Width = width; Root.Height = height;
         _card.Width = width; _card.Height = height;
         var previousMember = _member;
         var kind = KindOf(member);
         var keep = false;
-        if (kind == _kind)
+        if (kind == _kind && previousMember is not null)
         {
-            if (kind == ContentKind.Image && _view is { } view && previousMember?.GetType() == member.GetType())
-                keep = MemberPresentationRules.CanReuseVisualScene(previousMember, member) ||
+            if (kind == ContentKind.Image && _view is { } view)
+                keep = MemberPresentationRules.CanReuseVisualScene(previousMember, member, retainsPreparedAutomaticFrame) ||
+                       MemberPresentationRules.HasSameVisualStructure(previousMember, member) &&
                        view.UpdateMember(WallMemberVisualFactory.Project(member), targetIsFolder);
-            else if (kind != ContentKind.Image && previousMember is { } previous && previous.Equals(member))
-                keep = true;
+            else if (kind != ContentKind.Image)
+                keep = MemberPresentationRules.HasSameVisualStructure(previousMember, member);
         }
         _member = member;
         if (!keep)
@@ -202,13 +217,163 @@ internal sealed class MemberTile
         HoverTip.Set(HitOwner, _targetSuppressed ? null : text, hoverRegion: _preview, isTile: true);
     }
 
-    internal void SetFrame(PuzzleFrame? frame) => _view?.UpdateFrame(frame);
-    internal void UpdateTransition(MemberTransition transition) => _view?.UpdateTransition(transition);
+    internal void SetFrame(PuzzleFrame? frame)
+    {
+        _frame = frame;
+        _transition = null;
+        _view?.UpdateFrame(frame);
+        _toastOverlay?.UpdateFrame(frame);
+    }
+
+    internal void UpdateTransition(MemberTransition transition)
+    {
+        _transition = transition;
+        _frame = transition.NextFrame;
+        _view?.UpdateTransition(transition);
+        _toastOverlay?.UpdateFrame(_frame);
+    }
+
+    internal void ClearFrame()
+    {
+        _frame = null;
+        _transition = null;
+        _view?.UpdateFrame(null);
+        _toastOverlay?.UpdateFrame(null);
+    }
 
     internal void RefreshComponents(DateTimeOffset instant, DateOnly today)
     {
         _clock?.Refresh(instant);
         _calendar?.RefreshDate(today);
+    }
+
+    internal void RefreshComponentAppearance()
+    {
+        _clock?.RefreshAppearance();
+        _calendar?.RefreshAppearance();
+        _weather?.RefreshAppearance();
+        _liveTile?.RefreshTheme();
+        _toastOverlay?.RefreshTheme();
+    }
+
+    internal void SetComponentRunning(bool running)
+    {
+        _weather?.SetRunning(running);
+        SetLiveTileRunning(running);
+        SetToastNotificationRunning(running);
+    }
+
+    internal void SetLiveTile(LiveTileSnapshot? snapshot, Func<string, string, string?>? imageResolver, string displayTitle)
+    {
+        if (_contentMode != MemberTileContentMode.Wall || _member is not TileMember tileMember ||
+            snapshot is null || snapshot.IsEmpty)
+        {
+            if (_liveTile is not null)
+            {
+                _liveTile.SetRunning(false);
+                _card.Children.Remove(_liveTile);
+                _liveTile = null;
+            }
+            if (_view is not null) _view.Opacity = 1;
+            ReapplyToastOverlay();
+            return;
+        }
+        if (_liveTile is null)
+        {
+            _liveTile = new LiveTileContentView(_style);
+            var insertIndex = _cover is not null ? Math.Max(0, _card.Children.Count - 1) : _card.Children.Count;
+            _card.Children.Insert(insertIndex, _liveTile);
+        }
+        _liveTile.Update(tileMember, snapshot, imageResolver, displayTitle, _card.Width, _card.Height);
+        _liveTile.SetRunning(_liveTileRunning);
+        if (_view is not null) _view.Opacity = _liveTile.HasActiveSurface ? 0 : 1;
+        ReapplyToastOverlay();
+    }
+
+    internal void SetLiveTileRunning(bool running)
+    {
+        _liveTileRunning = running;
+        _liveTile?.SetRunning(running);
+    }
+
+    internal void SetToastNotification(ToastNotificationSnapshot? snapshot, bool showBadge, bool showSummary)
+    {
+        _toastSnapshot = snapshot;
+        _toastShowBadge = showBadge;
+        _toastShowSummary = showSummary;
+        ReapplyToastOverlay();
+    }
+
+    internal void SetToastNotificationRunning(bool running)
+    {
+        _toastRunning = running;
+        _toastOverlay?.SetRunning(running);
+    }
+
+    internal void RefreshToastRelativeTime() => _toastOverlay?.RefreshRelativeTime();
+
+    private void ReapplyToastOverlay()
+    {
+        if (_contentMode != MemberTileContentMode.Wall || _member is not TileMember tileMember || _view is null)
+        {
+            ClearToastOverlayVisual();
+            return;
+        }
+
+        var nativeLiveActive = _liveTile is { HasActiveSurface: true };
+        var hasData = _toastSnapshot is { IsEmpty: false };
+        if (!hasData || (!_toastShowBadge && !_toastShowSummary))
+        {
+            ClearToastOverlayVisual();
+            return;
+        }
+
+        _toastOverlay ??= new ToastNotificationOverlay();
+        _toastOverlay.Update(
+            tileMember,
+            _toastSnapshot,
+            _frame,
+            _toastShowBadge,
+            _toastShowSummary,
+            nativeLiveActive,
+            _card.Width,
+            _card.Height,
+            _scale);
+        _toastOverlay.SetRunning(_toastRunning);
+
+        if (_toastOverlay.HasAnyVisual)
+        {
+            _view.SetOverlayBelowTitleBanner(_toastOverlay);
+            _view.SetForegroundImageHidden(_toastOverlay.IsSummaryCardActive);
+        }
+        else
+        {
+            ClearToastOverlayVisual();
+        }
+    }
+
+    private void ClearToastOverlayVisual()
+    {
+        if (_toastOverlay is not null)
+        {
+            _toastOverlay.SetRunning(false);
+            _view?.SetOverlayBelowTitleBanner(null);
+            _toastOverlay.DetachFromHost();
+            _toastOverlay = null;
+        }
+        _view?.SetForegroundImageHidden(false);
+    }
+
+    internal void EndTransientEdit() => _calendar?.EndDateEdit();
+
+    internal FrameworkElement? CloneComponentForDrag()
+    {
+        if (_calendar is { } calendar) return calendar.CloneForDrag();
+        if (_search is { } search)
+            return new SearchMemberView(_style, interactive: false) { Width = search.Width, Height = search.Height };
+        if (_clock is { } clock) return clock.CloneForDrag();
+        if (_weather is { } weather) return weather.CloneForDrag();
+        return null;
     }
 
     internal void Release()
@@ -223,7 +388,16 @@ internal sealed class MemberTile
         RemoveSelection();
         _interaction?.Reset();
         _view?.StopTransientFeedback();
-        _view?.UpdateFrame(null);
+        if (_liveTile is not null)
+        {
+            _liveTile.SetRunning(false);
+            _card.Children.Remove(_liveTile);
+            _liveTile = null;
+        }
+        ClearToastOverlayVisual();
+        _toastSnapshot = null;
+        if (_view is not null) _view.Opacity = 1;
+        ClearFrame();
     }
 
     private static ContentKind KindOf(WallMember member) => member switch
@@ -243,6 +417,9 @@ internal sealed class MemberTile
             if (!ReferenceEquals(_content, Toggle)) HoverTip.Set(_content, null);
             _view?.StopTransientFeedback();
             _view?.SetHoveredPartition(null);
+            _view?.SetOverlayBelowTitleBanner(null);
+            _view?.SetForegroundImageHidden(false);
+            _toastOverlay?.DetachFromHost();
             _card.Children.Remove(_content);
         }
         _view = null; _clock = null; _calendar = null; _content = null; _kind = ContentKind.None;
@@ -289,6 +466,8 @@ internal sealed class MemberTile
                 interactive: interactive, externalInteraction: externalInteraction, targetIsFolder: targetIsFolder,
                 previewHover: previewHover);
             if (_contentMode == MemberTileContentMode.Preview) _view.IsHitTestVisible = isPuzzle;
+            if (_transition is not null) _view.UpdateTransition(_transition);
+            else if (_frame is not null) _view.UpdateFrame(_frame);
             content = _view;
         }
         _content = content; _kind = kind;
@@ -299,6 +478,7 @@ internal sealed class MemberTile
             _card.Children.Remove(_cover);
             _card.Children.Add(_cover);
         }
+        ReapplyToastOverlay();
         ContentChanged?.Invoke();
     }
 
