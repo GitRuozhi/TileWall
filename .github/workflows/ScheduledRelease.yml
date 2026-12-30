@@ -2,12 +2,12 @@ name: Scheduled draft release publish
 
 on:
   schedule:
-    # 2026-12-27 10:00 UTC (2026-12-27 18:00 CST)
-    - cron: '0 10 27 12 *'
+    # 2026-12-31 04:00 UTC (2026-12-31 12:00 CST)
+    - cron: '0 4 31 12 *'
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Check draft and issues only without publishing or closing'
+        description: 'Check draft matching only without publishing'
         required: true
         type: boolean
         default: true
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_TAG: 'V1.74'
+  TARGET_TAG: 'V1.75'
   TARGET_YEAR: '2026'
 
 jobs:
@@ -26,7 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
     steps:
       - name: Publish scheduled draft release
         id: publish
@@ -53,11 +52,7 @@ jobs:
 
           echo "Matched draft release id=${release_id} for tag=${TARGET_TAG} (dry_run=${DRY_RUN})"
           if [ "$DRY_RUN" = "true" ]; then
-            for num in 9 10 11 12; do
-              state="$(gh issue view "$num" --repo "$GITHUB_REPOSITORY" --json state --jq .state)"
-              echo "Dry run issue #${num}: state=${state}"
-            done
-            echo "Dry run complete; draft and issues remain unchanged."
+            echo "Dry run complete; draft remains unpublished."
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -65,32 +60,6 @@ jobs:
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false >/dev/null
           echo "Published release ${TARGET_TAG} (id=${release_id})."
           echo "published=true" >> "$GITHUB_OUTPUT"
-
-      - name: Close resolved issues for V1.74
-        if: steps.publish.outputs.published == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TARGET_TAG}"
-
-          close_issue() {
-            local num="$1"
-            local msg="$2"
-            local state
-            state="$(gh issue view "$num" --repo "$GITHUB_REPOSITORY" --json state --jq .state)"
-            if [ "$state" != "OPEN" ]; then
-              echo "Issue #${num} is already ${state}; skipping."
-              return 0
-            fi
-            gh issue close "$num" --repo "$GITHUB_REPOSITORY" --reason completed --comment "$msg"
-            echo "Closed issue #${num}."
-          }
-
-          close_issue 9 "已在 [${TARGET_TAG}](${release_url}) 中修复：自动图标触发自动裁边放大后，会按放大后的物理像素需求重选／重采高分辨率原生帧。如更新后仍有模糊现象欢迎随时反馈。"
-          close_issue 10 "已在 [${TARGET_TAG}](${release_url}) 中修复：「刚刚」自动分组已对齐 Windows 系统安装记录，支持识别常见桌面安装器与商店应用。"
-          close_issue 11 "已在 [${TARGET_TAG}](${release_url}) 中实现：新增原生组件「磁贴组-本机文件夹」，支持墙面右键「组件」添加、多实例绑定、自适应行数与多种排序／分行方式。"
-          close_issue 12 "已在 [${TARGET_TAG}](${release_url}) 中修复：优化网络地址（HTTP/HTTPS 与 \`.url\`）自动图标优先级，已收录的常见网站可正确匹配离线网站图标库并支持亮暗双主题适配。"
 
       - name: Checkout main for release ledger update
         if: steps.publish.outputs.published == 'true'
