@@ -16,30 +16,38 @@ public sealed partial class MainWindow
     internal bool HasPendingWindowsStartInvitation { get; private set; }
     internal event Action? WindowsStartInvitationReady;
 
-    internal async Task OfferWindowsStartImportAsync(SecondaryWallWindow? origin)
+    internal async Task OfferWindowsStartImportAsync(
+        SecondaryWallWindow? origin,
+        Func<bool, Task> onNotificationsDecision)
     {
         if (!HasPendingWindowsStartInvitation || !(origin?.IsVisible ?? AppWindow.IsVisible) || _modal || !CanProcessExternalImport ||
             _windowClosing || ShutdownStarted || _persistenceAdmissionClosed) return;
 
-        WindowsStartImportResult? result = null;
+        FirstRunOnboardingOutcome? outcome = null;
+        var presented = false;
         try
         {
             if (!await BeginModalAsync(origin)) return;
+            presented = true;
             HasPendingWindowsStartInvitation = false;
             var dialog = new WindowsStartImportInvitation(DialogOwner, ImportWindowsStartAsync);
             ActiveDialog = dialog;
-            result = await dialog.ShowAsync();
+            outcome = await dialog.ShowAsync();
         }
         catch (Exception ex)
         {
             AppLog.Warn("WindowsStartImport", ex.Message);
-            result = new(ProductStrings.Get("WindowsStartImport.Failed"), Failed: true);
+            outcome = new(new(ProductStrings.Get("WindowsStartImport.Failed"), Failed: true), EnableNotifications: false);
         }
         finally { EndModal(); }
 
-        if (result is not null && !_windowClosing && !ShutdownStarted)
+        if (presented && !_windowClosing && !ShutdownStarted)
         {
-            ReportWallStatus(result.Message, origin, result.Failed ? FeedbackKind.Failure : FeedbackKind.Information);
+            try { await onNotificationsDecision(outcome?.EnableNotifications == true); }
+            catch (Exception ex) { AppLog.Warn("ToastNotifications", $"Onboarding notifications decision failed: {ex.Message}"); }
+
+            if (outcome?.ImportResult is { } importResult)
+                ReportWallStatus(importResult.Message, origin, importResult.Failed ? FeedbackKind.Failure : FeedbackKind.Information);
         }
     }
 

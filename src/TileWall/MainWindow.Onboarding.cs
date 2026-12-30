@@ -79,24 +79,24 @@ public sealed partial class MainWindow
             var gallery = await Task.Run(() => WelcomeWallGallerySource.Prepare(
                 new LocalFileStore(), _session.DataRoot, originals, token), token);
             RequireCurrentWelcomeSource(before, token);
-            var guideImage = await _images.PrepareMediaAsync(Path.Combine(AppContext.BaseDirectory,
-                "Assets", "WelcomeWall", "Links", WelcomeWallBuilder.GuideImageFileName), token);
-            RequireCurrentWelcomeSource(before, token);
-            var showcaseImage = await _images.PrepareMediaAsync(Path.Combine(AppContext.BaseDirectory,
-                "Assets", "WelcomeWall", "Links", WelcomeWallBuilder.ShowcaseImageFileName), token);
-            RequireCurrentWelcomeSource(before, token);
             var (currentTargets, _) = await Task.Run(() => ReadWelcomeTargets(token, applicationLinks), token);
             RequireCurrentWelcomeSource(before, token);
             if (!targets.Items.OrderBy(item => item.Key, StringComparer.Ordinal)
                     .SequenceEqual(currentTargets.Items.OrderBy(item => item.Key, StringComparer.Ordinal)))
                 throw new IOException("A welcome target changed during preparation.");
             string Text(string key) => ProductStrings.Get("Welcome." + key, before.Settings.LanguageMode);
-            var names = WelcomeWallBuilder.NativeTargetKeys.Append("Settings").ToDictionary(key => key, Text, StringComparer.Ordinal);
+            var names = WelcomeWallBuilder.NativeTargetKeys
+                .Concat(["Settings", "GroupInternet", "GroupSearch", "GroupToday", "PuzzleAlbum", WelcomeWallBuilder.WeatherKey])
+                .ToDictionary(key => key, Text, StringComparer.Ordinal);
+            names["GroupWindows"] = "Windows";
             if (applicationLinks.TryGetValue(WelcomeWallBuilder.TerminalKey, out var terminal))
-                names.Add(WelcomeWallBuilder.TerminalKey, terminal.Item.Name);
+                names[WelcomeWallBuilder.TerminalKey] = terminal.Item.Name;
+            if (applicationLinks.TryGetValue(WelcomeWallBuilder.WeatherKey, out var weather) &&
+                !string.IsNullOrWhiteSpace(weather.Item.Name))
+                names[WelcomeWallBuilder.WeatherKey] = weather.Item.Name;
             var text = new WelcomeWallText(names);
             var prepared = WelcomeWallBuilder.Prepare(before, targets, text, _session.DataRoot, _session.ManagedGalleryPath(gallery.Reference),
-                ViewportBudget(before.Settings), _metrics, gallery.Reference, guideImage.Reference, showcaseImage.Reference);
+                ViewportBudget(before.Settings), _metrics, gallery.Reference);
             if (prepared.Layout.Proposal is not { } proposal) return ViewportFailure(prepared.Layout);
             var nativeTargets = applicationLinks.Values.Select(link => link.Target).OfType<NativeShellTargetSnapshot>()
                 .ToDictionary(target => target.ParsingName, StringComparer.Ordinal);
@@ -128,7 +128,7 @@ public sealed partial class MainWindow
 
             Task<string?> CommitWelcomeAsync(WallProposal candidate, IReadOnlyList<EntryChange> entryChanges,
                 bool initializeRecentSeeds = false) =>
-                CommitProposalAsync(candidate, entryChanges, preparedMedia: [guideImage, showcaseImage],
+                CommitProposalAsync(candidate, entryChanges,
                     managedGalleries: [gallery], useWelcomeIconDefaults: true, initializeRecentSeeds: initializeRecentSeeds);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -193,10 +193,8 @@ public sealed partial class MainWindow
         // The same native Shell names as SystemFeatureCatalog preserve redirected Known Folders.
         foreach (var (key, parsingName) in new[]
         {
-            ("ThisPC", "shell:MyComputerFolder"), ("ControlPanel", "shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}"),
-            ("RecycleBin", "shell:RecycleBinFolder"), ("Network", "shell:NetworkPlacesFolder"),
-            ("Desktop", "shell:Desktop"), ("Downloads", "shell:Downloads"), ("Videos", "shell:My Video"),
-            ("Pictures", "shell:My Pictures"), ("Documents", "shell:Personal"), ("Music", "shell:My Music"),
+            ("ThisPC", "shell:MyComputerFolder"),
+            ("RecycleBin", "shell:RecycleBinFolder"),
         })
         {
             token.ThrowIfCancellationRequested();
@@ -205,13 +203,10 @@ public sealed partial class MainWindow
                 ? new(path) : new(item.ParsingName, identity.Key));
         }
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        foreach (var (key, name) in new[] { ("Calculator", "calc.exe"), ("Notepad", "notepad.exe"),
-            ("RegistryEditor", "regedit.exe") })
+        foreach (var (key, name) in new[] { ("Calculator", "calc.exe"), ("Notepad", "notepad.exe") })
         {
             token.ThrowIfCancellationRequested();
-            var path = key == "RegistryEditor"
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), name)
-                : Path.Combine(system, name);
+            var path = Path.Combine(system, name);
             if (!Path.IsPathFullyQualified(path) || !File.Exists(path))
                 throw new IOException("A required Windows application is unavailable: " + name);
             targets.Add(key, new(path));
@@ -221,6 +216,8 @@ public sealed partial class MainWindow
             "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", StringComparison.OrdinalIgnoreCase));
         var terminal = applications.FirstOrDefault(item => AppId(item).Equals(
             "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", StringComparison.OrdinalIgnoreCase));
+        var weather = applications.FirstOrDefault(item => AppId(item).Equals(
+            "Microsoft.BingWeather_8wekyb3d8bbwe!App", StringComparison.OrdinalIgnoreCase));
         var store = applications.FirstOrDefault(item => AppId(item).StartsWith("Microsoft.WindowsStore_", StringComparison.OrdinalIgnoreCase));
         var edge = applications.Where(item => AppId(item).Equals("MSEdge", StringComparison.OrdinalIgnoreCase) ||
                 AppId(item).StartsWith("MSEdge.UserData.", StringComparison.OrdinalIgnoreCase))
@@ -230,8 +227,9 @@ public sealed partial class MainWindow
         AddApplication("Edge", edge);
         if (calculator is not null) AddApplication("Calculator", calculator);
         if (terminal is not null) AddApplication(WelcomeWallBuilder.TerminalKey, terminal);
+        if (weather is not null) AddApplication(WelcomeWallBuilder.WeatherKey, weather);
         foreach (var url in WelcomeWallBuilder.WebsiteUrls.Concat(
-            [WelcomeWallBuilder.SettingsUrl, WelcomeWallBuilder.SearchUrl, WelcomeWallBuilder.ProjectUrl, WelcomeWallBuilder.DiscussionsUrl]))
+            [WelcomeWallBuilder.SettingsUrl, WelcomeWallBuilder.SearchUrl]))
         {
             token.ThrowIfCancellationRequested();
             if (!RegisteredUrlProtocols.IsSupported(url)) throw new IOException("A required URL protocol is unavailable: " + url);

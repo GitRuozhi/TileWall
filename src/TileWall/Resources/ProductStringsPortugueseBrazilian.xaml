@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Sistema</x:String>
   <x:String x:Key="Settings.Invocation">Mostrar o TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Este é um recurso experimental.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Este é um recurso experimental. O antivírus pode bloqueá-lo; não use se isso for uma preocupação.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Mostrar em todos os monitores</x:String>
   <x:String x:Key="Settings.KeyBehavior">Ações das teclas</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Chave</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Controla se este bloco exibe pontos vermelhos e resumos (ative primeiro "Conectar notificações do sistema" nas Configurações).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Este destino não foi reconhecido como compatível com notificações do Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Não compatível</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Pesquisa</x:String>
+    <x:String x:Key="Welcome.GroupToday">Hoje</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Álbum quebra-cabeça</x:String>
+    <x:String x:Key="Welcome.Weather">Clima</x:String>
+    <x:String x:Key="Onboarding.Title">Bem-vindo ao TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Escolha as opções iniciais:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Importar itens fixados no menu Iniciar do Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Conectar notificações do sistema</x:String>
+    <x:String x:Key="Onboarding.Confirm">Confirmar</x:String>
 </ResourceDictionary>

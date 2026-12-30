@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Hệ thống</x:String>
   <x:String x:Key="Settings.Invocation">Mở TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Đây là một tính năng thử nghiệm.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Đây là một tính năng thử nghiệm. Phần mềm diệt virus có thể chặn tính năng này; không nên dùng nếu bạn e ngại.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Hiện trên tất cả màn hình</x:String>
   <x:String x:Key="Settings.KeyBehavior">Hành vi phím</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Phím</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Điều khiển việc hiển thị thông báo trên ô này (cần bật "Kết nối thông báo hệ thống" trong Cài đặt trước).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Mục tiêu này không được nhận diện hỗ trợ thông báo hệ thống Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Không hỗ trợ</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Tìm kiếm</x:String>
+    <x:String x:Key="Welcome.GroupToday">Hôm nay</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Album ghép hình</x:String>
+    <x:String x:Key="Welcome.Weather">Thời tiết</x:String>
+    <x:String x:Key="Onboarding.Title">Chào mừng đến với TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Chọn các thiết lập ban đầu:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Nhập các mục đã ghim trong menu Start của Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Kết nối thông báo hệ thống</x:String>
+    <x:String x:Key="Onboarding.Confirm">Xác nhận</x:String>
 </ResourceDictionary>

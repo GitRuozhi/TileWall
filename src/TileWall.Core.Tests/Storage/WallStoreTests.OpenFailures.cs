@@ -1,5 +1,6 @@
 using System.Text;
 using TileWall.Core.Storage;
+using TileWall.Core.Tests.Fixtures;
 using Xunit;
 
 namespace TileWall.Core.Tests.Storage;
@@ -76,6 +77,68 @@ public sealed partial class WallStoreTests
         files.CreateDirectory(Path.GetDirectoryName(lockPath)!);
         files.WriteAllBytes(lockPath, []);
         files.ReparsePaths.Add(lockPath);
+
+        Assert.Equal(WallOpenBlockReason.UnsafePath, store.Open().BlockReason);
+        Assert.Equal(WallOpenStatus.RecoveryBlocked, store.InitializeFresh(Wall()).Status);
+        Assert.False(files.Exists(Path.Combine(root, "state.json")));
+    }
+
+    private static void EnsureDirectories(InMemoryFileStore files, string root, string directory)
+    {
+        var current = directory;
+        var chain = new Stack<string>();
+        while (!string.IsNullOrEmpty(current) && !string.Equals(current, root, StringComparison.Ordinal))
+        {
+            chain.Push(current);
+            current = Path.GetDirectoryName(current);
+        }
+        while (chain.Count > 0) files.CreateDirectory(chain.Pop());
+    }
+
+    [Fact]
+    public void StagedStartInterceptionDllAllowsFreshWallInitialization()
+    {
+        var (store, files, _, root) = Harness();
+        var runtime = Path.Combine(root, "Runtime");
+        var stagedDll = Path.Combine(runtime, "StartInterception", "0123456789abcdef", "TileWall.StartInterception.dll");
+        var emptyHashDir = Path.Combine(runtime, "StartInterception", "fedcba9876543210");
+        EnsureDirectories(files, root, Path.GetDirectoryName(stagedDll)!);
+        EnsureDirectories(files, root, emptyHashDir);
+        files.WriteAllBytes(stagedDll, [0x4D, 0x5A]);
+
+        Assert.Equal(WallOpenStatus.Fresh, store.Open().Status);
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(Wall()).Status);
+        Assert.Equal(WallOpenStatus.Loaded, store.Open().Status);
+    }
+
+    [Theory]
+    [InlineData("StartInterception/TileWall.StartInterception.dll")]
+    [InlineData("StartInterception/0123456789ABCDEF/TileWall.StartInterception.dll")]
+    [InlineData("StartInterception/not-a-hash/TileWall.StartInterception.dll")]
+    [InlineData("StartInterception/0123456789abcdef/other.dll")]
+    [InlineData("StartInterception/0123456789abcdef/nested/TileWall.StartInterception.dll")]
+    public void InvalidStartInterceptionRuntimeResidueBlocksInitialization(string relativePath)
+    {
+        var (store, files, _, root) = Harness();
+        var runtime = Path.Combine(root, "Runtime");
+        var residue = Path.Combine(runtime, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        EnsureDirectories(files, root, Path.GetDirectoryName(residue)!);
+        files.WriteAllBytes(residue, [0x4D, 0x5A]);
+        var before = files.SnapshotFiles();
+
+        Assert.Equal(WallOpenBlockReason.UnattributedFiles, store.Open().BlockReason);
+        Assert.Equal(WallOpenStatus.RecoveryBlocked, store.InitializeFresh(Wall()).Status);
+        AssertSameFileBytes(before, files.SnapshotFiles());
+    }
+
+    [Fact]
+    public void ReparseStagedStartInterceptionBlocksInitialization()
+    {
+        var (store, files, _, root) = Harness();
+        var stagedDll = Path.Combine(root, "Runtime", "StartInterception", "0123456789abcdef", "TileWall.StartInterception.dll");
+        EnsureDirectories(files, root, Path.GetDirectoryName(stagedDll)!);
+        files.WriteAllBytes(stagedDll, [0x4D, 0x5A]);
+        files.ReparsePaths.Add(stagedDll);
 
         Assert.Equal(WallOpenBlockReason.UnsafePath, store.Open().BlockReason);
         Assert.Equal(WallOpenStatus.RecoveryBlocked, store.InitializeFresh(Wall()).Status);

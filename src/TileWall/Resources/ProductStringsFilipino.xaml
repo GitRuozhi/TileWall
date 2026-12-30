@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Sistema</x:String>
   <x:String x:Key="Settings.Invocation">Pagbukas ng TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Ito ay isang eksperimental na tampok.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Ito ay isang eksperimental na tampok. Maaaring harangan ito ng antivirus; huwag gamitin kung nag-aalala ka.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Ipakita sa lahat ng display</x:String>
   <x:String x:Key="Settings.KeyBehavior">Gawain ng mga key</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Key</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Kontrolin kung magpapakita ang tile na ito ng notification (i-on muna ang "Ikonekta ang mga notification ng system" sa Mga Setting).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Hindi nakilala ang target na ito bilang sumusuporta sa mga notification ng Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Hindi suportado</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Hanapin</x:String>
+    <x:String x:Key="Welcome.GroupToday">Ngayon</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Puzzle Album</x:String>
+    <x:String x:Key="Welcome.Weather">Panahon</x:String>
+    <x:String x:Key="Onboarding.Title">Maligayang pagdating sa TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Piliin ang iyong mga paunang setting:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">I-import ang mga naka-pin na item sa Windows Start</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Ikonekta ang mga notification ng system</x:String>
+    <x:String x:Key="Onboarding.Confirm">Kumpirmahin</x:String>
 </ResourceDictionary>

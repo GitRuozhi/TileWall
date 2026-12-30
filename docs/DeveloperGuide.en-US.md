@@ -15,7 +15,7 @@ This guide helps developers build the public source, follow a user action throug
 
 TileWall officially supports Windows 10 22H2, build 19045, and Windows 11, with native x64 and ARM64 builds. The technical installation minimum allows attempts on older Windows 10 versions, whose compatibility is unconfirmed. Build and package checks cover only part of platform validation. Native ARM64 execution and installation have yet to be tested on hardware.
 
-Users can install from the [Microsoft Store](https://apps.microsoft.com/store/detail/9NZZN35FDB0C) or download a portable ZIP or EXE installer from Releases. ZIP and EXE distributions include the required .NET and Windows App SDK runtimes. EXE installation, updates, and uninstallation require administrator privileges, while the app runs with ordinary user privileges. The Store signs its MSIX distribution. Locally generated unsigned MSIX packages require a separate signing and deployment setup.
+Users can install from the [Microsoft Store](https://apps.microsoft.com/store/detail/9NZZN35FDB0C) or download a portable 7z archive or EXE installer from Releases. The portable 7z distribution includes the required .NET and Windows App SDK runtimes; the EXE installer reuses compatible system .NET and Windows App Runtime installations (downloading missing runtimes automatically). EXE installation, updates, and uninstallation require administrator privileges, while the app runs with ordinary user privileges. The Store signs its MSIX distribution. Locally generated unsigned MSIX packages require a separate signing and deployment setup.
 
 All three distributions share `%LOCALAPPDATA%\TileWall` and single-instance ownership for the current Windows user. Development builds use the same data directory. The first run creates a welcome wall. Existing data roots, including walls the user has emptied, retain their contents without being seeded again. Exit any running TileWall instance before development validation so that builds from different sources use the data in turn.
 
@@ -52,7 +52,7 @@ It restores and compiles the app and Core into a self-contained, unpackaged deve
 .\artifacts\Release\TileWall\TileWall.exe
 ```
 
-Official ZIP, EXE installer, and Store packages use the maintainer's release tooling and installer configuration, which are maintained in the private repository. For unpackaged development validation, use the direct EXE launch above. The automatic package-identity flow in `dotnet run` exercises a different startup path.
+Official portable 7z, EXE installer, and Store packages use the maintainer's release tooling and installer configuration, which are maintained in the private repository. For unpackaged development validation, use the direct EXE launch above. The automatic package-identity flow in `dotnet run` exercises a different startup path.
 
 For ARM64 cross-compilation, change the RID to `win-arm64`, `Platform` to `ARM64`, and the output directory to `artifacts/.build/arm64-publish`. Keep the x64 output available for everyday use on the x64 host. Native build scripts use `-Architecture arm64` for the same target and default to x64. Both architectures share the production identity, data root, and single-instance ownership. Run ARM64 output on a matching system.
 

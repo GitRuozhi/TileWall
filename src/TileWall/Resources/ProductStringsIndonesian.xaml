@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Sistem</x:String>
   <x:String x:Key="Settings.Invocation">Tampilkan TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Ini adalah fitur eksperimental.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Ini adalah fitur eksperimental. Perangkat lunak antivirus mungkin memblokirnya; jangan gunakan jika Anda keberatan.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Tampilkan pada semua layar</x:String>
   <x:String x:Key="Settings.KeyBehavior">Perilaku tombol</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Tombol</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Mengontrol apakah ubin ini menampilkan notifikasi (aktifkan "Hubungkan notifikasi sistem" di Pengaturan terlebih dahulu).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Target ini tidak dikenali mendukung notifikasi sistem Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Tidak didukung</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Cari</x:String>
+    <x:String x:Key="Welcome.GroupToday">Hari Ini</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Album Puzzle</x:String>
+    <x:String x:Key="Welcome.Weather">Cuaca</x:String>
+    <x:String x:Key="Onboarding.Title">Selamat datang di TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Pilih pengaturan awal Anda:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Impor item yang disematkan ke menu Start Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Hubungkan notifikasi sistem</x:String>
+    <x:String x:Key="Onboarding.Confirm">Konfirmasi</x:String>
 </ResourceDictionary>

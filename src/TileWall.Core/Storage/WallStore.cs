@@ -1593,7 +1593,7 @@ public sealed partial class WallStore
             _paths.GuardTree(directory);
             if (directory.Equals(_paths.Under("Runtime"), StringComparison.Ordinal))
             {
-                if (!ContainsOnlyIdleTaskbarLocks(directory)) return true;
+                if (!ContainsOnlyAllowedRuntimeEntries(directory)) return true;
                 continue;
             }
             if (!new[] { _paths.Objects, _paths.Staging, _paths.MediaRoot, _paths.Snapshots, _paths.Sources, _paths.Under("Recovery"),
@@ -1603,26 +1603,58 @@ public sealed partial class WallStore
         return _files.ListFiles(_paths.Root).Count > 0;
     }
 
-    private bool ContainsOnlyIdleTaskbarLocks(string runtimeDirectory)
+    private bool ContainsOnlyAllowedRuntimeEntries(string runtimeDirectory)
     {
         const string sessionPrefix = "Taskbar-";
+        const string startInterceptionDirectoryName = "StartInterception";
         if (_files.ListFiles(runtimeDirectory).Count > 0) return false;
-        foreach (var sessionDirectory in _files.ListDirectories(runtimeDirectory))
+        foreach (var childDirectory in _files.ListDirectories(runtimeDirectory))
         {
-            var name = Path.GetFileName(sessionDirectory);
+            var name = Path.GetFileName(childDirectory);
+            if (name == startInterceptionDirectoryName)
+            {
+                if (!ContainsOnlyStagedStartInterception(childDirectory)) return false;
+                continue;
+            }
             if (!name.StartsWith(sessionPrefix, StringComparison.Ordinal) ||
                 !int.TryParse(name.AsSpan(sessionPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var sessionId) ||
                 name != sessionPrefix + sessionId.ToString(CultureInfo.InvariantCulture))
                 return false;
 
             // Recovery uses an exclusive read/write handle on this file before accessing its records.
-            var lockPath = Path.Combine(sessionDirectory, "taskbar-recovery.lock");
+            var lockPath = Path.Combine(childDirectory, "taskbar-recovery.lock");
             using var idleLock = _files.Exists(lockPath) ? _files.OpenReadProtected(lockPath) : null;
             if (idleLock is not null && idleLock.Length != 0) return false;
-            if (_files.ListDirectories(sessionDirectory).Count > 0) return false;
-            var files = _files.ListFiles(sessionDirectory);
+            if (_files.ListDirectories(childDirectory).Count > 0) return false;
+            var files = _files.ListFiles(childDirectory);
             if (idleLock is null ? files.Count != 0 : files.Count != 1 || files[0] != lockPath) return false;
         }
+        return true;
+    }
+
+    private bool ContainsOnlyStagedStartInterception(string startInterceptionDirectory)
+    {
+        const string componentFileName = "TileWall.StartInterception.dll";
+        if (_files.ListFiles(startInterceptionDirectory).Count > 0) return false;
+        foreach (var versionDirectory in _files.ListDirectories(startInterceptionDirectory))
+        {
+            var name = Path.GetFileName(versionDirectory);
+            if (!IsCanonicalHex16(name)) return false;
+            if (_files.ListDirectories(versionDirectory).Count > 0) return false;
+            var files = _files.ListFiles(versionDirectory);
+            var expected = Path.Combine(versionDirectory, componentFileName);
+            if (files.Count > 1 || (files.Count == 1 && !string.Equals(files[0], expected, StringComparison.Ordinal)))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsCanonicalHex16(string value)
+    {
+        if (value.Length != 16) return false;
+        foreach (var ch in value)
+            if (ch is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+                return false;
         return true;
     }
 

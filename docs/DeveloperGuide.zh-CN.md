@@ -15,7 +15,7 @@ TileWall 是一款可编辑的图片磁贴启动墙：把程序、文件夹、�
 
 正式支持Windows 10 22H2（build 19045）和Windows 11，提供x64与ARM64原生构建。工程保留更低的技术安装门槛，允许较旧Windows 10尝试运行，但不承诺兼容。构建与包检查不代表所有系统和架构均已实机验证；ARM64原生运行及安装实测尚未覆盖。
 
-用户可从 [Microsoft Store](https://apps.microsoft.com/store/detail/9NZZN35FDB0C) 安装，或从 Releases 取得便携 ZIP、EXE 安装器。ZIP 和 EXE 包含所需的 .NET 与 Windows App SDK 运行时；EXE 安装、更新和卸载需要管理员权限，应用日常以普通权限运行。商店交付的 MSIX 由商店签名，本地生成的未签名 MSIX 不能直接作为普通安装包使用。
+用户可从 [Microsoft Store](https://apps.microsoft.com/store/detail/9NZZN35FDB0C) 安装，或从 Releases 取得便携 7z、EXE 安装器。便携 7z 包含所需的 .NET 与 Windows App SDK 运行时；EXE 安装器复用系统兼容的 .NET 与 Windows App Runtime（缺失时自动联网补装），安装、更新和卸载需要管理员权限，应用日常以普通权限运行。商店交付的 MSIX 由商店签名，本地生成的未签名 MSIX 不能直接作为普通安装包使用。
 
 同一 Windows 用户的三种分发方式共用 `%LOCALAPPDATA%\TileWall` 数据及单实例。开发构建也使用该目录；程序目录不是个人数据目录。首次运行会建立欢迎墙，已有数据根和用户后来清空的墙不会再次自动播种。开发验证前先退出已运行的 TileWall，避免不同来源的程序竞争同一份数据。
 
@@ -52,7 +52,7 @@ dotnet publish src/TileWall/TileWall.csproj -c Release -r win-x64 --self-contain
 .\artifacts\Release\TileWall\TileWall.exe
 ```
 
-这是普通开发构建，不生成官方 ZIP、EXE 安装器或商店提交包。公开仓不包含维护者的完整发行包装脚本和安装器配置；运行、编译与安装／签名是不同步骤。不要用 `dotnet run` 的自动包身份流程代替这里的直接 EXE 启动来核验非打包行为。
+这是普通开发构建，不生成官方便携 7z、EXE 安装器或商店提交包。公开仓不包含维护者的完整发行包装脚本和安装器配置；运行、编译与安装／签名是不同步骤。不要用 `dotnet run` 的自动包身份流程代替这里的直接 EXE 启动来核验非打包行为。
 
 ARM64交叉构建将上面的RID改为 `win-arm64`、Platform改为 `ARM64`，输出改到 `artifacts/.build/arm64-publish`，保留x64日常运行目录；不要在x64主机启动交叉输出。原生脚本的 `-Architecture arm64` 选择相同目标，默认仍为x64。两架构共用正式身份、数据根和单实例。
 

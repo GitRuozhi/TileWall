@@ -196,17 +196,146 @@ bool IsExpectedExplorer(HANDLE process)
         CompareStringOrdinal(actual, -1, expected, -1, TRUE) == CSTR_EQUAL;
 }
 
+bool QueryProcessImagePath(HANDLE process, std::vector<wchar_t>& path)
+{
+    for (DWORD capacity = MAX_PATH; capacity <= 32768; capacity *= 2) {
+        try { path.assign(capacity, L'\0'); }
+        catch (const std::bad_alloc&) { return false; }
+        DWORD length = capacity;
+        if (QueryFullProcessImageNameW(process, 0, path.data(), &length)) {
+            path.resize(static_cast<size_t>(length) + 1);
+            return length > 0;
+        }
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            return false;
+    }
+    return false;
+}
+
+bool QueryModuleImagePath(HMODULE module, std::vector<wchar_t>& path)
+{
+    for (DWORD capacity = MAX_PATH; capacity <= 32768; capacity *= 2) {
+        try { path.assign(capacity, L'\0'); }
+        catch (const std::bad_alloc&) { return false; }
+        const DWORD length = GetModuleFileNameW(module, path.data(), capacity);
+        if (!length)
+            return false;
+        if (length < capacity) {
+            path.resize(static_cast<size_t>(length) + 1);
+            return true;
+        }
+        if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            return false;
+    }
+    return false;
+}
+
+bool HasLeafName(const wchar_t* path, const wchar_t* expectedLeaf, const wchar_t*& leafSeparator)
+{
+    leafSeparator = wcsrchr(path, L'\\');
+    return leafSeparator && CompareStringOrdinal(leafSeparator + 1, -1, expectedLeaf, -1, TRUE) == CSTR_EQUAL;
+}
+
+struct ScopedFileHandle {
+    HANDLE value = INVALID_HANDLE_VALUE;
+    ~ScopedFileHandle()
+    {
+        if (value != INVALID_HANDLE_VALUE)
+            CloseHandle(value);
+    }
+    ScopedFileHandle(const ScopedFileHandle&) = delete;
+    ScopedFileHandle& operator=(const ScopedFileHandle&) = delete;
+    ScopedFileHandle() = default;
+    explicit ScopedFileHandle(HANDLE handle) : value(handle) {}
+};
+
+bool ReadExactChunk(HANDLE file, BYTE* buffer, DWORD requested, DWORD& actual)
+{
+    actual = 0;
+    while (actual < requested) {
+        DWORD chunk = 0;
+        if (!ReadFile(file, buffer + actual, requested - actual, &chunk, nullptr))
+            return false;
+        if (chunk == 0)
+            break;
+        actual += chunk;
+    }
+    return true;
+}
+
+bool FilesHaveIdenticalContent(const wchar_t* leftPath, const wchar_t* rightPath)
+{
+    constexpr LONGLONG MaxModuleBytes = 16LL * 1024 * 1024;
+    constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_DELETE;
+    constexpr DWORD flags = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN;
+    // Do not pass FILE_FLAG_OPEN_REPARSE_POINT so packaged WindowsApps images open transparently.
+    const ScopedFileHandle left(CreateFileW(leftPath, GENERIC_READ, share, nullptr, OPEN_EXISTING, flags, nullptr));
+    const ScopedFileHandle right(CreateFileW(rightPath, GENERIC_READ, share, nullptr, OPEN_EXISTING, flags, nullptr));
+    if (left.value == INVALID_HANDLE_VALUE || right.value == INVALID_HANDLE_VALUE)
+        return false;
+    if (GetFileType(left.value) != FILE_TYPE_DISK || GetFileType(right.value) != FILE_TYPE_DISK)
+        return false;
+
+    BY_HANDLE_FILE_INFORMATION leftInfo{};
+    BY_HANDLE_FILE_INFORMATION rightInfo{};
+    if (GetFileInformationByHandle(left.value, &leftInfo) && GetFileInformationByHandle(right.value, &rightInfo) &&
+        leftInfo.dwVolumeSerialNumber == rightInfo.dwVolumeSerialNumber &&
+        leftInfo.nFileIndexHigh == rightInfo.nFileIndexHigh &&
+        leftInfo.nFileIndexLow == rightInfo.nFileIndexLow)
+        return true;
+
+    LARGE_INTEGER leftSize{};
+    LARGE_INTEGER rightSize{};
+    if (!GetFileSizeEx(left.value, &leftSize) || !GetFileSizeEx(right.value, &rightSize) ||
+        leftSize.QuadPart <= 0 || leftSize.QuadPart > MaxModuleBytes || leftSize.QuadPart != rightSize.QuadPart)
+        return false;
+
+    BYTE leftBuffer[8192];
+    BYTE rightBuffer[8192];
+    LONGLONG remaining = leftSize.QuadPart;
+    while (remaining > 0) {
+        const DWORD toRead = remaining > static_cast<LONGLONG>(sizeof(leftBuffer))
+            ? static_cast<DWORD>(sizeof(leftBuffer))
+            : static_cast<DWORD>(remaining);
+        DWORD leftRead = 0;
+        DWORD rightRead = 0;
+        if (!ReadExactChunk(left.value, leftBuffer, toRead, leftRead) ||
+            !ReadExactChunk(right.value, rightBuffer, toRead, rightRead) ||
+            leftRead != toRead || rightRead != toRead ||
+            std::memcmp(leftBuffer, rightBuffer, toRead) != 0)
+            return false;
+        remaining -= toRead;
+    }
+    // Verify neither stream grew past the measured size.
+    BYTE extra = 0;
+    DWORD extraRead = 0;
+    return ReadFile(left.value, &extra, 1, &extraRead, nullptr) && extraRead == 0 &&
+        ReadFile(right.value, &extra, 1, &extraRead, nullptr) && extraRead == 0;
+}
+
 bool IsExpectedOwner(HANDLE process)
 {
-    wchar_t modulePath[MAX_PATH];
-    wchar_t expected[MAX_PATH];
-    const DWORD size = GetModuleFileNameW(g_module, modulePath, ARRAYSIZE(modulePath));
-    if (!size || size >= ARRAYSIZE(modulePath) || !ImagePath(process, expected))
+    constexpr wchar_t ComponentName[] = L"TileWall.StartInterception.dll";
+    std::vector<wchar_t> modulePath;
+    std::vector<wchar_t> ownerPath;
+    const wchar_t* moduleSeparator = nullptr;
+    const wchar_t* ownerSeparator = nullptr;
+    if (!QueryModuleImagePath(g_module, modulePath) ||
+        !HasLeafName(modulePath.data(), ComponentName, moduleSeparator) ||
+        !QueryProcessImagePath(process, ownerPath) ||
+        !HasLeafName(ownerPath.data(), L"TileWall.exe", ownerSeparator))
         return false;
-    wchar_t* name = wcsrchr(modulePath, L'\\');
-    return name && SUCCEEDED(StringCchCopyW(name + 1,
-        ARRAYSIZE(modulePath) - static_cast<size_t>(name + 1 - modulePath), L"TileWall.exe")) &&
-        CompareStringOrdinal(modulePath, -1, expected, -1, TRUE) == CSTR_EQUAL;
+
+    const size_t directoryLength = static_cast<size_t>(ownerSeparator - ownerPath.data()) + 1;
+    std::vector<wchar_t> expectedModulePath;
+    try {
+        expectedModulePath.resize(directoryLength + ARRAYSIZE(ComponentName));
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    std::wmemcpy(expectedModulePath.data(), ownerPath.data(), directoryLength);
+    std::wmemcpy(expectedModulePath.data() + directoryLength, ComponentName, ARRAYSIZE(ComponentName));
+    return FilesHaveIdenticalContent(expectedModulePath.data(), modulePath.data());
 }
 
 ShowStartView FindVerifiedTarget(const BYTE* base)

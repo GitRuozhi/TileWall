@@ -91,8 +91,8 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         };
         _startReplacement.Faulted += failure => QueueStartReplacementFault(failure);
         _taskbarStartReplacement.Faulted += failure => QueueStartReplacementFault(failure, taskbar: true);
-        _systemStartInterception = new SystemStartMenuInterception(_window.DispatcherQueue, AcceptSystemStartRequest,
-            OnInterceptedExplorerExited);
+        _systemStartInterception = new SystemStartMenuInterception(_window.DispatcherQueue, scope.DataRoot,
+            AcceptSystemStartRequest, OnInterceptedExplorerExited);
         _show = new WallShowMachine(WallShowState.Hidden, this);
         _exit = new ExitCoordinator(this);
         _window.HideRequested += () => Request(WallShowTrigger.Hide);
@@ -321,27 +321,17 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
         }
     }
 
-    private void QueueWindowsStartInvitation()
-    {
-        bool CanOffer() => _started && !_exitPending && !_tearingDown && _displaySummonRequest is null &&
-            _show.State == WallShowState.Visible && HasVisibleDisplay &&
-            _window.HasPendingWindowsStartInvitation && !_window.ModalActive;
-        if (!CanOffer()) return;
-        _notificationPromptTimer.Stop();
-        _window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (CanOffer()) _ = _window.OfferWindowsStartImportAsync(_window.VisibleSecondaryWall(_requestedDisplay));
-        });
-    }
+    private void QueueWindowsStartInvitation() => ScheduleSystemNotificationsPrompt();
 
-    private bool CanOfferSystemNotificationsPrompt() =>
+    private bool CanOfferOnboardingPrompt() =>
         _started && !_exitPending && !_tearingDown && _displaySummonRequest is null &&
         _show.State == WallShowState.Visible && HasVisibleDisplay &&
-        _window.HasPendingSystemNotificationsPrompt && !_window.ModalActive && _window.CanProcessExternalImport;
+        !_window.ModalActive && _window.CanProcessExternalImport &&
+        (_window.HasPendingWindowsStartInvitation || _window.HasPendingSystemNotificationsPrompt);
 
     private void ScheduleSystemNotificationsPrompt()
     {
-        if (!CanOfferSystemNotificationsPrompt())
+        if (!CanOfferOnboardingPrompt())
         {
             _notificationPromptTimer.Stop();
             return;
@@ -352,18 +342,23 @@ internal sealed partial class WallApplicationLifetime : IWallShowHost, IExitHost
 
     private void TryOfferSystemNotificationsPrompt()
     {
-        if (!CanOfferSystemNotificationsPrompt()) return;
-        _ = _window.OfferSystemNotificationsPromptAsync(
-            _window.VisibleSecondaryWall(_requestedDisplay),
-            async accepted =>
+        if (!CanOfferOnboardingPrompt()) return;
+        var origin = _window.VisibleSecondaryWall(_requestedDisplay);
+        Task ApplyNotificationsDecisionAsync(bool accepted)
+        {
+            var next = _window.Settings with
             {
-                var next = _window.Settings with
-                {
-                    SystemNotificationsEnabled = accepted,
-                    SystemNotificationPromptDismissed = true,
-                };
-                await ApplySettingsAsync(next, restoreDefaults: false, preparedBackground: null);
-            });
+                SystemNotificationsEnabled = accepted,
+                SystemNotificationPromptDismissed = true,
+            };
+            return ApplySettingsAsync(next, restoreDefaults: false, preparedBackground: null);
+        }
+        if (_window.HasPendingWindowsStartInvitation)
+        {
+            _ = _window.OfferWindowsStartImportAsync(origin, ApplyNotificationsDecisionAsync);
+            return;
+        }
+        _ = _window.OfferSystemNotificationsPromptAsync(origin, ApplyNotificationsDecisionAsync);
     }
 
     private bool ReceiveAdd(ExplorerAddMessage message) => ReceiveAdd(message, null);

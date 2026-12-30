@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">시스템</x:String>
   <x:String x:Key="Settings.Invocation">TileWall 표시</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">실험적 기능입니다.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">실험적 기능입니다. 백신 프로그램에 의해 차단될 수 있으므로 우려되면 사용하지 마세요.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">모든 디스플레이에 표시</x:String>
   <x:String x:Key="Settings.KeyBehavior">키 동작</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">키</x:String>
@@ -1235,4 +1236,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">이 타일에 알림 배지와 메시지 요약을 표시할지 제어합니다(먼저 설정에서 "시스템 알림 연결"을 켜세요).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">이 대상은 Windows 시스템 알림을 지원하는 앱으로 인식되지 않았습니다.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">알림 미지원</x:String>
+    <x:String x:Key="Welcome.GroupInternet">인터넷</x:String>
+    <x:String x:Key="Welcome.GroupSearch">검색</x:String>
+    <x:String x:Key="Welcome.GroupToday">오늘</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">퍼즐 앨범</x:String>
+    <x:String x:Key="Welcome.Weather">날씨</x:String>
+    <x:String x:Key="Onboarding.Title">TileWall에 오신 것을 환영합니다</x:String>
+    <x:String x:Key="Onboarding.Body">초기 설정을 선택하세요:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Windows 시작 화면에 고정된 항목 가져오기</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">시스템 알림 연결</x:String>
+    <x:String x:Key="Onboarding.Confirm">확인</x:String>
 </ResourceDictionary>

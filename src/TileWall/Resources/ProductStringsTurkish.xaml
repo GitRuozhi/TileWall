@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Sistem</x:String>
   <x:String x:Key="Settings.Invocation">TileWall'u göster</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Bu deneysel bir özellik.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Bu deneysel bir özellik. Antivirüs yazılımları engelleyebilir; endişeleniyorsanız kullanmayın.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Tüm ekranlarda göster</x:String>
   <x:String x:Key="Settings.KeyBehavior">Tuş davranışları</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Tuş</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Bu kutucukta bildirimlerin gösterilmesini kontrol eder (önce Ayarlar’da "Sistem bildirimlerini bağla" seçeneğini açın).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Bu hedef Windows sistem bildirimlerini destekleyen bir uygulama olarak tanınmadı.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Desteklenmiyor</x:String>
+    <x:String x:Key="Welcome.GroupInternet">İnternet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Arama</x:String>
+    <x:String x:Key="Welcome.GroupToday">Bugün</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Yapboz Albümü</x:String>
+    <x:String x:Key="Welcome.Weather">Hava Durumu</x:String>
+    <x:String x:Key="Onboarding.Title">TileWall’a Hoş Geldiniz</x:String>
+    <x:String x:Key="Onboarding.Body">Başlangıç seçeneklerinizi belirleyin:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Windows Başlat menüsüne sabitlenen öğeleri içe aktar</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Sistem bildirimlerini bağla</x:String>
+    <x:String x:Key="Onboarding.Confirm">Onayla</x:String>
 </ResourceDictionary>

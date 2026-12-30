@@ -46,16 +46,34 @@ internal static class RuntimeDataReset
         paths.Guard(directory);
         foreach (var file in Directory.EnumerateFiles(directory))
         {
-            paths.Guard(file);
-            File.Delete(file);
+            DeleteWithRetry(paths, file, File.Delete);
         }
 
         paths.Guard(directory);
         foreach (var child in Directory.EnumerateDirectories(directory))
             DeleteTree(paths, child);
 
-        paths.Guard(directory);
-        Directory.Delete(directory);
+        DeleteWithRetry(paths, directory, Directory.Delete);
+    }
+
+    private static void DeleteWithRetry(WallStoragePaths paths, string path, Action<string> delete)
+    {
+        // Explorer's FreeLibraryAndExitThread runs right after signaling Released;
+        // brief retry covers the final module-unmap window on staged runtime DLLs.
+        const int maxAttempts = 15;
+        for (var attempt = 1; ; attempt++)
+        {
+            paths.Guard(path);
+            try
+            {
+                delete(path);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     public static void ReportFailure(string key, string detail) =>

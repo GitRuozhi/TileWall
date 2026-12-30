@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">ระบบ</x:String>
   <x:String x:Key="Settings.Invocation">การเรียกใช้</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">นี่เป็นฟีเจอร์ทดลอง</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">นี่เป็นฟีเจอร์ทดลอง ซอฟต์แวร์ป้องกันไวรัสอาจบล็อกการทำงานนี้ หากกังวลไม่ควรใช้งาน</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">แสดงบนทุกจอ</x:String>
   <x:String x:Key="Settings.KeyBehavior">การทำงานของปุ่ม</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">ปุ่ม</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">ควบคุมว่าไทล์นี้จะแสดงการแจ้งเตือนหรือไม่ (ต้องเปิด "เชื่อมต่อการแจ้งเตือนระบบ" ในการตั้งค่าก่อน)</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">ไม่พบว่าเป้าหมายนี้รองรับการแจ้งเตือนระบบของ Windows</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">ไม่รองรับการแจ้งเตือน</x:String>
+    <x:String x:Key="Welcome.GroupInternet">อินเทอร์เน็ต</x:String>
+    <x:String x:Key="Welcome.GroupSearch">ค้นหา</x:String>
+    <x:String x:Key="Welcome.GroupToday">วันนี้</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">อัลบั้มจิ๊กซอว์</x:String>
+    <x:String x:Key="Welcome.Weather">สภาพอากาศ</x:String>
+    <x:String x:Key="Onboarding.Title">ยินดีต้อนรับสู่ TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">เลือกการตั้งค่าเริ่มต้น:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">นำเข้ารายการที่ปักหมุดไว้บนเมนูเริ่มของ Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">เชื่อมต่อการแจ้งเตือนของระบบ</x:String>
+    <x:String x:Key="Onboarding.Confirm">ยืนยัน</x:String>
 </ResourceDictionary>

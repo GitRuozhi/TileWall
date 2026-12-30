@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">システム</x:String>
   <x:String x:Key="Settings.Invocation">TileWall を表示</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">これは試験的な機能です。</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">これは試験的な機能です。ウイルス対策ソフトにブロックされる可能性があるため、気になる場合は使用しないでください。</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">すべてのディスプレイに表示</x:String>
   <x:String x:Key="Settings.KeyBehavior">キーの動作</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">キー</x:String>
@@ -1235,4 +1236,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">このタイルに通知バッジとメッセージサマリーを表示するかを制御します（設定で「システム通知を連携」を先に有効にしてください）。</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">このターゲットは Windows システム通知に対応していないと認識されました。</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">通知非対応</x:String>
+    <x:String x:Key="Welcome.GroupInternet">インターネット</x:String>
+    <x:String x:Key="Welcome.GroupSearch">検索</x:String>
+    <x:String x:Key="Welcome.GroupToday">今日</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">パズルアルバム</x:String>
+    <x:String x:Key="Welcome.Weather">天気</x:String>
+    <x:String x:Key="Onboarding.Title">TileWall へようこそ</x:String>
+    <x:String x:Key="Onboarding.Body">初期設定を選択してください：</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Windows スタート画面にピン留めされた項目をインポート</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">システム通知を連携する</x:String>
+    <x:String x:Key="Onboarding.Confirm">OK</x:String>
 </ResourceDictionary>

@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">System</x:String>
   <x:String x:Key="Settings.Invocation">Wywoływanie</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Jest to funkcja eksperymentalna.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Jest to funkcja eksperymentalna. Program antywirusowy może ją zablokować; nie używaj jej, jeśli budzi to obawy.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Pokaż na wszystkich ekranach</x:String>
   <x:String x:Key="Settings.KeyBehavior">Działania klawiszy</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Klawisz</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Określa, czy ten kafelek wyświetla powiadomienia (najpierw włącz „Połącz powiadomienia systemowe” w Ustawieniach).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Ten cel nie został rozpoznany jako obsługujący powiadomienia systemu Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Nieobsługiwane</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Szukaj</x:String>
+    <x:String x:Key="Welcome.GroupToday">Dzisiaj</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Album puzzli</x:String>
+    <x:String x:Key="Welcome.Weather">Pogoda</x:String>
+    <x:String x:Key="Onboarding.Title">Witamy w TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Wybierz ustawienia początkowe:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Importuj elementy przypięte do menu Start systemu Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Połącz powiadomienia systemowe</x:String>
+    <x:String x:Key="Onboarding.Confirm">Potwierdź</x:String>
 </ResourceDictionary>

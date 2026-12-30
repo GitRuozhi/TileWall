@@ -683,8 +683,8 @@ internal sealed class SettingsDialog : IWallDialogSession
         AutomationProperties.SetHelpText(_initialize, initializeHelp);
         _retryStart.Content = ProductStrings.Get("Settings.StartReplacementRetry");
         _retryTaskbarStart.Content = ProductStrings.Get("Settings.StartReplacementRetry");
-        _keyboardExperimental.Text = _taskbarExperimental.Text = _systemStartMenuExperimental.Text =
-            ProductStrings.Get("Settings.ExperimentalFeature");
+        _keyboardExperimental.Text = _taskbarExperimental.Text = ProductStrings.Get("Settings.ExperimentalFeature");
+        _systemStartMenuExperimental.Text = ProductStrings.Get("Settings.SystemStartMenuExperimentalFeature");
         _keyBehaviorKeyHeader.Text = ProductStrings.Get("Settings.KeyBehaviorKey");
         _keyBehaviorActionHeader.Text = ProductStrings.Get("Settings.KeyBehaviorAction");
         AutomationProperties.SetName(_transparency, ProductStrings.Get("Settings.Transparency"));

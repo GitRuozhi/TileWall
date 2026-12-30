@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Système</x:String>
   <x:String x:Key="Settings.Invocation">Afficher TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Cette fonctionnalité est expérimentale.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Cette fonctionnalité est expérimentale. Un antivirus peut la bloquer ; ne l'utilisez pas si cela vous préoccupe.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Afficher sur tous les écrans</x:String>
   <x:String x:Key="Settings.KeyBehavior">Actions des touches</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Touche</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Contrôle l’affichage des pastilles et résumés sur cette vignette (activez d’abord « Connecter les notifications système » dans les paramètres).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Cette cible n’est pas reconnue comme prenant en charge les notifications Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Non pris en charge</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Recherche</x:String>
+    <x:String x:Key="Welcome.GroupToday">Aujourd’hui</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Album puzzle</x:String>
+    <x:String x:Key="Welcome.Weather">Météo</x:String>
+    <x:String x:Key="Onboarding.Title">Bienvenue dans TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Choisissez vos options de démarrage :</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Importer les éléments épinglés au menu Démarrer de Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Connecter les notifications système</x:String>
+    <x:String x:Key="Onboarding.Confirm">Confirmer</x:String>
 </ResourceDictionary>

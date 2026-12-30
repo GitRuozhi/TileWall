@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">System</x:String>
   <x:String x:Key="Settings.Invocation">Show TileWall</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">This is an experimental feature.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">This is an experimental feature. Antivirus software may block it; do not use if concerned.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Show on all displays</x:String>
   <x:String x:Key="Settings.KeyBehavior">Key actions</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Key</x:String>
@@ -1231,4 +1232,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Control whether this tile shows notification red dots and message summaries (enable "Connect system notifications" in Settings first).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">This target is not recognized as supporting Windows system notifications.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Not supported</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Internet</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Search</x:String>
+    <x:String x:Key="Welcome.GroupToday">Today</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Puzzle Album</x:String>
+    <x:String x:Key="Welcome.Weather">Weather</x:String>
+    <x:String x:Key="Onboarding.Title">Welcome to TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Choose your initial setup options:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Import items pinned to Windows Start</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Connect system notifications</x:String>
+    <x:String x:Key="Onboarding.Confirm">Confirm</x:String>
 </ResourceDictionary>

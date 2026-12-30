@@ -38,6 +38,7 @@
     <x:String x:Key="Settings.System">系統</x:String>
     <x:String x:Key="Settings.Invocation">喚出</x:String>
     <x:String x:Key="Settings.ExperimentalFeature">這是一個試驗性功能</x:String>
+    <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">這是一個試驗性功能，可能被防毒軟體攔截，介意者勿用</x:String>
     <x:String x:Key="Settings.MultiDisplaySummon">多螢幕同時喚出</x:String>
     <x:String x:Key="Settings.KeyBehavior">按鍵對應行為</x:String>
     <x:String x:Key="Settings.KeyBehaviorKey">按鍵</x:String>
@@ -1232,4 +1233,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">控制此磁貼是否顯示系統通知紅點與訊息摘要（需先在「設定 → 個性」中開啟「接入系統通知」）。</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">目前目標未辨識到 Windows 系統通知支援。</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">不支援通知</x:String>
+    <x:String x:Key="Welcome.GroupInternet">網路</x:String>
+    <x:String x:Key="Welcome.GroupSearch">篩選</x:String>
+    <x:String x:Key="Welcome.GroupToday">今日</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">四季相簿</x:String>
+    <x:String x:Key="Welcome.Weather">天氣</x:String>
+    <x:String x:Key="Onboarding.Title">歡迎使用 TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">請選擇初始設定：</x:String>
+    <x:String x:Key="Onboarding.ImportStart">匯入 Windows 開始畫面釘選項目</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">接入系統通知</x:String>
+    <x:String x:Key="Onboarding.Confirm">確定</x:String>
 </ResourceDictionary>

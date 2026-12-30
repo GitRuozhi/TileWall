@@ -37,6 +37,7 @@
   <x:String x:Key="Settings.System">Система</x:String>
   <x:String x:Key="Settings.Invocation">Вызов панели</x:String>
   <x:String x:Key="Settings.ExperimentalFeature">Это экспериментальная функция.</x:String>
+  <x:String x:Key="Settings.SystemStartMenuExperimentalFeature">Это экспериментальная функция. Антивирус может заблокировать её; не используйте, если вас это беспокоит.</x:String>
   <x:String x:Key="Settings.MultiDisplaySummon">Показывать на всех экранах</x:String>
   <x:String x:Key="Settings.KeyBehavior">Действия клавиш</x:String>
   <x:String x:Key="Settings.KeyBehaviorKey">Клавиша</x:String>
@@ -1235,4 +1236,14 @@
     <x:String x:Key="Editor.TileNotificationsGlobalOffHint">Управляет показом уведомлений на этой плитке (сначала включите «Подключить системные уведомления» в настройках).</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupported">Для этого объекта не распознана поддержка системных уведомлений Windows.</x:String>
     <x:String x:Key="Editor.TileNotificationsUnsupportedShort">Не поддерживается</x:String>
+    <x:String x:Key="Welcome.GroupInternet">Интернет</x:String>
+    <x:String x:Key="Welcome.GroupSearch">Поиск</x:String>
+    <x:String x:Key="Welcome.GroupToday">Сегодня</x:String>
+    <x:String x:Key="Welcome.PuzzleAlbum">Фотопазл</x:String>
+    <x:String x:Key="Welcome.Weather">Погода</x:String>
+    <x:String x:Key="Onboarding.Title">Добро пожаловать в TileWall</x:String>
+    <x:String x:Key="Onboarding.Body">Выберите начальные параметры:</x:String>
+    <x:String x:Key="Onboarding.ImportStart">Импортировать закреплённые элементы меню «Пуск» Windows</x:String>
+    <x:String x:Key="Onboarding.ConnectNotifications">Подключить системные уведомления</x:String>
+    <x:String x:Key="Onboarding.Confirm">Подтвердить</x:String>
 </ResourceDictionary>
