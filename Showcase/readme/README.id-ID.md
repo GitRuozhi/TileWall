@@ -64,6 +64,11 @@ Dibangun dengan WinUI 3 asli Microsoft untuk Windows 10 dan Windows 11, mendukun
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-id-ID.jpg" width="1080" alt="Gambar utama TileWall">
 </p>
 
+Galeri Pengguna:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-id-ID.jpg" width="1080" alt="Galeri Pengguna">
+</p>
+
 Membuka dan menyeret dinding:
 <p align="center">
   <picture>

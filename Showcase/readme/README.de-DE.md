@@ -64,6 +64,11 @@ Gebaut mit Microsofts nativem WinUI 3 für Windows 10 und Windows 11. Unterstüt
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-de-DE.jpg" width="1080" alt="TileWall-Hauptbild">
 </p>
 
+Nutzer-Galerie:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-de-DE.jpg" width="1080" alt="Nutzer-Galerie">
+</p>
+
 Wand aufrufen und ziehen：
 <p align="center">
   <picture>

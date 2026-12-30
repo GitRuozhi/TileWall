@@ -64,6 +64,11 @@ Microsoft 네이티브 WinUI 3 아키텍처로 제작했습니다. Windows 10과
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-ko-KR.jpg" width="1080" alt="TileWall 대표 이미지">
 </p>
 
+사용자 공유 쇼케이스:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-ko-KR.jpg" width="1080" alt="사용자 공유 쇼케이스">
+</p>
+
 호출 및 월 드래그：
 <p align="center">
   <picture>

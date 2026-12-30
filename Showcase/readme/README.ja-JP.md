@@ -64,6 +64,11 @@ Microsoft ネイティブの WinUI 3 で構築し、Windows 10 と Windows 11 �
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-ja-JP.jpg" width="1080" alt="TileWall メインビジュアル">
 </p>
 
+ユーザー共有ギャラリー：
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-ja-JP.jpg" width="1080" alt="ユーザー共有ギャラリー">
+</p>
+
 呼び出しとウォールのドラッグ：
 <p align="center">
   <picture>

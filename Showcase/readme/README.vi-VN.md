@@ -64,6 +64,11 @@ Bạn có thể dùng nó song song với menu hệ thống bằng phím <kbd>Wi
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-vi-VN.jpg" width="1080" alt="Ảnh chính TileWall">
 </p>
 
+Trưng bày người dùng:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-vi-VN.jpg" width="1080" alt="Trưng bày người dùng">
+</p>
+
 Mở và kéo tường ô:
 <p align="center">
   <picture>

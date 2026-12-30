@@ -64,6 +64,11 @@ Conçu avec WinUI 3 natif pour Windows 10 et Windows 11, sur x64 et ARM64. Open 
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-fr-FR.jpg" width="1080" alt="Aperçu principal de TileWall">
 </p>
 
+Galerie des utilisateurs :
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-fr-FR.jpg" width="1080" alt="Galerie des utilisateurs">
+</p>
+
 Ouvrir et déplacer le mur :
 <p align="center">
   <picture>

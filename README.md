@@ -64,6 +64,11 @@ Built on Microsoft's native WinUI 3 framework for Windows 10 and Windows 11. Sup
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-en-US.jpg" width="1080" alt="TileWall hero image">
 </p>
 
+User showcase:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-en-US.jpg" width="1080" alt="User Showcase">
+</p>
+
 Open and drag the wall：
 <p align="center">
   <picture>

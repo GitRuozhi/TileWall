@@ -64,6 +64,11 @@ Feito com WinUI 3 nativo para Windows 10 e Windows 11, em x64 e ARM64. Código a
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-pt-BR.jpg" width="1080" alt="Visual principal do TileWall">
 </p>
 
+Galeria da comunidade:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-pt-BR.jpg" width="1080" alt="Galeria da comunidade">
+</p>
+
 Abrir e arrastar o painel:
 <p align="center">
   <picture>

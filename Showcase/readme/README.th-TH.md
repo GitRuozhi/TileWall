@@ -64,6 +64,11 @@ https://github.com/user-attachments/assets/e7741b20-178b-4a17-aa76-d4cc45ef771b
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-th-TH.jpg" width="1080" alt="ภาพหลัก TileWall">
 </p>
 
+แกลเลอรีจากผู้ใช้:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-th-TH.jpg" width="1080" alt="แกลเลอรีจากผู้ใช้">
+</p>
+
 เรียกใช้และลากผนังไทล์:
 <p align="center">
   <picture>

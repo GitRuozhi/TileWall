@@ -64,6 +64,11 @@ https://github.com/user-attachments/assets/1cc6561c-ba91-474d-b216-1d424ea39c57
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-zh.jpg" width="1080" alt="TileWall 主视觉">
 </p>
 
+用户分享展示：
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-zh.jpg" width="1080" alt="用户分享展示">
+</p>
+
 呼出和拖拽墙面：
 <p align="center">
   <picture>

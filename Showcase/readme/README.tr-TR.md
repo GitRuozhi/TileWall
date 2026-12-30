@@ -64,6 +64,11 @@ Microsoft'un yerel WinUI 3 mimarisiyle geliştirilmiştir. Windows 10 ve Windows
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-tr-TR.jpg" width="1080" alt="TileWall ana görsel">
 </p>
 
+Kullanıcı Vitrini:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-tr-TR.jpg" width="1080" alt="Kullanıcı Vitrini">
+</p>
+
 Duvarı çağırma ve sürükleme:
 <p align="center">
   <picture>

@@ -64,6 +64,11 @@ Binuo gamit ang native na WinUI 3 ng Microsoft para sa Windows 10 at Windows 11,
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-fil-PH.jpg" width="1080" alt="Pangunahing larawan ng TileWall">
 </p>
 
+Tampok ng mga User:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-fil-PH.jpg" width="1080" alt="Tampok ng mga User">
+</p>
+
 Pagbukas at pag-drag ng wall:
 <p align="center">
   <picture>

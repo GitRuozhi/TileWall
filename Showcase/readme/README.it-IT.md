@@ -64,6 +64,11 @@ Creato con WinUI 3 nativo per Windows 10 e Windows 11, su x64 e ARM64. Open sour
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-it-IT.jpg" width="1080" alt="Vista principale di TileWall">
 </p>
 
+Galleria degli utenti:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-it-IT.jpg" width="1080" alt="Galleria degli utenti">
+</p>
+
 Apri e trascina il pannello:
 <p align="center">
   <picture>

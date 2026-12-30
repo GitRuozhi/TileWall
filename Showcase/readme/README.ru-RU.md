@@ -64,6 +64,11 @@ https://github.com/user-attachments/assets/846c8d1e-8b9e-4336-ab00-3ceeac6aabb0
   <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/hero-static-ru-RU.jpg" width="1080" alt="Главный вид TileWall">
 </p>
 
+Галерея пользователей:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GitRuozhi/TileWall/main/Showcase/readme/images/community-showcase-ru-RU.jpg" width="1080" alt="Галерея пользователей">
+</p>
+
 Открытие и перетаскивание панели:
 <p align="center">
   <picture>
