@@ -2,8 +2,18 @@ name: Scheduled draft release publish
 
 on:
   schedule:
-    # 2026-12-31 04:00 UTC (2026-12-31 12:00 CST)
-    - cron: '0 4 31 12 *'
+    # Target: 2027-01-05 04:00:00 UTC (2027-01-05 12:00:00 CST, Beijing time)
+    # Use staggered off-peak non-:00 minutes to avoid GitHub's :00 cron congestion/drops.
+    # Pre-warm slots (<= 90 min early) wait until the exact target UTC second before publishing.
+    - cron: '37 2 5 1 *'
+    - cron: '13 3 5 1 *'
+    - cron: '41 3 5 1 *'
+    # Post-target fallback slots in case earlier slots are delayed or dropped by GitHub.
+    - cron: '7 4 5 1 *'
+    - cron: '23 4 5 1 *'
+    - cron: '47 4 5 1 *'
+    - cron: '17 5 5 1 *'
+    - cron: '43 6 5 1 *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -17,8 +27,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TARGET_TAG: 'V1.75'
-  TARGET_YEAR: '2026'
+  TARGET_TAG: 'V1.76'
+  TARGET_PUBLISH_UTC: '2027-01-05T04:00:00Z'
+  MAX_PREWARM_WAIT_SECONDS: '5400'
 
 jobs:
   publish-draft:
@@ -31,19 +42,22 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
         run: |
           set -euo pipefail
-          current_year="$(date -u +%Y)"
-          if [ "$current_year" != "$TARGET_YEAR" ]; then
-            echo "Current UTC year ($current_year) != TARGET_YEAR ($TARGET_YEAR); skipping."
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
 
-          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" \
-            --jq ".[] | select(.draft == true and .tag_name == \"${TARGET_TAG}\") | .id" | head -n 1)"
+          target_epoch="$(date -u -d "$TARGET_PUBLISH_UTC" +%s)"
+          now_epoch="$(date -u +%s)"
+          now_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Event=${EVENT_NAME} Now=${now_utc} Target=${TARGET_PUBLISH_UTC} DryRun=${DRY_RUN}"
 
+          find_draft_id() {
+            gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq ".[] | select(.draft == true and .tag_name == \"${TARGET_TAG}\") | .id" | head -n 1
+          }
+
+          release_id="$(find_draft_id)"
           if [ -z "$release_id" ]; then
             echo "No draft release found for tag ${TARGET_TAG}; nothing to do."
             echo "published=false" >> "$GITHUB_OUTPUT"
@@ -52,13 +66,43 @@ jobs:
 
           echo "Matched draft release id=${release_id} for tag=${TARGET_TAG} (dry_run=${DRY_RUN})"
           if [ "$DRY_RUN" = "true" ]; then
-            echo "Dry run complete; draft remains unpublished."
+            remaining="$((target_epoch - now_epoch))"
+            echo "Dry run complete (seconds until target: ${remaining}); draft remains unpublished."
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            # Refuse to run outside the 2027-01-05 window (protects against future-year re-runs)
+            max_epoch="$((target_epoch + 86400 * 3))"
+            if [ "$now_epoch" -gt "$max_epoch" ]; then
+              echo "Current UTC time is past the scheduled publish window; skipping."
+              echo "published=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            remaining="$((target_epoch - now_epoch))"
+            if [ "$remaining" -gt "$MAX_PREWARM_WAIT_SECONDS" ]; then
+              echo "Triggered ${remaining}s early (> ${MAX_PREWARM_WAIT_SECONDS}s limit); skipping."
+              echo "published=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [ "$remaining" -gt 0 ]; then
+              echo "Pre-warmed ${remaining}s early; waiting until ${TARGET_PUBLISH_UTC}..."
+              sleep "$remaining"
+              # Re-verify draft still exists right before publishing
+              release_id="$(find_draft_id)"
+              if [ -z "$release_id" ]; then
+                echo "Draft release for ${TARGET_TAG} was already published while waiting; exiting cleanly."
+                echo "published=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+          fi
+
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false >/dev/null
-          echo "Published release ${TARGET_TAG} (id=${release_id})."
+          echo "Published release ${TARGET_TAG} (id=${release_id}) at $(date -u +%Y-%m-%dT%H:%M:%SZ)."
           echo "published=true" >> "$GITHUB_OUTPUT"
 
       - name: Checkout main for release ledger update
