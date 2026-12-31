@@ -30,6 +30,15 @@ public sealed partial class WallSurface
         }
     }
 
+    internal bool SuppressLiveTilesForCapture(bool suppress)
+    {
+        var changed = false;
+        foreach (var tile in _puzzles.Values)
+            if (tile.Member is TileMember)
+                changed |= tile.SetLiveTileSuppressedForCapture(suppress);
+        return changed;
+    }
+
     private WallMenuCommand BuildLiveTileAppMenuCommand(string? ordinaryGroupId, int lane)
     {
         var apps = ResolveLiveTileAppMenuOptions?.Invoke() ?? [];

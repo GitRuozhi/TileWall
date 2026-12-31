@@ -37,6 +37,20 @@ public sealed partial class WallSurface
             tile.Weather?.SetRunning(visible?.Contains(id) == true);
     }
 
+    internal bool SuppressWeatherForCapture(bool suppress)
+    {
+        if (!HasWeatherViews) return false;
+        if (suppress)
+        {
+            foreach (var tile in _puzzles.Values)
+                if (tile.Member is WeatherMember && tile.Weather is { } view)
+                    view.Update(null);
+            return true;
+        }
+        RefreshWeather();
+        return true;
+    }
+
     private static void PresentWeatherAccessibility(MemberTile tile)
     {
         if (tile.Weather is not { } view || tile.Activation is not { } button) return;

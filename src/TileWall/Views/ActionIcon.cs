@@ -24,7 +24,7 @@ internal static class ActionIcon
         OpenFolderHorizontal = "\uED25", Share = "\uE72D", Search = "\uE721",
         ImportAllMirrored = "\uEA53", PreviousItem = "\uE892", NextItem = "\uE893",
         BackgroundBlur = "\uED5B", Color = "\uE790", Draw = "\uEC87", Erase = "\uE75C", Clock = "\uE121", Calendar = "\uE787",
-        SortUp = "\uE74A", SortDown = "\uE74B", AppIcon = "\uECAA";
+        SortUp = "\uE74A", SortDown = "\uE74B", AppIcon = "\uECAA", Document = "\uE8A5";
 
     internal static FontIcon Glyph(string glyph, double size = 16) => new()
     {

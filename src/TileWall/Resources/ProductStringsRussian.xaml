@@ -639,6 +639,8 @@
     <x:String x:Key="Import.ExportSaved">ZIP-архив сохранён: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Экспортировать настройки пользователя</x:String>
     <x:String x:Key="Import.ImportUserSettings">Импортировать настройки пользователя</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Экспортировать ссылки плиток</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Рекомендуется выключать для публичного обмена и включать для резервных копий</x:String>
     <x:String x:Key="Import.ExportGalleries">Экспортировать альбомы слайд-шоу</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Импорт заменит настройки пользователя TileWall на этом компьютере.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Если в альбомах много изображений, экспорт может занять много места на диске.</x:String>
@@ -964,6 +966,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Закреплённые элементы не помещаются на стене. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Фон новой плитки</x:String>
     <x:String x:Key="Settings.Data">Данные</x:String>
+    <x:String x:Key="Settings.DataDirectories">Папки</x:String>
+    <x:String x:Key="Settings.ResetSection">Сброс</x:String>
     <x:String x:Key="Settings.Logs">Журналы</x:String>
     <x:String x:Key="Settings.UserData">Данные пользователя</x:String>
     <x:String x:Key="Settings.ResetData">Сбросить все данные</x:String>

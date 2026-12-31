@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Compartilhamento ZIP exportado: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Exportar configurações de usuário</x:String>
     <x:String x:Key="Import.ImportUserSettings">Importar configurações de usuário</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Exportar links dos blocos</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Recomendado desativar para compartilhamento público e ativar para backup</x:String>
     <x:String x:Key="Import.ExportGalleries">Exportar álbuns de slideshow</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">A importação substituirá as configurações de usuário do TileWall neste computador.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Álbuns com muitas imagens podem fazer com que a exportação ocupe espaço significativo em disco.</x:String>
@@ -959,7 +961,9 @@
   <x:String x:Key="WindowsStartImport.Failed">Não foi possível importar os itens fixados do menu Iniciar do Windows.</x:String>
   <x:String x:Key="WindowsStartImport.Capacity">Os itens fixados não cabem na mural. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Plano de fundo inicial do bloco</x:String>
-    <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.Data">Dados</x:String>
+    <x:String x:Key="Settings.DataDirectories">Diretórios</x:String>
+    <x:String x:Key="Settings.ResetSection">Redefinir</x:String>
     <x:String x:Key="Settings.Logs">Logs</x:String>
     <x:String x:Key="Settings.UserData">Dados do usuário</x:String>
     <x:String x:Key="Settings.ResetData">Redefinir todos os dados</x:String>

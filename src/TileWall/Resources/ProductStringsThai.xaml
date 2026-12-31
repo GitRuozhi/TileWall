@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">นำออก ZIP ร่วมกัน: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">ส่งออกการตั้งค่าของผู้ใช้</x:String>
     <x:String x:Key="Import.ImportUserSettings">นำเข้าการตั้งค่าของผู้ใช้</x:String>
+    <x:String x:Key="Import.ExportTileLinks">ส่งออกลิงก์ของไทล์</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">แนะนำให้ปิดเมื่อแชร์สาธารณะ และเปิดเมื่อสำรองข้อมูล</x:String>
     <x:String x:Key="Import.ExportGalleries">ส่งออกอัลบั้มการแสดงภาพนิ่ง</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">การนำเข้าจะเขียนทับการตั้งค่าของผู้ใช้ TileWall บนคอมพิวเตอร์นี้</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">อัลบั้มที่มีรูปภาพมากมายอาจทำให้การส่งออกใช้พื้นที่ดิสก์มาก</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">ผนังไทล์มีพื้นที่ไม่พอสำหรับรายการที่ปักหมุดไว้ {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">พื้นหลังไทล์เริ่มต้น</x:String>
     <x:String x:Key="Settings.Data">ข้อมูล</x:String>
+    <x:String x:Key="Settings.DataDirectories">โฟลเดอร์</x:String>
+    <x:String x:Key="Settings.ResetSection">รีเซ็ต</x:String>
     <x:String x:Key="Settings.Logs">บันทึกการทำงาน</x:String>
     <x:String x:Key="Settings.UserData">ข้อมูลผู้ใช้</x:String>
     <x:String x:Key="Settings.ResetData">รีเซ็ตข้อมูลทั้งหมด</x:String>

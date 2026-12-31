@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Na-export ang ZIP para sa pagbabahagi: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">I-export ang mga setting ng user</x:String>
     <x:String x:Key="Import.ImportUserSettings">I-import ang mga setting ng user</x:String>
+    <x:String x:Key="Import.ExportTileLinks">I-export ang mga link ng tile</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Inirerekomendang naka-off sa pampublikong pagbabahagi, naka-on sa backup ng data</x:String>
     <x:String x:Key="Import.ExportGalleries">I-export ang mga slideshow album</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Papalitan ng pag-import ang mga setting ng user ng TileWall sa computer na ito.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Maaaring gumamit ng malaking espasyo sa disk ang pag-export kapag maraming larawan sa mga album.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Hindi kasya sa wall ang mga naka-pin na item. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Initial Simula tile background</x:String>
     <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.DataDirectories">Mga direktoryo</x:String>
+    <x:String x:Key="Settings.ResetSection">I-reset</x:String>
     <x:String x:Key="Settings.Logs">Mga Log</x:String>
     <x:String x:Key="Settings.UserData">Data ng user</x:String>
     <x:String x:Key="Settings.ResetData">Burahin ang lahat ng data ng TileWall</x:String>

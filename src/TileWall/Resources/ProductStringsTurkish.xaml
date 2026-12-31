@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Paylaşım ZIP dosyası kaydedildi: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Kullanıcı ayarlarını dışa aktar</x:String>
     <x:String x:Key="Import.ImportUserSettings">Kullanıcı ayarlarını içe aktar</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Kutucuk bağlantılarını dışa aktar</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Herkese açık paylaşımda kapalı, veri yedeğinde açık olması önerilir</x:String>
     <x:String x:Key="Import.ExportGalleries">Slayt gösterisi albümlerini dışa aktar</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">İçe aktarma işlemi bu bilgisayardaki TileWall kullanıcı ayarlarının üzerine yazacak.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Çok sayıda görsel içeren albümler dışa aktarıldığında diskte fazla yer kaplayabilir.</x:String>
@@ -959,7 +961,9 @@
   <x:String x:Key="WindowsStartImport.Failed">Windows Başlat menüsüne sabitlenen öğeler içe aktarılamadı.</x:String>
   <x:String x:Key="WindowsStartImport.Capacity">Başlat menüsüne sabitlenen öğeler duvara sığmıyor. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Yeni kutucuk arka planı</x:String>
-    <x:String x:Key="Settings.Data">Tarih</x:String>
+    <x:String x:Key="Settings.Data">Veri</x:String>
+    <x:String x:Key="Settings.DataDirectories">Klasörler</x:String>
+    <x:String x:Key="Settings.ResetSection">Sıfırlama</x:String>
     <x:String x:Key="Settings.Logs">Günlükler</x:String>
     <x:String x:Key="Settings.UserData">Kullanıcı verileri</x:String>
     <x:String x:Key="Settings.ResetData">Tüm verileri geri yükle</x:String>

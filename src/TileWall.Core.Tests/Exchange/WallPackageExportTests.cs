@@ -785,6 +785,146 @@ public sealed class WallPackageExportTests : IDisposable
         Assert.Null(importedMember.Images.GetVariant(AppearanceVariantKeys.Light)?.Path);
     }
 
+    [Fact]
+    public async Task ExportWithoutLinksStripsTargetsAndConvertsAutomaticIconsToStaticImageTiles()
+    {
+        var files = new LocalFileStore();
+        var root = Path.Combine(_directory, "strip-links-export");
+        var links = new FakeLinkFileService(files);
+        var store = new WallStore(files, links, root);
+        var initial = WallDocument.Empty(1, 8);
+        Assert.Equal(WallOpenStatus.Loaded, store.InitializeFresh(initial).Status);
+
+        var customImage = PreparedMediaAsset.FromVerifiedImage(Png, ".png");
+        var darkIcon = PreparedMediaAsset.FromVerifiedImage(Png, ".png");
+        var lightIconBytes = Png.Concat(new byte[] { 0x09, 0x08, 0x07 }).ToArray();
+        var lightIcon = PreparedMediaAsset.FromVerifiedImage(lightIconBytes, ".png");
+
+        var autoTile = new TileMember
+        {
+            Id = "auto-tile",
+            LocalBounds = new(0, 0, 2, 2),
+            Visual = new MemberVisual { Title = "My Editor" },
+            Entry = new ManagedEntryReference("auto-tile", "Objects/auto-tile/entry.lnk", ManagedEntryKind.Lnk),
+            TargetInput = @"C:\Secret\MyApp\editor.exe",
+            SourceShortcutPath = @"C:\Users\Secret\Desktop\editor.lnk",
+            TargetDisplayName = "Secret Editor",
+            NotificationsMuted = true,
+            Images = new MemberImageSource { Kind = MemberImageSourceKind.Automatic },
+        };
+        var puzzleTile = new PuzzleMember
+        {
+            Id = "custom-puzzle",
+            LocalBounds = new(2, 0, 2, 2),
+            Partitions = [new(0, 0, 1, 2), new(1, 0, 1, 2)],
+            Visual = new MemberVisual { Title = "Art Wall" },
+            Entry = new ManagedEntryReference("custom-puzzle", "Objects/custom-puzzle/entry.url", ManagedEntryKind.Url),
+            TargetInput = "https://private.example.invalid/board",
+            Images = new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.Single,
+                Path = @"D:\Private\art.png",
+                Media = customImage.Reference,
+            },
+        };
+        var folderTile = new TileMember
+        {
+            Id = "folder-tile",
+            LocalBounds = new(0, 2, 2, 2),
+            TargetInput = @"C:\Secret\Notes",
+            Images = new MemberImageSource
+            {
+                Kind = MemberImageSourceKind.Folder,
+                Path = @"D:\Private\Photos",
+            },
+        };
+        var clock = new ClockMember { Id = "clock", LocalBounds = new(2, 2, 2, 2) };
+        var proposed = initial with
+        {
+            Generation = 1,
+            Lanes = [new() { Groups = [new() { Id = "g1", Title = "Showcase", Members = [autoTile, puzzleTile, folderTile, clock] }] }],
+        };
+        var entryChanges = new EntryChange[]
+        {
+            new EntryChange.CreateLink("auto-tile", @"C:\Secret\MyApp\editor.exe"),
+            new EntryChange.CreateUrl("custom-puzzle", "https://private.example.invalid/board"),
+        };
+        var committed = Assert.IsType<WallDocument>(store.Commit(initial, new(0, proposed, entryChanges, [customImage])).CommittedDocument);
+
+        var reader = new WallPackageReader((_, _, _) => throw new InvalidDataException("No entries should be observed when links are stripped."),
+            (_, _, _) => Task.FromResult(true));
+        var zipPath = Path.Combine(_directory, "public-share.zip");
+        using var snapshot = store.CapturePackageSnapshot(committed, 1, ["auto-tile", "custom-puzzle", "folder-tile", "clock"],
+            options: new WallPackageExportOptions(IncludeSettings: false, IncludeGalleries: false, IncludeLinks: false));
+        Assert.NotNull(snapshot.EntrySha256("auto-tile"));
+        Assert.Equal(2, snapshot.AutomaticImageMembers.Count);
+        var preparedSeries = new PreparedAutomaticIconSeries(
+            new AutomaticIconSeries(
+                @"exe:C:\Secret\MyApp\editor.exe",
+                [new AutomaticIconFrame(darkIcon.Reference, 1, 1)],
+                0,
+                2,
+                2)
+            {
+                LightSelectedFrame = 0,
+                LightFrames = [new AutomaticIconFrame(lightIcon.Reference, 1, 1)],
+            },
+            [darkIcon, lightIcon]);
+        snapshot.CompleteAutomaticImages(new Dictionary<string, PreparedAutomaticIconSeries?>(StringComparer.Ordinal)
+        {
+            ["auto-tile"] = preparedSeries,
+            ["clock"] = null,
+        });
+        snapshot.FinalizeStrippedLinks();
+
+        var written = await new WallPackageWriter(reader).WriteAsync(snapshot, zipPath, "1.7.6");
+        Assert.True(written.Status == WallPackageWriteStatus.Saved, $"{written.Status}: {written.Diagnostic}");
+
+        using (var archive = ZipFile.OpenRead(zipPath))
+        {
+            Assert.DoesNotContain(archive.Entries, entry => entry.FullName.StartsWith("objects/", StringComparison.OrdinalIgnoreCase));
+            using var wallReader = new StreamReader(archive.GetEntry("wall.json")!.Open());
+            var wallJson = await wallReader.ReadToEndAsync();
+            Assert.DoesNotContain("Secret", wallJson, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("private.example.invalid", wallJson, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Photos", wallJson, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var preview = await reader.ReadPreviewAsync(zipPath);
+        Assert.Equal(WallPackageReadStatus.Valid, preview.Status);
+        var exportedAuto = Assert.Single(preview.Preview!.Content.Members, m => m.Id == "auto-tile");
+        Assert.Null(exportedAuto.EntryKind);
+        Assert.Null(exportedAuto.TargetInput);
+        Assert.Null(exportedAuto.SourceShortcutPath);
+        Assert.Null(exportedAuto.TargetDisplayName);
+        Assert.Equal("My Editor", exportedAuto.Visual.Title);
+        Assert.Equal(MemberImageSourceKind.Single, exportedAuto.Images.Kind);
+        Assert.Equal(darkIcon.Reference, exportedAuto.Images.Media);
+        Assert.Null(exportedAuto.Images.IconSeries);
+        Assert.Equal(ResponsiveAppearanceMode.LightAndDark, exportedAuto.Images.ResponsiveMode);
+        Assert.Equal(lightIcon.Reference, exportedAuto.Images.AppearanceVariants![AppearanceVariantKeys.Light].Media);
+
+        var exportedPuzzle = Assert.Single(preview.Preview.Content.Members, m => m.Id == "custom-puzzle");
+        Assert.Null(exportedPuzzle.EntryKind);
+        Assert.Null(exportedPuzzle.TargetInput);
+        Assert.Equal("Art Wall", exportedPuzzle.Visual.Title);
+        Assert.Equal(MemberImageSourceKind.Single, exportedPuzzle.Images.Kind);
+        Assert.Equal(customImage.Reference, exportedPuzzle.Images.Media);
+
+        var exportedFolder = Assert.Single(preview.Preview.Content.Members, m => m.Id == "folder-tile");
+        Assert.Null(exportedFolder.TargetInput);
+        Assert.Equal(MemberImageSourceKind.None, exportedFolder.Images.Kind);
+        Assert.Null(exportedFolder.Images.Path);
+
+        Assert.Contains(preview.Preview.Content.Members, m => m.Id == "clock" && m.Kind == "clock");
+
+        var restoredAuto = exportedAuto.ToMember();
+        Assert.Null(restoredAuto.Entry);
+        Assert.Null(restoredAuto.TargetInput);
+        Assert.Equal(MemberImageSourceKind.Single, restoredAuto.Images.Kind);
+        Assert.Equal(darkIcon.Reference, restoredAuto.Images.Media);
+    }
+
     private sealed class DeferredExecutor : IWallStorageExecutor
     {
         private Action? _work;

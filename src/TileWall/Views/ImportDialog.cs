@@ -87,12 +87,15 @@ internal sealed class ImportDialog : IWallDialogSession
         _recognizeGroups = new() { IsOn = true, OnContent = "", OffContent = "" };
     private readonly ToggleSwitch _exportSettings = new() { OnContent = "", OffContent = "" },
         _importSettings = new() { OnContent = "", OffContent = "" },
-        _exportGalleries = new() { OnContent = "", OffContent = "" };
+        _exportGalleries = new() { OnContent = "", OffContent = "" },
+        _exportTileLinks = new() { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _exportTileLinksHint = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Opacity = .75, FontSize = 12 };
+    private readonly Grid _exportTileLinksRow = new() { ColumnSpacing = 8 };
     private readonly ToggleButton _small = new(), _medium = new();
     private readonly Button _chooseFile = new() { MinWidth = 32, Width = 32, Padding = new Thickness(0) };
     private readonly Button _primary = new(), _cancel = new();
     private readonly TextBox _path = new() { IsReadOnly = true, MinWidth = 0, FontSize = 12 };
-    private readonly TextBlock[] _optionLabels = Enumerable.Range(0, 12).Select(_ => Label()).ToArray();
+    private readonly TextBlock[] _optionLabels = Enumerable.Range(0, 13).Select(_ => Label()).ToArray();
     private readonly TextBlock[] _numbers = Enumerable.Range(0, 14).Select(_ => new TextBlock { Text = "0", FontSize = 14,
         HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
         TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.NoWrap }).ToArray();
@@ -198,8 +201,13 @@ internal sealed class ImportDialog : IWallDialogSession
         pathRow.Children.Add(_path); Grid.SetColumn(_chooseFile, 1); pathRow.Children.Add(_chooseFile);
         var sizes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         sizes.Children.Add(_small); sizes.Children.Add(_medium);
+        _exportTileLinksRow.MinHeight = VisualStyles.ToggleRowMinHeight;
+        _exportTileLinksRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        _exportTileLinksRow.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        _exportTileLinksRow.Children.Add(_exportTileLinks);
+        Grid.SetColumn(_exportTileLinksHint, 1); _exportTileLinksRow.Children.Add(_exportTileLinksHint);
         FrameworkElement[] values = [_mode, _source, pathRow, _autoFilter, _recognizeGroups, sizes, _position, _selectAll,
-            _exportSettings, _importSettings, _exportGalleries, _filter];
+            _exportSettings, _importSettings, _exportGalleries, _exportTileLinksRow, _filter];
         var options = new StackPanel { Spacing = 6 };
         var selection = new StackPanel { Spacing = 6 };
         var optionCards = new StackPanel { Spacing = 8 };
@@ -271,6 +279,7 @@ internal sealed class ImportDialog : IWallDialogSession
         ConfigureActionFeedback();
         Id(_dialog, "dialog"); Id(_mode, "mode"); Id(_source, "source"); Id(_path, "path"); Id(_chooseFile, "choose-wall-file");
         Id(_autoFilter, "auto-trim"); Id(_recognizeGroups, "recognize-groups"); Id(_small, "small"); Id(_medium, "medium");
+        Id(_exportTileLinks, "export-tile-links");
         Id(_exportSettings, "export-user-settings"); Id(_importSettings, "import-user-settings"); Id(_exportGalleries, "export-galleries");
         Id(_position, "position"); Id(_selectAll, "select-all"); Id(_filter, "filter"); Id(_repeater, "candidates"); Id(_status, "status");
         Id(_feedback, "feedback"); Id(_primary, "primary"); Id(_cancel, "cancel");
@@ -738,8 +747,13 @@ internal sealed class ImportDialog : IWallDialogSession
             singleColumn: true);
         if (preview.ErrorCode is { } error) _error = ErrorText(error);
         var lanes = preview.Lanes;
-        if (showRecentlyUsedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyUsed);
-        if (showRecentlyAddedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyAdded);
+        if (Mode == ImportPageMode.Export && _context?.Document is { } currentWall && (showRecentlyUsedGroup || showRecentlyAddedGroup))
+            lanes = WallSurface.InsertAutomaticPreviewGroups(lanes, currentWall, showRecentlyUsedGroup, showRecentlyAddedGroup, singleColumn: true);
+        else
+        {
+            if (showRecentlyUsedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyUsed);
+            if (showRecentlyAddedGroup) lanes = WallSurface.AppendAutomaticPreviewGroup(lanes, StartGroupKind.RecentlyAdded);
+        }
         var geometry = showRecentlyUsedGroup || showRecentlyAddedGroup ? WallLayoutEngine.MeasureSource(lanes, _metrics) : preview.Geometry;
         var groups = lanes.SelectMany(lane => lane.Groups).ToDictionary(group => group.Id, StringComparer.Ordinal);
         var members = groups.Values.SelectMany(group => group.Members).ToDictionary(member => member.Id, StringComparer.Ordinal);
@@ -1801,7 +1815,7 @@ internal sealed class ImportDialog : IWallDialogSession
                 }
                 var selected = projection.Candidates.Where(IsSelected).Select(candidate => candidate.Source.Member.Id).ToArray();
                 var request = new ImportPageExportRequest(_context, source, selected, destination, _exportSettings.IsOn, _galleryExportConfirmed,
-                    scale, () => epoch == _sourceEpoch && scale == PreviewScale &&
+                    _exportTileLinks.IsOn, scale, () => epoch == _sourceEpoch && scale == PreviewScale &&
                         ReferenceEquals(_sourceData, source) && ReferenceEquals(_projection, projection));
                 operation = () => _saveExport(request);
             }
@@ -2020,6 +2034,7 @@ internal sealed class ImportDialog : IWallDialogSession
         _small.IsEnabled = _medium.IsEnabled = !Attributed && (_sourceData?.Candidates.Any(candidate => !candidate.HasRecordedSize) ?? true);
         var positionEnabled = !export && !IsRecycle;
         _position.SetEnabled(positionEnabled);
+        SetPackageOptionVisibility(_exportTileLinksRow, export);
         SetPackageOptionVisibility(_exportSettings, export);
         SetPackageOptionVisibility(_exportGalleries, export);
         SetPackageOptionVisibility(_importSettings, !export && SourceKind == ImportPageSourceKind.WallPackage);
@@ -2052,7 +2067,7 @@ internal sealed class ImportDialog : IWallDialogSession
         if (!_adding) RefreshRecognitionSelection();
     }
 
-    private static void SetPackageOptionVisibility(ToggleSwitch option, bool visible)
+    private static void SetPackageOptionVisibility(FrameworkElement option, bool visible)
     {
         if (option.Parent is FrameworkElement row) row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -2323,8 +2338,11 @@ internal sealed class ImportDialog : IWallDialogSession
         }
         finally { _refreshingStrings = false; }
         string[] labels = ["Import.Mode", "Import.Source", "Import.Path", "Import.AutoFilter", "Import.RecognizeGroups", "Import.DefaultTileSize", "Import.Position", "Import.SelectAll",
-            "Import.ExportUserSettings", "Import.ImportUserSettings", "Import.ExportGalleries", "Import.Filter"];
+            "Import.ExportUserSettings", "Import.ImportUserSettings", "Import.ExportGalleries", "Import.ExportTileLinks", "Import.Filter"];
         for (var index = 0; index < labels.Length; index++) _optionLabels[index].Text = ProductStrings.Get(labels[index]);
+        _exportTileLinksHint.Text = ProductStrings.Get("Import.ExportTileLinksHint");
+        AutomationProperties.SetName(_exportTileLinks, ProductStrings.Get("Import.ExportTileLinks"));
+        AutomationProperties.SetHelpText(_exportTileLinks, _exportTileLinksHint.Text);
         AutomationProperties.SetName(_exportSettings, ProductStrings.Get("Import.ExportUserSettings"));
         AutomationProperties.SetName(_importSettings, ProductStrings.Get("Import.ImportUserSettings"));
         AutomationProperties.SetName(_exportGalleries, ProductStrings.Get("Import.ExportGalleries"));
@@ -2358,7 +2376,7 @@ internal sealed class ImportDialog : IWallDialogSession
     {
         var row = VisualStyles.FormRow(_optionLabels[index], value, labelWidth: 92, gap: 8, stackBelow: 286);
         cardRows.Children.Add(row);
-        if (!_showUnavailableControls && value != _exportSettings && value != _importSettings && value != _exportGalleries)
+        if (!_showUnavailableControls && value != _exportTileLinksRow && value != _exportSettings && value != _importSettings && value != _exportGalleries)
             UnavailableControls.WatchRow(row, value);
     }
     private static TextBlock Label() => new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };

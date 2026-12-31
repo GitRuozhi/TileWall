@@ -639,6 +639,8 @@
   <x:String x:Key="Import.ExportSaved">共有用 ZIP をエクスポートしました: {0}</x:String>
   <x:String x:Key="Import.ExportUserSettings">ユーザー設定をエクスポート</x:String>
   <x:String x:Key="Import.ImportUserSettings">ユーザー設定をインポート</x:String>
+  <x:String x:Key="Import.ExportTileLinks">タイルのリンクをエクスポート</x:String>
+  <x:String x:Key="Import.ExportTileLinksHint">公開共有時はオフ、データバックアップ時はオンを推奨</x:String>
   <x:String x:Key="Import.ExportGalleries">スライドショーのアルバムをエクスポート</x:String>
   <x:String x:Key="Import.ImportUserSettingsWarning">インポートすると、この PC の TileWall ユーザー設定が上書きされます。</x:String>
   <x:String x:Key="Import.ExportGalleriesWarning">アルバムの画像が多いと、エクスポートに大きな空き容量が必要になることがあります。</x:String>
@@ -964,6 +966,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">ピン留めされた項目をすべて配置できません。{0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">タイルの初期背景</x:String>
     <x:String x:Key="Settings.Data">データ</x:String>
+    <x:String x:Key="Settings.DataDirectories">フォルダ</x:String>
+    <x:String x:Key="Settings.ResetSection">リセット</x:String>
     <x:String x:Key="Settings.Logs">ログ</x:String>
     <x:String x:Key="Settings.UserData">ユーザー データ</x:String>
     <x:String x:Key="Settings.ResetData">完全リセット</x:String>

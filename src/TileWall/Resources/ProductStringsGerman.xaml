@@ -639,6 +639,8 @@ Fortfahren?</x:String>
   <x:String x:Key="Import.ExportSaved">Freigabe-ZIP exportiert: {0}</x:String>
   <x:String x:Key="Import.ExportUserSettings">Benutzereinstellungen exportieren</x:String>
   <x:String x:Key="Import.ImportUserSettings">Benutzereinstellungen importieren</x:String>
+  <x:String x:Key="Import.ExportTileLinks">Kachel-Links exportieren</x:String>
+  <x:String x:Key="Import.ExportTileLinksHint">Empfohlen: aus beim öffentlichen Teilen, an für Datensicherungen</x:String>
   <x:String x:Key="Import.ExportGalleries">Diashow-Alben exportieren</x:String>
   <x:String x:Key="Import.ImportUserSettingsWarning">Der Import überschreibt die TileWall-Benutzereinstellungen auf diesem Computer.</x:String>
   <x:String x:Key="Import.ExportGalleriesWarning">Alben mit vielen Bildern können beim Export viel Speicherplatz beanspruchen.</x:String>
@@ -964,6 +966,8 @@ Fortfahren?</x:String>
   <x:String x:Key="WindowsStartImport.Capacity">Auf der Kachelwand ist nicht genügend Platz für alle Einträge. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Anfänglicher Kachelhintergrund</x:String>
     <x:String x:Key="Settings.Data">Daten</x:String>
+    <x:String x:Key="Settings.DataDirectories">Verzeichnisse</x:String>
+    <x:String x:Key="Settings.ResetSection">Zurücksetzen</x:String>
     <x:String x:Key="Settings.Logs">Protokolle</x:String>
     <x:String x:Key="Settings.UserData">Benutzerdaten</x:String>
     <x:String x:Key="Settings.ResetData">Alle Daten zurücksetzen</x:String>

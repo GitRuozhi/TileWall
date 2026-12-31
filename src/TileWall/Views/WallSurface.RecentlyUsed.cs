@@ -54,6 +54,84 @@ public sealed partial class WallSurface
         return lanes;
     }
 
+    internal static IReadOnlyList<WallLane> InsertAutomaticPreviewGroups(IReadOnlyList<WallLane> source, WallDocument original,
+        bool includeRecentlyUsed, bool includeRecentlyAdded, bool singleColumn)
+    {
+        bool Wanted(StartGroup group) =>
+            includeRecentlyUsed && group.IsRecentlyUsed ||
+            includeRecentlyAdded && group.Kind == StartGroupKind.RecentlyAdded;
+
+        WallLane[] lanes = source.Count == 0 ? [new() { Groups = [] }] : source.ToArray();
+        var ids = lanes.SelectMany(lane => lane.Groups).Select(group => group.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        StartGroup PreviewCopy(StartGroup group)
+        {
+            var id = group.IsRecentlyUsed ? "preview-recently-used" : "preview-recently-added";
+            while (!ids.Add(id)) id += "-";
+            return group with { Id = id, Members = [], ReservedRows = group.AutomaticRows };
+        }
+
+        var placedRecentlyUsed = !includeRecentlyUsed;
+        var placedRecentlyAdded = !includeRecentlyAdded;
+
+        if (singleColumn)
+        {
+            var flat = lanes[0].Groups.ToList();
+            var originalGroups = original.Lanes.SelectMany(lane => lane.Groups).ToArray();
+            for (var index = 0; index < originalGroups.Length; index++)
+            {
+                var group = originalGroups[index];
+                if (!Wanted(group)) continue;
+                var insertAt = flat.Count;
+                for (var next = index + 1; next < originalGroups.Length; next++)
+                {
+                    var found = flat.FindIndex(candidate => string.Equals(candidate.Id, originalGroups[next].Id, StringComparison.Ordinal));
+                    if (found >= 0) { insertAt = found; break; }
+                }
+                flat.Insert(insertAt, PreviewCopy(group));
+                if (group.IsRecentlyUsed) placedRecentlyUsed = true;
+                else placedRecentlyAdded = true;
+            }
+            lanes[0] = lanes[0] with { Groups = flat };
+        }
+        else
+        {
+            var laneCount = Math.Min(lanes.Length, original.Lanes.Count);
+            for (var laneIndex = 0; laneIndex < laneCount; laneIndex++)
+            {
+                var originalLane = original.Lanes[laneIndex];
+                if (!originalLane.Groups.Any(Wanted)) continue;
+                var hasProjected = lanes[laneIndex].Groups.Count > 0;
+                var onlyAutomatic = originalLane.Groups.All(group => group.IsAutomatic);
+                if (!hasProjected && !onlyAutomatic) continue;
+
+                var projectedById = lanes[laneIndex].Groups.ToDictionary(group => group.Id, StringComparer.Ordinal);
+                var rebuilt = new List<StartGroup>(lanes[laneIndex].Groups.Count + 2);
+                foreach (var group in originalLane.Groups)
+                {
+                    if (Wanted(group))
+                    {
+                        rebuilt.Add(PreviewCopy(group));
+                        if (group.IsRecentlyUsed) placedRecentlyUsed = true;
+                        else placedRecentlyAdded = true;
+                    }
+                    else if (projectedById.Remove(group.Id, out var projected))
+                    {
+                        rebuilt.Add(projected);
+                    }
+                }
+                foreach (var remaining in lanes[laneIndex].Groups)
+                    if (projectedById.ContainsKey(remaining.Id)) rebuilt.Add(remaining);
+                lanes[laneIndex] = lanes[laneIndex] with { Groups = rebuilt };
+            }
+        }
+
+        IReadOnlyList<WallLane> result = lanes;
+        if (!placedRecentlyUsed) result = AppendAutomaticPreviewGroup(result, StartGroupKind.RecentlyUsed);
+        if (!placedRecentlyAdded) result = AppendAutomaticPreviewGroup(result, StartGroupKind.RecentlyAdded);
+        return result;
+    }
+
     internal bool IsAutomaticGroup(string? groupId) => groupId is not null && _automaticGroupIds.Contains(groupId);
 
     internal IReadOnlyList<RecentWallItem> ReadAutomaticItems(StartGroup group) => group.Kind switch

@@ -19,7 +19,7 @@ public sealed record WallPackageManifest
 
 public sealed record WallPackageFile(string Path, long Length, string Sha256, string Purpose);
 
-public sealed record WallPackageExportOptions(bool IncludeSettings = false, bool IncludeGalleries = false);
+public sealed record WallPackageExportOptions(bool IncludeSettings = false, bool IncludeGalleries = false, bool IncludeLinks = true);
 
 /// <summary>The two output names and their state when the user approved their replacement.</summary>
 public sealed class WallPackageExportDestination

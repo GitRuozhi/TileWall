@@ -66,6 +66,7 @@ public sealed partial class WallPackageWriter
             }
             else if (confirmedDestination is not null)
                 throw new InvalidDataException("The confirmed export pair requires a JPG.");
+            if (snapshot.StripLinks) snapshot.FinalizeStrippedLinks(token);
             var content = snapshot.Content;
             WallPackageJson.ValidateContent(content, limits, token);
             var wallBytes = WallPackageJson.Serialize(content);

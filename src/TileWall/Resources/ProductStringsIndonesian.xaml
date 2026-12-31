@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">ZIP berbagi diekspor: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Ekspor pengaturan pengguna</x:String>
     <x:String x:Key="Import.ImportUserSettings">Impor pengaturan pengguna</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Ekspor tautan ubin</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Disarankan nonaktif saat berbagi publik, aktif untuk cadangan data</x:String>
     <x:String x:Key="Import.ExportGalleries">Ekspor album tayangan slide</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Impor ini akan menimpa pengaturan pengguna TileWall di komputer ini.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Jika album berisi banyak gambar, hasil ekspor dapat membutuhkan banyak ruang pada disk.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Item yang disematkan tidak muat di dinding. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Latar belakang ubin baru</x:String>
     <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.DataDirectories">Direktori</x:String>
+    <x:String x:Key="Settings.ResetSection">Reset</x:String>
     <x:String x:Key="Settings.Logs">Log</x:String>
     <x:String x:Key="Settings.UserData">Data pengguna</x:String>
     <x:String x:Key="Settings.ResetData">Hapus semua data TileWall</x:String>

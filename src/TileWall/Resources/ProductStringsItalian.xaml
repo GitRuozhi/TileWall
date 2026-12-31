@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Archivio ZIP esportato: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Esporta impostazioni utente</x:String>
     <x:String x:Key="Import.ImportUserSettings">Importa impostazioni utente</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Esporta collegamenti dei riquadri</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Consigliato disattivato per la condivisione pubblica, attivo per i backup</x:String>
     <x:String x:Key="Import.ExportGalleries">Esporta album di presentazione</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">L'importazione sostituirà le impostazioni utente di TileWall su questo computer.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Se negli album ci sono molte immagini, l'esportazione può occupare molto spazio su disco.</x:String>
@@ -959,7 +961,9 @@
   <x:String x:Key="WindowsStartImport.Failed">Impossibile importare gli elementi aggiunti al menu Start di Windows.</x:String>
   <x:String x:Key="WindowsStartImport.Capacity">Gli elementi aggiunti al menu Start non entrano nella bacheca. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Sfondo dei nuovi riquadri</x:String>
-    <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.Data">Dati</x:String>
+    <x:String x:Key="Settings.DataDirectories">Cartelle</x:String>
+    <x:String x:Key="Settings.ResetSection">Ripristino</x:String>
     <x:String x:Key="Settings.Logs">Log</x:String>
     <x:String x:Key="Settings.UserData">Dati dell'utente</x:String>
     <x:String x:Key="Settings.ResetData">Resettare tutti i dati</x:String>

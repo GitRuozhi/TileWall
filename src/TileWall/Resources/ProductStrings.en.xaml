@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Sharing ZIP exported: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Export user settings</x:String>
     <x:String x:Key="Import.ImportUserSettings">Import user settings</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Export tile links</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Recommended off for public sharing, on for data backups</x:String>
     <x:String x:Key="Import.ExportGalleries">Export slideshow albums</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Importing will overwrite TileWall user settings on this computer.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Albums with many images can make the export take up significant disk space.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">The pinned items cannot fit on the wall. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Initial tile background</x:String>
     <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.DataDirectories">Directories</x:String>
+    <x:String x:Key="Settings.ResetSection">Reset</x:String>
     <x:String x:Key="Settings.Logs">Logs</x:String>
     <x:String x:Key="Settings.UserData">User data</x:String>
     <x:String x:Key="Settings.ResetData">Reset all data</x:String>

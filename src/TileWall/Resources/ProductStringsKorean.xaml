@@ -639,6 +639,8 @@
   <x:String x:Key="Import.ExportSaved">공유 ZIP을 내보냈습니다: {0}</x:String>
   <x:String x:Key="Import.ExportUserSettings">사용자 설정 내보내기</x:String>
   <x:String x:Key="Import.ImportUserSettings">사용자 설정 가져오기</x:String>
+  <x:String x:Key="Import.ExportTileLinks">타일 링크 내보내기</x:String>
+  <x:String x:Key="Import.ExportTileLinksHint">공개 공유 시 끄기, 데이터 백업 시 켜기 권장</x:String>
   <x:String x:Key="Import.ExportGalleries">슬라이드쇼 앨범 내보내기</x:String>
   <x:String x:Key="Import.ImportUserSettingsWarning">가져오면 이 컴퓨터의 TileWall 사용자 설정을 덮어씁니다.</x:String>
   <x:String x:Key="Import.ExportGalleriesWarning">앨범에 이미지가 많으면 내보낸 파일이 디스크 공간을 많이 사용할 수 있습니다.</x:String>
@@ -964,6 +966,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">고정된 항목을 모두 배치할 수 없습니다. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">타일 초기 배경</x:String>
     <x:String x:Key="Settings.Data">데이터</x:String>
+    <x:String x:Key="Settings.DataDirectories">폴더</x:String>
+    <x:String x:Key="Settings.ResetSection">초기화</x:String>
     <x:String x:Key="Settings.Logs">로그</x:String>
     <x:String x:Key="Settings.UserData">사용자 데이터</x:String>
     <x:String x:Key="Settings.ResetData">완전 초기화</x:String>

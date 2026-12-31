@@ -635,6 +635,8 @@
   <x:String x:Key="Import.ExportSaved">ZIP de partage exporté : {0}</x:String>
   <x:String x:Key="Import.ExportUserSettings">Exporter les paramètres utilisateur</x:String>
   <x:String x:Key="Import.ImportUserSettings">Importer les paramètres utilisateur</x:String>
+  <x:String x:Key="Import.ExportTileLinks">Exporter les liens des vignettes</x:String>
+  <x:String x:Key="Import.ExportTileLinksHint">Recommandé : désactivé pour le partage public, activé pour une sauvegarde</x:String>
   <x:String x:Key="Import.ExportGalleries">Exporter les albums du diaporama</x:String>
   <x:String x:Key="Import.ImportUserSettingsWarning">L’importation écrasera les paramètres utilisateur de TileWall sur cet ordinateur.</x:String>
   <x:String x:Key="Import.ExportGalleriesWarning">Les albums contenant beaucoup d’images peuvent occuper un espace disque important à l’exportation.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Le mur de tuiles ne peut pas contenir tous les éléments épinglés. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Arrière-plan initial de la vignette</x:String>
     <x:String x:Key="Settings.Data">Données</x:String>
+    <x:String x:Key="Settings.DataDirectories">Dossiers</x:String>
+    <x:String x:Key="Settings.ResetSection">Réinitialiser</x:String>
     <x:String x:Key="Settings.Logs">Journaux</x:String>
     <x:String x:Key="Settings.UserData">Données utilisateur</x:String>
     <x:String x:Key="Settings.ResetData">Réinitialisation complète</x:String>

@@ -641,6 +641,8 @@
     <x:String x:Key="Import.ExportSaved">分享 ZIP 已导出：{0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">导出用户设置</x:String>
     <x:String x:Key="Import.ImportUserSettings">导入用户设置</x:String>
+    <x:String x:Key="Import.ExportTileLinks">导出磁贴链接</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">建议公开分享时关闭，保存数据备份时打开</x:String>
     <x:String x:Key="Import.ExportGalleries">导出轮播相册</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">导入后会覆盖此电脑上的 TileWall 用户设置。</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">相册图片较多时，导出文件可能占用大量空间。</x:String>
@@ -961,6 +963,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">固定项无法全部放入磁贴墙。{0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">初始后景</x:String>
     <x:String x:Key="Settings.Data">数据</x:String>
+    <x:String x:Key="Settings.DataDirectories">目录</x:String>
+    <x:String x:Key="Settings.ResetSection">重置</x:String>
     <x:String x:Key="Settings.Logs">日志</x:String>
     <x:String x:Key="Settings.UserData">用户数据</x:String>
     <x:String x:Key="Settings.ResetData">完全重置</x:String>

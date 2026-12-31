@@ -114,6 +114,7 @@ internal sealed class SettingsDialog : IWallDialogSession
     private readonly Button _openLogs = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _openData = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Button _resetDataButton = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Button _privacyPolicy = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ToggleSwitch _contextMenu = new();
     private readonly List<(Button Button, string LabelKey)> _linkButtons = [];
     private readonly TextBlock _version = new();
@@ -270,11 +271,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         AddRow(integration, "Settings.StayVisible", _stayVisible);
         AddRow(integration, "Settings.ActivateTaskbar", _activateTaskbar);
         AddRow(integration, "Settings.ExplorerMenu", _contextMenu);
-        var initializationActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        initializationActions.Children.Add(_reset); initializationActions.Children.Add(_initialize);
         AddRow(integration, "Settings.ShowUnavailableControls", _showUnavailableControls);
-        AddRow(integration, "WindowsStartImport.SettingsLabel", _importStart);
-        AddRow(integration, "Recycle.Title", _clearRecycle);
         var general = AddGroup("Settings.Wall", "wall");
         AddRow(general, "Settings.LayoutLocked", _layoutLocked);
         AddRow(general, "Settings.Anchor", _anchor);
@@ -298,6 +295,26 @@ internal sealed class SettingsDialog : IWallDialogSession
         Id(_showUnavailableControls, "show-unavailable-controls");
         AddRow(personalization, "Settings.MenuVisibility", MenuActionTables());
         _labels["Settings.MenuVisibility"].VerticalAlignment = VerticalAlignment.Top;
+        var data = AddGroup("Settings.Data", "data");
+        AddRow(data, "WindowsStartImport.SettingsLabel", _importStart);
+        var directoryActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        directoryActions.Children.Add(_openLogs);
+        directoryActions.Children.Add(_openData);
+        AddRow(data, "Settings.DataDirectories", directoryActions);
+        AddRow(data, "Recycle.Title", _clearRecycle);
+        var initializationActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        initializationActions.Children.Add(_reset); initializationActions.Children.Add(_initialize);
+        AddRow(data, "Settings.Initialization", initializationActions);
+        var resetDataActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        resetDataActions.Children.Add(_resetDataButton);
+        AddRow(data, "Settings.ResetSection", resetDataActions);
+        Id(_openLogs, "open-log-directory");
+        Id(_openData, "open-user-data");
+        Id(_resetDataButton, "reset-user-data");
+        _openLogs.Click += (_, _) => OpenDataDirectory(openLogs, "Settings.OpenLogDirectoryFailed");
+        _openData.Click += (_, _) => OpenDataDirectory(openData, "Settings.OpenUserDataFailed");
+        _resetDataButton.Click += (_, _) => BeginConfirmedAction(ConfirmedAction.ResetData);
+
         var about = AddGroup("Settings.About", "about");
         AddRow(about, "Settings.Product", new TextBlock { Text = "TileWall", VerticalAlignment = VerticalAlignment.Center });
         AddRow(about, "Settings.VersionLabel", _version);
@@ -317,24 +334,17 @@ internal sealed class SettingsDialog : IWallDialogSession
         Id(discussionLink, "feedback-discussion"); Id(communityLink, "community");
         feedbackLinks.Children.Add(discussionLink); feedbackLinks.Children.Add(communityLink);
         AddRow(about, "Settings.Feedback", feedbackLinks);
-        AddRow(about, "Settings.Initialization", initializationActions);
-        var dataActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        dataActions.Children.Add(_openLogs);
-        dataActions.Children.Add(_openData);
-        dataActions.Children.Add(_resetDataButton);
-        AddRow(about, "Settings.Data", dataActions);
-        Id(_openLogs, "open-log-directory");
-        Id(_openData, "open-user-data");
-        Id(_resetDataButton, "reset-user-data");
-        _openLogs.Click += (_, _) => OpenDataDirectory(openLogs, "Settings.OpenLogDirectoryFailed");
-        _openData.Click += (_, _) => OpenDataDirectory(openData, "Settings.OpenUserDataFailed");
-        _resetDataButton.Click += (_, _) => BeginConfirmedAction(ConfirmedAction.ResetData);
+        var privacyActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        Id(_privacyPolicy, "privacy-policy");
+        privacyActions.Children.Add(_privacyPolicy);
+        AddRow(about, "Settings.Privacy", privacyActions);
+        _privacyPolicy.Click += (_, _) => _ = ShowPrivacyNoticeAsync();
         var aboutCard = _groups[^1].Card;
         // Add the scroll extent below the card, where it leaves the material visible.
         _formHost.SizeChanged += (_, args) =>
         {
             var orientation = args.NewSize.Width < 550 ? Orientation.Vertical : Orientation.Horizontal;
-            visitLinks.Orientation = feedbackLinks.Orientation = initializationActions.Orientation = dataActions.Orientation = orientation;
+            visitLinks.Orientation = feedbackLinks.Orientation = privacyActions.Orientation = initializationActions.Orientation = directoryActions.Orientation = resetDataActions.Orientation = orientation;
             UpdateEndPadding();
         };
         aboutCard.SizeChanged += (_, _) => UpdateEndPadding();
@@ -622,6 +632,7 @@ internal sealed class SettingsDialog : IWallDialogSession
         ActionIcon.Set(_openLogs, ProductStrings.Get("Settings.Logs"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_openData, ProductStrings.Get("Settings.UserData"), ActionIcon.OpenFolderHorizontal);
         ActionIcon.Set(_resetDataButton, ProductStrings.Get("Settings.ResetData"), ActionIcon.Reset);
+        ActionIcon.Set(_privacyPolicy, ProductStrings.Get("Settings.PrivacyPolicy"), ActionIcon.Document);
         ActionIcon.SetTip(_openLogs, ProductStrings.Get("Settings.OpenLogDirectory"));
         ActionIcon.SetTip(_openData, ProductStrings.Get("Settings.OpenUserDataDirectory"));
         ActionIcon.SetTip(_backgroundPath, ProductStrings.Get("Settings.BackgroundPathHint"));
@@ -1973,6 +1984,26 @@ internal sealed class SettingsDialog : IWallDialogSession
         ActionIcon.SetTip(_labels[rowKey], text);
         AutomationProperties.SetHelpText(control, text);
         ActionIcon.SetTip(control, text);
+    }
+
+    private async Task ShowPrivacyNoticeAsync()
+    {
+        if (_confirmingAction || _busy) return;
+        CancelHotKeyRecordings();
+        _confirmingAction = true;
+        try
+        {
+            await PrivacyNoticeDialog.ShowAsync(_dialog, ProductStrings.Language);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Settings", $"Privacy notice dialog failed: {ex.Message}");
+        }
+        finally
+        {
+            _confirmingAction = false;
+            OwnedDialogWindow.RestorePageFocus(_dialog, _privacyPolicy);
+        }
     }
 
     private Button Link(string labelKey, string url, string failureMessageKey = "Settings.OpenLinkFailed")

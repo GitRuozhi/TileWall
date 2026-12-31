@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Đã xuất tệp ZIP chia sẻ: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Xuất cài đặt người dùng</x:String>
     <x:String x:Key="Import.ImportUserSettings">Nhập cài đặt người dùng</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Xuất liên kết ô</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Khuyên tắt khi chia sẻ công khai, bật khi sao lưu dữ liệu</x:String>
     <x:String x:Key="Import.ExportGalleries">Xuất album trình chiếu</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Việc nhập sẽ ghi đè cài đặt người dùng TileWall trên máy tính này.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Nếu album có nhiều ảnh, bản xuất có thể chiếm nhiều dung lượng ổ đĩa.</x:String>
@@ -959,7 +961,9 @@
   <x:String x:Key="WindowsStartImport.Failed">Không nhập được các mục đã ghim vào menu Start của Windows.</x:String>
   <x:String x:Key="WindowsStartImport.Capacity">Các mục đã ghim không vừa trên tường. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Nền của ô mới</x:String>
-    <x:String x:Key="Settings.Data">Ngày</x:String>
+    <x:String x:Key="Settings.Data">Dữ liệu</x:String>
+    <x:String x:Key="Settings.DataDirectories">Thư mục</x:String>
+    <x:String x:Key="Settings.ResetSection">Đặt lại</x:String>
     <x:String x:Key="Settings.Logs">Báo cáo</x:String>
     <x:String x:Key="Settings.UserData">Dữ liệu người dùng</x:String>
     <x:String x:Key="Settings.ResetData">Xóa toàn bộ dữ liệu TileWall</x:String>

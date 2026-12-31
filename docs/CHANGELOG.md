@@ -2,9 +2,18 @@
 
 本页记录对外版本状态、功能变化、兼容性、已知限制和必要验证范围。[GitHub Releases](https://github.com/GitRuozhi/TileWall/releases)提供正式下载；源码与构建说明见[开发者指南](DeveloperGuide.zh-CN.md)。GitHub发行与Microsoft Store上架状态分别以对应页面为准。
 
+## V1.76（1.7.6）
+
+开发中（私有 `main`）。
+
+- 设置页拆分独立的 **「数据」**（自动导入、目录、回收站、初始化、重置）与 **「关于」**（产品、版本、自动检查更新、访问、反馈、隐私）两组，「系统」收敛为纯系统与窗口行为开关，保持 TileWall 既有卡片与实体按钮风格、无折叠隐藏。
+- 设置页「关于」新增 **「隐私政策」** 按钮：离线嵌入全部 18 语隐私声明资源（同源复用 `Showcase/privacy/PRIVACY.<语言>.md`），点击直接弹出应用内原生只读滚动弹窗，不联网不跳转浏览器。
+- 导入导出页导出模式新增 **「导出磁贴链接」** 开关（位于第 3 项，默认关闭，右侧提示「建议公开分享时关闭，保存数据备份时打开」）：关闭时剥离普通磁贴与拼图的启动目标、托管快捷方式（`.lnk`/`.url`）、自动标题与外部目录路径，自动图标先捕获 PNG 帧并转为无目标静态图片磁贴（保留手动标题与亮暗画面），防止公开分享包泄漏本机路径；开启时保持完整数据备份导出。
+- 墙包导出预览图切换为**整窗真墙直截 + 无描边遮罩**方案：直接截取当前可见完整窗口（含边栏、菜单式开始与磁贴墙；保留 Acrylic 毛玻璃、Mica 云母与自定义背景图并按透明度 0% 合成不漏清晰桌面；系统通知、微软动态磁贴与天气在截前切回静态纯图标态），并对「常用 / 刚刚 / 文件夹」自动组内容区与未勾选磁贴自动叠加「12 DIP 马赛克 + 外扩 4 DIP 小半径高斯模糊」遮罩；同时修复导出弹窗左侧预览中「常用 / 刚刚」位置错位问题。
+
 ## V1.75（1.7.5）
 
-2026-12-30，本地发行候选与 18 语草稿已就绪（私有 `main` 本地开发与收尾基线验证通过，尚未对外发布）。
+2026-12-30，公开仓 `main` 与 `V1.75` tag 已推送，GitHub Release V1.75 草稿（4 附件，已配置 `ScheduledRelease.yml` 自动定时发布）、Microsoft Store Submission 32（`1.7.5.0`，x64 + ARM64，18 语文案与媒体）及联想应用商店 V1.75（`L123375`，x64 EXE）均已就绪并统一配置于 2026-12-31 12:00（北京时间）定时发布；主工作区已进入 V1.76 开发。[GitHub 发行页](https://github.com/GitRuozhi/TileWall/releases) · [Microsoft Store 产品页](https://apps.microsoft.com/detail/9NZZN35FDB0C) · [联想应用商店](https://lestore.lenovo.com/detail/L123375)
 
 - 成员磁贴宿主（`MemberTile`）轻量统一：拆分结构复用判定（`HasSameVisualStructure`）与画面复用判定（`CanReuseVisualScene`），由 `MemberTile` 独占当前帧与过渡状态并在重建时自动回挂；收拢时钟／日历／天气／筛选组件钩子，`PuzzleCanvasView` 支持视觉属性变更原地更新，清理 `WallSurface` 与 `WallSurface.RecentlyUsed` 中的重复销毁和外部帧回挂逻辑，修复原地更新后右键菜单读取旧成员模型的问题。
 - 新增 Windows 原生动态磁贴（默认开启，Windows 10／Windows 11 共用墙内原生呈现）：

@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Berkongsi ZIP dieksport: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Eksport tetapan pengguna</x:String>
     <x:String x:Key="Import.ImportUserSettings">Import tetapan pengguna</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Eksport pautan jubin</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Disyorkan tutup untuk perkongsian awam, buka untuk sandaran data</x:String>
     <x:String x:Key="Import.ExportGalleries">Eksport album paparan slaid</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Mengimport akan menulis ganti tetapan pengguna TileWall pada komputer ini.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Album dengan banyak imej boleh menyebabkan eksport mengambil ruang cakera yang besar.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Item yang dipinjam tidak boleh diletakkan pada dinding. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Latar belakang jubin awal</x:String>
     <x:String x:Key="Settings.Data">Data</x:String>
+    <x:String x:Key="Settings.DataDirectories">Direktori</x:String>
+    <x:String x:Key="Settings.ResetSection">Tetapkan semula</x:String>
     <x:String x:Key="Settings.Logs">Log</x:String>
     <x:String x:Key="Settings.UserData">Data pengguna</x:String>
     <x:String x:Key="Settings.ResetData">Set semula semua data</x:String>

@@ -635,6 +635,8 @@
     <x:String x:Key="Import.ExportSaved">Udostępnianie eksportowanego pliku ZIP: {0}</x:String>
     <x:String x:Key="Import.ExportUserSettings">Eksport ustawień użytkownika</x:String>
     <x:String x:Key="Import.ImportUserSettings">Importowanie ustawień użytkownika</x:String>
+    <x:String x:Key="Import.ExportTileLinks">Eksportuj linki kafelków</x:String>
+    <x:String x:Key="Import.ExportTileLinksHint">Zalecane: wyłącz przy publicznym udostępnianiu, włącz dla kopii zapasowej</x:String>
     <x:String x:Key="Import.ExportGalleries">Eksportuj albumy pokazu slajdów</x:String>
     <x:String x:Key="Import.ImportUserSettingsWarning">Importowanie spowoduje nadpisanie TileWall ustawień użytkownika na tym komputerze.</x:String>
     <x:String x:Key="Import.ExportGalleriesWarning">Albumy z wieloma zdjęciami mogą spowodować, że eksport zajmie znaczną ilość miejsca na dysku.</x:String>
@@ -960,6 +962,8 @@
   <x:String x:Key="WindowsStartImport.Capacity">Przypięte elementy nie mieszczą się na ścianie. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Początkowe tło Start tile</x:String>
     <x:String x:Key="Settings.Data">Dane</x:String>
+    <x:String x:Key="Settings.DataDirectories">Katalogi</x:String>
+    <x:String x:Key="Settings.ResetSection">Reset</x:String>
     <x:String x:Key="Settings.Logs">Dzienniki</x:String>
     <x:String x:Key="Settings.UserData">Dane użytkownika</x:String>
     <x:String x:Key="Settings.ResetData">Resetowanie wszystkich danych</x:String>

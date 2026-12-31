@@ -189,6 +189,7 @@ internal sealed partial class SecondaryWallWindow : Window
         Closed += (_, _) => DisposeResources();
     }
 
+    internal Grid CaptureRoot => _root;
     internal WallSurface Surface { get; } = new() { IsSecondaryView = true };
     internal ScrollViewer Scroll => _scroll;
     internal Canvas DragOverlay { get; } = new()
@@ -219,6 +220,17 @@ internal sealed partial class SecondaryWallWindow : Window
             recipe.EffectiveOpacity != Math.Round((float)AcrylicSnapshotRecipe.BackgroundOpacity(settings.BackgroundTransparency) * 255) / 255d)
             return null;
         return (image, _display.OuterBounds, _captureScale);
+    }
+
+    internal (DecodedImageFrame Image, RectInt32 Bounds)? TryGetOpaqueAcrylicBackdrop(bool dark, CancellationToken token)
+    {
+        if (_highContrast || _reduced || _materialReduced) return null;
+        if (_snapshot is { } existing && _snapshotRecipe is { EffectiveOpacity: >= 0.999 })
+            return (existing, _display.OuterBounds);
+        if (_capture is not { } capture) return null;
+        var recipe = _backdrop.SnapshotRecipe(dark) ?? _snapshotRecipe ?? _backdrop.PrepareHiddenSnapshotRecipe(dark);
+        if (recipe is null) return null;
+        return (DesktopBackdropSnapshot.BlurAndTint(capture, recipe.Value with { EffectiveOpacity = 1.0 }, token), _display.OuterBounds);
     }
 
     internal bool TryShowUpdateNotice(UpdateNotice notice, Action open)

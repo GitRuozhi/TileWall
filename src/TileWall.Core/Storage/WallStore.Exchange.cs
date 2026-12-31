@@ -56,12 +56,36 @@ public sealed partial class WallStore
         if (!options.IncludeGalleries)
         {
             var paths = galleryMembers.Where(member => member.Images.ManagedGallery is not null)
-                .ToDictionary(member => member.Id, member => ExternalGalleryPath(member.Images.Path), StringComparer.Ordinal);
+                .ToDictionary(member => member.Id, member => options.IncludeLinks ? ExternalGalleryPath(member.Images.Path) : null, StringComparer.Ordinal);
             content = content with
             {
                 Galleries = [],
-                Members = content.Members.Select(member => paths.TryGetValue(member.Id, out var path)
-                    ? member with { Images = member.Images with { GalleryId = null, Path = path } } : member).ToArray(),
+                Members = content.Members.Select(member =>
+                {
+                    if (paths.TryGetValue(member.Id, out var path))
+                        return member with { Images = !options.IncludeLinks && path is null
+                            ? new() { Kind = MemberImageSourceKind.None }
+                            : member.Images with { GalleryId = null, Path = path } };
+                    if (!options.IncludeLinks && member.Images.Kind == MemberImageSourceKind.Folder && member.Images.GalleryId is null)
+                        return member with { Images = new() { Kind = MemberImageSourceKind.None } };
+                    return member;
+                }).ToArray(),
+            };
+        }
+        if (!options.IncludeLinks)
+        {
+            content = content with
+            {
+                Members = content.Members.Select(member => member.Kind is "tile" or "puzzle"
+                    ? member with
+                    {
+                        EntryKind = null,
+                        TargetInput = null,
+                        SourceShortcutPath = null,
+                        TargetDisplayName = null,
+                        NotificationsMuted = false,
+                    }
+                    : member).ToArray(),
             };
         }
         WallPackageJson.ValidateContent(content);
@@ -75,6 +99,7 @@ public sealed partial class WallStore
             ? galleryMembers.Where(member => member.Images.ManagedGallery is null && !string.IsNullOrWhiteSpace(member.Images.Path)).ToArray() : [];
         long payloadBytes = WallPackageJson.Serialize(content).LongLength;
         var entries = new Dictionary<string, WallPackageSnapshotEntry>(StringComparer.Ordinal);
+        var sourceEntryHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         var media = new Dictionary<string, Stream>(StringComparer.Ordinal);
         var mediaLengths = new Dictionary<string, long>(StringComparer.Ordinal);
         var galleries = new Dictionary<string, WallPackageSnapshotGallery>(StringComparer.Ordinal);
@@ -117,18 +142,27 @@ public sealed partial class WallStore
                 var path = _paths.Entry(entry);
                 using var source = _files.OpenReadProtected(path);
                 if (source.Length is < 1 or > EntryObservation.MaximumBytes) throw new InvalidDataException("Shortcut exceeds its byte budget.");
+                var bytes = new byte[(int)source.Length]; source.ReadExactly(bytes);
+                protectedPaths.Add(path);
+                if (!options.IncludeLinks)
+                {
+                    sourceEntryHashes[member.Id] = WallPackageJson.Hash(bytes);
+                    continue;
+                }
                 payloadBytes = checked(payloadBytes + source.Length);
                 if (payloadBytes > limits.MaximumExpandedBytes) throw new InvalidDataException("Export selection exceeds its expanded-byte budget.");
-                var bytes = new byte[(int)source.Length]; source.ReadExactly(bytes);
                 var identity = EntryObservation.Observe(_identities, entry.Kind, path, bytes);
-                entries.Add(member.Id, new(bytes, identity)); protectedPaths.Add(path);
+                entries.Add(member.Id, new(bytes, identity));
                 (member.ResourceOrigin == MemberResourceOrigin.Package ? lexicalProtectedPaths : protectedPaths).Add(identity.Target);
             }
-            foreach (var group in content.Groups)
+            if (options.IncludeLinks)
             {
-                var identities = group.MemberIds.Where(entries.ContainsKey).Select(id => entries[id].Identity.Key).ToArray();
-                if (identities.Distinct(StringComparer.Ordinal).Count() != identities.Length)
-                    throw new InvalidDataException("Duplicate launch identities in one selected group.");
+                foreach (var group in content.Groups)
+                {
+                    var identities = group.MemberIds.Where(entries.ContainsKey).Select(id => entries[id].Identity.Key).ToArray();
+                    if (identities.Distinct(StringComparer.Ordinal).Count() != identities.Length)
+                        throw new InvalidDataException("Duplicate launch identities in one selected group.");
+                }
             }
             foreach (var reference in references) CaptureOriginal(reference, _paths.Media(reference));
             foreach (var reference in galleryReferences)
@@ -154,7 +188,8 @@ public sealed partial class WallStore
             if (!CurrentMatchesDisk(current, expectedGeneration, out _, out _, activeView, expectedManifestSha256)) throw new IOException("Committed wall changed during export capture.");
             var snapshot = new WallPackageSnapshot(_paths.Root, expectedGeneration, content, entries, media, protectedPaths, galleries,
                 members.Where(member => member.Images.Kind == MemberImageSourceKind.Automatic && member.Images.IconSeries is null).ToArray(),
-                lexicalProtectedPaths, stored.Settings, sharedSettings, externalGalleryMembers);
+                lexicalProtectedPaths, stored.Settings, sharedSettings, externalGalleryMembers,
+                stripLinks: !options.IncludeLinks, sourceEntryHashes: sourceEntryHashes);
             snapshot.AttachResourceLease(new ResourceLease(() =>
             {
                 try { foreach (var handle in additionalHandles) handle.Dispose(); }

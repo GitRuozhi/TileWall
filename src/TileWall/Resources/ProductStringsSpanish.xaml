@@ -639,6 +639,8 @@ Nuevo destino:
   <x:String x:Key="Import.ExportSaved">ZIP compartido exportado: {0}</x:String>
   <x:String x:Key="Import.ExportUserSettings">Exportar la configuración de usuario</x:String>
   <x:String x:Key="Import.ImportUserSettings">Importar la configuración de usuario</x:String>
+  <x:String x:Key="Import.ExportTileLinks">Exportar enlaces de iconos</x:String>
+  <x:String x:Key="Import.ExportTileLinksHint">Recomendado desactivarlo al compartir en público y activarlo para copias de seguridad</x:String>
   <x:String x:Key="Import.ExportGalleries">Exportar álbumes de la presentación</x:String>
   <x:String x:Key="Import.ImportUserSettingsWarning">La importación sobrescribirá la configuración de usuario de TileWall en este equipo.</x:String>
   <x:String x:Key="Import.ExportGalleriesWarning">Los álbumes con muchas imágenes pueden ocupar mucho espacio en disco al exportar.</x:String>
@@ -964,6 +966,8 @@ Nuevo destino:
   <x:String x:Key="WindowsStartImport.Capacity">No hay espacio en el muro de mosaicos para todos los elementos anclados. {0}</x:String>
     <x:String x:Key="Settings.InitialTileBackground">Fondo inicial del mosaico</x:String>
     <x:String x:Key="Settings.Data">Datos</x:String>
+    <x:String x:Key="Settings.DataDirectories">Carpetas</x:String>
+    <x:String x:Key="Settings.ResetSection">Restablecer</x:String>
     <x:String x:Key="Settings.Logs">Registros</x:String>
     <x:String x:Key="Settings.UserData">Datos de usuario</x:String>
     <x:String x:Key="Settings.ResetData">Restablecer todos los datos</x:String>

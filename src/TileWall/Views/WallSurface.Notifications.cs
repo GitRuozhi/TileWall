@@ -34,6 +34,15 @@ public sealed partial class WallSurface
         }
     }
 
+    internal bool SuppressToastNotificationsForCapture(bool suppress)
+    {
+        var changed = false;
+        foreach (var tile in _puzzles.Values)
+            if (tile.Member is TileMember)
+                changed |= tile.SetToastSuppressedForCapture(suppress);
+        return changed;
+    }
+
     private void ApplyToastNotificationToMember(string id, MemberTile tile)
     {
         var prefs = ReadToastDisplayPreferences?.Invoke() ?? (true, true);

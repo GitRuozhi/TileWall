@@ -10,6 +10,7 @@ public sealed class WallPackageSnapshot : IDisposable
 {
     private readonly Dictionary<string, Stream> _media;
     private readonly Dictionary<string, WallPackageSnapshotGallery> _galleries;
+    private readonly Dictionary<string, string> _sourceEntryHashes;
     private readonly List<string> _observedOriginalPaths = [];
     private bool _disposed;
     private IDisposable? _resourceLease;
@@ -18,10 +19,13 @@ public sealed class WallPackageSnapshot : IDisposable
         IDictionary<string, WallPackageSnapshotEntry> entries, IDictionary<string, Stream> media,
         IEnumerable<string> protectedSourcePaths, IDictionary<string, WallPackageSnapshotGallery>? galleries = null,
         IReadOnlyList<WallMember>? automaticImageMembers = null, IEnumerable<string>? lexicalProtectedSourcePaths = null,
-        WallSettings? previewSettings = null, WallSettings? sharedSettings = null, IReadOnlyList<WallMember>? externalGalleryMembers = null)
+        WallSettings? previewSettings = null, WallSettings? sharedSettings = null, IReadOnlyList<WallMember>? externalGalleryMembers = null,
+        bool stripLinks = false, IDictionary<string, string>? sourceEntryHashes = null)
     {
         DataRoot = dataRoot; Generation = generation; Content = WallPackageJson.Freeze(content);
         Entries = new ReadOnlyDictionary<string, WallPackageSnapshotEntry>(entries);
+        _sourceEntryHashes = sourceEntryHashes is null ? new(StringComparer.Ordinal) : new(sourceEntryHashes, StringComparer.Ordinal);
+        StripLinks = stripLinks;
         _media = new Dictionary<string, Stream>(media, StringComparer.Ordinal);
         ProtectedSourcePaths = protectedSourcePaths.ToArray();
         LexicalProtectedSourcePaths = (lexicalProtectedSourcePaths ?? []).ToArray();
@@ -46,6 +50,7 @@ public sealed class WallPackageSnapshot : IDisposable
     internal WallSettings? SharedSettings { get; }
     internal ManagedMediaReference? SharedBackground =>
         SharedSettings?.BackgroundMode == WallBackgroundMode.Custom ? SharedSettings.BackgroundMedia : null;
+    internal bool StripLinks { get; }
     internal bool AutomaticImagesCompleted { get; private set; }
     internal bool ExternalGalleriesCompleted { get; private set; }
     internal string DataRoot { get; }
@@ -57,7 +62,7 @@ public sealed class WallPackageSnapshot : IDisposable
     public string? EntrySha256(string memberId)
     {
         EnsureAvailable();
-        return Entries.GetValueOrDefault(memberId)?.Sha256;
+        return Entries.GetValueOrDefault(memberId)?.Sha256 ?? _sourceEntryHashes.GetValueOrDefault(memberId);
     }
 
     public void ProtectSourcePaths(IEnumerable<string> paths)
@@ -244,6 +249,84 @@ public sealed class WallPackageSnapshot : IDisposable
         }
         finally { foreach (var stream in additions.Values) stream.Dispose(); }
     }
+
+    /// <summary>Finalize targetless share projection: convert captured automatic icon frames to static image tiles and strip all links/paths.</summary>
+    public void FinalizeStrippedLinks(CancellationToken token = default)
+    {
+        EnsureAvailable();
+        token.ThrowIfCancellationRequested();
+        if (!StripLinks) return;
+        var content = Content with
+        {
+            Members = Content.Members.Select(member =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (member.Kind is not ("tile" or "puzzle")) return member;
+                var images = StripMemberImages(member.Images);
+                return member with
+                {
+                    EntryKind = null,
+                    TargetInput = null,
+                    SourceShortcutPath = null,
+                    TargetDisplayName = null,
+                    NotificationsMuted = false,
+                    Images = images,
+                };
+            }).ToArray(),
+        };
+        WallPackageJson.ValidateContent(content, token: token);
+        Content = WallPackageJson.Freeze(content);
+    }
+
+    private static WallPackageImageSource StripMemberImages(WallPackageImageSource source)
+    {
+        if (source.Kind == MemberImageSourceKind.Automatic)
+        {
+            if (source.IconSeries is not { Frames.Count: > 0 } series)
+                return new() { Kind = MemberImageSourceKind.None };
+            var primary = series.Frames[series.SelectedFrame].Media;
+            ManagedMediaReference? light = series.LightFrames is { Count: > 0 } lf &&
+                series.LightSelectedFrame is { } li && li >= 0 && li < lf.Count
+                ? lf[li].Media
+                : null;
+            Dictionary<string, WallPackageAppearanceVariant>? variants = null;
+            if (source.AppearanceVariants is { Count: > 0 })
+            {
+                variants = new Dictionary<string, WallPackageAppearanceVariant>(StringComparer.Ordinal);
+                foreach (var (key, variant) in source.AppearanceVariants)
+                {
+                    if (variant is not null && variant.BackgroundColor is not null)
+                        variants[key] = new WallPackageAppearanceVariant { BackgroundColor = variant.BackgroundColor };
+                }
+            }
+            if (light is not null)
+            {
+                variants ??= new Dictionary<string, WallPackageAppearanceVariant>(StringComparer.Ordinal);
+                variants[AppearanceVariantKeys.Light] = variants.TryGetValue(AppearanceVariantKeys.Light, out var existingLight)
+                    ? existingLight with { Media = light }
+                    : new WallPackageAppearanceVariant { Media = light };
+            }
+            if (variants is { Count: 0 }) variants = null;
+            return new()
+            {
+                Kind = MemberImageSourceKind.Single,
+                Media = primary,
+                AutoAppearance = false,
+                ResponsiveMode = light is not null ? ResponsiveAppearanceMode.LightAndDark : source.ResponsiveMode,
+                IconSource = IconSourcePreference.Auto,
+                AppearanceVariants = variants,
+            };
+        }
+        if (source.Kind == MemberImageSourceKind.Folder && source.GalleryId is null)
+            return new() { Kind = MemberImageSourceKind.None };
+        return source with
+        {
+            Path = null,
+            IconSeries = null,
+            AutoAppearance = source.AutoAppearance == true ? false : source.AutoAppearance,
+        };
+    }
+
     internal void AttachResourceLease(IDisposable lease)
     {
         EnsureAvailable();

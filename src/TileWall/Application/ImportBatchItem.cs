@@ -110,4 +110,4 @@ internal enum ImportPageMode { Import, Export }
 
 internal sealed record ImportPageExportRequest(ImportPageContext Context, ImportPageSource Source,
     IReadOnlyList<string> SelectedMemberIds, WallPackageExportDestination Destination,
-    bool ExportSettings, bool ExportGalleries, double RasterizationScale, Func<bool> IsCurrent);
+    bool ExportSettings, bool ExportGalleries, bool ExportTileLinks, double RasterizationScale, Func<bool> IsCurrent);

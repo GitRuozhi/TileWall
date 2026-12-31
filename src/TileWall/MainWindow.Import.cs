@@ -356,7 +356,7 @@ public sealed partial class MainWindow
         {
             using var snapshot = await _session.CapturePackageSnapshotAsync(request.Context.Document.Generation,
                 request.SelectedMemberIds, CancellationToken.None,
-                new WallPackageExportOptions(IncludeSettings: request.ExportSettings, IncludeGalleries: request.ExportGalleries));
+                new WallPackageExportOptions(IncludeSettings: request.ExportSettings, IncludeGalleries: request.ExportGalleries, IncludeLinks: request.ExportTileLinks));
             void RequireCurrent()
             {
                 if (!request.IsCurrent() || !IsImportContextCurrent(request.Context) || PersistenceInteractionBlocked || ShutdownStarted)
@@ -426,6 +426,7 @@ public sealed partial class MainWindow
                 bundledLight[member.Id] = (new AutomaticIconFrame(lightAsset.Reference, reference.Width, reference.Height), lightAsset);
             }
             if (bundledLight.Count > 0) snapshot.AttachBundledLightFrames(bundledLight);
+            if (!request.ExportTileLinks) snapshot.FinalizeStrippedLinks();
             if (request.ExportGalleries && snapshot.ExternalGalleryMembers.Count > 0)
             {
                 var galleries = new Dictionary<string, PreparedManagedGallery?>(StringComparer.Ordinal);

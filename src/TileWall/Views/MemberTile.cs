@@ -57,11 +57,13 @@ internal sealed class MemberTile
     private MemberTransition? _transition;
     private LiveTileContentView? _liveTile;
     private bool _liveTileRunning;
+    private bool _liveTileSuppressedForCapture;
     private ToastNotificationOverlay? _toastOverlay;
     private ToastNotificationSnapshot? _toastSnapshot;
     private bool _toastShowBadge;
     private bool _toastShowSummary;
     private bool _toastRunning;
+    private bool _toastSuppressedForCapture;
 
     internal MemberTile(FrameworkElement? host, FrameworkElement? preview, WallMetrics metrics, WallVisualStyle style,
         double scale, bool hideWeatherLocation = false, MemberTileShell shell = MemberTileShell.Toggle,
@@ -285,15 +287,45 @@ internal sealed class MemberTile
             _card.Children.Insert(insertIndex, _liveTile);
         }
         _liveTile.Update(tileMember, snapshot, imageResolver, displayTitle, _card.Width, _card.Height);
-        _liveTile.SetRunning(_liveTileRunning);
-        if (_view is not null) _view.Opacity = _liveTile.HasActiveSurface ? 0 : 1;
+        if (_liveTileSuppressedForCapture)
+        {
+            _liveTile.SetRunning(false);
+            _liveTile.Visibility = Visibility.Collapsed;
+            if (_view is not null) _view.Opacity = 1;
+        }
+        else
+        {
+            _liveTile.Visibility = Visibility.Visible;
+            _liveTile.SetRunning(_liveTileRunning);
+            if (_view is not null) _view.Opacity = _liveTile.HasActiveSurface ? 0 : 1;
+        }
         ReapplyToastOverlay();
     }
 
     internal void SetLiveTileRunning(bool running)
     {
         _liveTileRunning = running;
-        _liveTile?.SetRunning(running);
+        if (!_liveTileSuppressedForCapture) _liveTile?.SetRunning(running);
+    }
+
+    internal bool SetLiveTileSuppressedForCapture(bool suppressed)
+    {
+        if (_liveTileSuppressedForCapture == suppressed) return false;
+        _liveTileSuppressedForCapture = suppressed;
+        if (_liveTile is null) return false;
+        if (suppressed)
+        {
+            if (!_liveTile.HasActiveSurface && _liveTile.Visibility == Visibility.Collapsed)
+                return false;
+            _liveTile.SetRunning(false);
+            _liveTile.Visibility = Visibility.Collapsed;
+            if (_view is not null) _view.Opacity = 1;
+            return true;
+        }
+        _liveTile.Visibility = Visibility.Visible;
+        if (_view is not null) _view.Opacity = _liveTile.HasActiveSurface ? 0 : 1;
+        _liveTile.SetRunning(_liveTileRunning);
+        return true;
     }
 
     internal void SetToastNotification(ToastNotificationSnapshot? snapshot, bool showBadge, bool showSummary)
@@ -311,6 +343,24 @@ internal sealed class MemberTile
     }
 
     internal void RefreshToastRelativeTime() => _toastOverlay?.RefreshRelativeTime();
+
+    internal bool SetToastSuppressedForCapture(bool suppressed)
+    {
+        if (_toastSuppressedForCapture == suppressed) return false;
+        _toastSuppressedForCapture = suppressed;
+        if (_toastOverlay is null) return false;
+        if (suppressed)
+        {
+            _toastOverlay.SetRunning(false);
+            _toastOverlay.Visibility = Visibility.Collapsed;
+            _view?.SetForegroundImageHidden(false);
+            return true;
+        }
+        _toastOverlay.Visibility = Visibility.Visible;
+        _view?.SetForegroundImageHidden(_toastOverlay.IsSummaryCardActive);
+        _toastOverlay.SetRunning(_toastRunning);
+        return true;
+    }
 
     private void ReapplyToastOverlay()
     {
@@ -343,8 +393,10 @@ internal sealed class MemberTile
 
         if (_toastOverlay.HasAnyVisual)
         {
+            _toastOverlay.Visibility = _toastSuppressedForCapture ? Visibility.Collapsed : Visibility.Visible;
             _view.SetOverlayBelowTitleBanner(_toastOverlay);
-            _view.SetForegroundImageHidden(_toastOverlay.IsSummaryCardActive);
+            _view.SetForegroundImageHidden(!_toastSuppressedForCapture && _toastOverlay.IsSummaryCardActive);
+            if (_toastSuppressedForCapture) _toastOverlay.SetRunning(false);
         }
         else
         {
