@@ -28,6 +28,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GitRuozhi/TileWall"><img src="https://img.shields.io/badge/WinGet-GitRuozhi.TileWall-0078D4?style=flat-square" alt="WinGet"></a>
   <img src="https://img.shields.io/badge/Version-V1.75-0078D4?style=flat-square" alt="Sürüm V1.75">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Ücretsiz">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC-red?style=flat-square" alt="MITNC Lisansı"></a>
@@ -56,6 +57,7 @@ Microsoft'un yerel WinUI 3 mimarisiyle geliştirilmiştir. Windows 10 ve Windows
 - **Resmî kurulum**: [**Microsoft Store'u aç**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Kurulum dosyası**: [EXE yükleyicisini indir](https://github.com/GitRuozhi/TileWall/releases/latest)
 - **Taşınabilir arşiv**: [Taşınabilir paketi indir](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **WinGet**: `winget install GitRuozhi.TileWall`
 - **Veri konumu**: `%LOCALAPPDATA%\TileWall`
 
 ## Önizleme

@@ -28,6 +28,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GitRuozhi/TileWall"><img src="https://img.shields.io/badge/WinGet-GitRuozhi.TileWall-0078D4?style=flat-square" alt="WinGet"></a>
   <img src="https://img.shields.io/badge/Version-V1.75-0078D4?style=flat-square" alt="Version V1.75">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Kostenlos">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC-red?style=flat-square" alt="MITNC License"></a>
@@ -56,6 +57,7 @@ Gebaut mit Microsofts nativem WinUI 3 für Windows 10 und Windows 11. Unterstüt
 - **Offizielle Installation**：[**Microsoft Store öffnen**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Installationspaket**：[EXE-Installationspaket herunterladen](https://github.com/GitRuozhi/TileWall/releases/latest)
 - **Portables Archiv**：[Portables Archiv herunterladen](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **WinGet**：`winget install GitRuozhi.TileWall`
 - **Datenspeicherort**：`%LOCALAPPDATA%\TileWall`
 
 ## Vorschau

@@ -28,6 +28,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="微软商店"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GitRuozhi/TileWall"><img src="https://img.shields.io/badge/WinGet-GitRuozhi.TileWall-0078D4?style=flat-square" alt="WinGet"></a>
   <img src="https://img.shields.io/badge/Version-V1.75-0078D4?style=flat-square" alt="版本 V1.75">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="免费">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC-red?style=flat-square" alt="MITNC License"></a>
@@ -56,6 +57,7 @@ https://github.com/user-attachments/assets/1cc6561c-ba91-474d-b216-1d424ea39c57
 - **官方安装**：[**打开微软商店**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **安装包**：[下载 EXE 安装包](https://github.com/GitRuozhi/TileWall/releases/latest)
 - **便携压缩包**：[下载便携压缩包](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **WinGet**：`winget install GitRuozhi.TileWall`
 - **数据位置**：`%LOCALAPPDATA%\TileWall`
 
 ## 预览

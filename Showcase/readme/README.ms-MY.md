@@ -28,6 +28,7 @@
 <p align="center">
   <a href="https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS"><img src="https://img.shields.io/badge/Microsoft_Store-Install-0078D4?style=flat-square" alt="Microsoft Store"></a>
   <a href="https://github.com/GitRuozhi/TileWall/releases/latest"><img src="https://img.shields.io/badge/Package-7z%20%2F%20EXE-009688?style=flat-square" alt="7z / EXE"></a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/GitRuozhi/TileWall"><img src="https://img.shields.io/badge/WinGet-GitRuozhi.TileWall-0078D4?style=flat-square" alt="WinGet"></a>
   <img src="https://img.shields.io/badge/Version-V1.75-0078D4?style=flat-square" alt="Versi V1.75">
   <img src="https://img.shields.io/badge/Price-Free-2EA44F?style=flat-square" alt="Percuma">
   <a href="https://github.com/GitRuozhi/TileWall/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MITNC-red?style=flat-square" alt="Lesen MITNC"></a>
@@ -56,6 +57,7 @@ Dibina dengan WinUI 3 asli Microsoft untuk Windows 10 dan Windows 11, menyokong 
 - **Pemasangan rasmi**: [**Buka Microsoft Store**](https://apps.microsoft.com/store/detail/9NZZN35FDB0C?cid=DevShareMCLPCS)
 - **Pemasang**: [Muat turun pemasang EXE](https://github.com/GitRuozhi/TileWall/releases/latest)
 - **Arkib mudah alih**: [Muat turun arkib mudah alih](https://github.com/GitRuozhi/TileWall/releases/latest)
+- **WinGet**: `winget install GitRuozhi.TileWall`
 - **Lokasi data**: `%LOCALAPPDATA%\TileWall`
 
 ## Pratonton
